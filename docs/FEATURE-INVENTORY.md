@@ -1,6 +1,6 @@
 # Queuebird feature inventory
 
-**Snapshot:** 2026-11-26 · `main` @ `e46752c` · userscript `0.13.1`
+**Snapshot:** 2026-11-29 · `main` @ `a66a683` · userscript `0.13.1`
 **Scope:** every capability that exists in code, every capability that exists only
 in the experimental `0.13.1-test.*` packages, and every capability that is planned.
 This is the baseline for the next feature list. It is a map, not a promise.
@@ -29,11 +29,11 @@ Documentation alone never closes a behaviour issue.
 | Layer | What exists | Status |
 |---|---|---|
 | Runtime | Tampermonkey userscript on `x.com` / `twitter.com`; desktop and Firefox Android | Shipped |
-| Extension adapter | MV3 prototype in the experimental packages only; no extension in this repo | Planned (#104) |
+| Extension adapter | MV3 manifest and storage adapter in `extension/`; no dashboard, content script or worker yet | Partial (#104) |
 | Headless runner | None; unattended posting is out of scope | Out of scope |
-| Build | None; `main` is served raw and auto-updated | Shipped (by design) |
+| Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 7 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 161 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure; no tags or artifacts yet | Partial (#89) | #113, #119 |
 
@@ -229,7 +229,7 @@ confirmation panel.
 | Spread shuffle | Seeded group dealing with duplicate preservation | Module ready | `core/spread.js`, 6 tests (#132) |
 | Availability module | Pure state machine with provider evidence | Module ready | `core/availability.js`, 8 tests (#110) |
 | Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
-| MV3 extension | Desktop shell with dashboard | Planned | #104 |
+| MV3 extension | Desktop shell with dashboard | Partial | Manifest + storage adapter (#104); dashboard, content script and worker pending |
 | Dashboard shell | Seven-workspace static prototype | Partial | `docs/prototype/` (#125); userscript integration pending |
 | Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); importable internals pending |
 | Release hardening | Versioning, changelog, tags, migration | Planned | #89 |
