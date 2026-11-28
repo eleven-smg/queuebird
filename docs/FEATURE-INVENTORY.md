@@ -75,7 +75,7 @@ is currently shared too, which can suppress a legitimate post on a second accoun
 | Photo opt-in | Collects `/photo/1` links only when Photos is on | Shipped | #31 |
 | Wrapper→original (DOM) | Uses the “From creator” attribution or a single embedded status | Shipped, unverified | #2, #57 |
 | Wrapper→original (syndication) | Bulk “Fix Links” via `cdn.syndication.twimg.com/tweet-result` | Shipped, unverified | One public example (#57) |
-| Malformed URL rejection | Rejects non-numeric / malformed normalized video-source URLs | Experimental | `0.13.1-test.10`; port tracked by #58 |
+| Malformed URL rejection | Rejects non-numeric / malformed normalized video-source URLs | Module ready | `core/url.js`, 15 tests (#58, #127); userscript integration pending |
 | Undo last harvest | Removes only still-queued items from the last batch | Shipped | `undoLastHarvest()` |
 | Remove by link | Removes an item by status URL, ID, wrapper ID or URL fragment | Shipped | `removeItem()` |
 | Inspect | Dumps the first 5 posts’ IDs, links, media and attribution to JSON | Shipped | `inspectView()` |
@@ -307,8 +307,7 @@ Work is split by what can be verified without the owner’s live X account.
 1. **#88** real test harness and fixtures.
 2. **#91** queue/storage v2 with revision-safe writes and tests.
 3. **#92** availability state machine with `available` / `unavailable` / `unknown`.
-4. **#58** port the malformed video-URL rejection from `0.13.1-test.10`.
-5. **#89** versioning, changelog and release checklist.
+4. **#89** versioning, changelog and release checklist.
 
 These are testable in Node, have no DOM dependency, and do not need credentials.
 

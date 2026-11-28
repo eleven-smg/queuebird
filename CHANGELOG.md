@@ -21,6 +21,10 @@ No release tags exist yet. Until the first tag is created with the procedure in
 - Plan builder (`core/plan.js`) with 21 tests: future-only spacing, daily cap
   per local day, reservations, conflict reporting, and optional wall-clock
   windows that survive DST gaps and overlaps (#122, #123).
+- Literal status-URL parser (`core/url.js`) with 15 tests: accepts only
+  supported x.com/twitter.com status shapes and rejects dot segments,
+  backslashes, encodings, userinfo, ports, query strings and malformed IDs
+  without normalising them into valid evidence (#58).
 - Static seven-workspace shell prototype in `docs/prototype/` with 7 tests,
   keyboard navigation, hash routing and no native dialogs (#125).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
