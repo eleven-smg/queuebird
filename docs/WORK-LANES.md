@@ -26,7 +26,7 @@ anyone can claim any `status: ready` issue.
 |---|---|---|---|---|---|
 | **O** | OpenCode (this session) | contribution kit, integration, review | `docs/open-contribution` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js` | active |
 | **T** | Terminal OpenCode, DeepSeek free | — (idle) | — | `core/`, `tests/` | idle |
-| **B** | Browser AI | #58 (PR #127) | `fix/issue-58-literal-status-urls` | `core/url.js`, `tests/url.test.js` | in review |
+| **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #104, #106 groups | per issue | per issue | open |
 
 Lane O owns integration and review. It does not take a second code module while
@@ -62,40 +62,21 @@ Send the issue link plus this brief. The browser AI may not have repository
 access, so ask for complete file contents, not a diff against unseen code.
 
 ```
-Repository: https://github.com/eleven-smg/queuebird
-Issue: https://github.com/eleven-smg/queuebird/issues/58
+Lane B is idle. No task is claimed.
 
-Read the public files:
-- CONTRIBUTING.md
-- core/README.md (section "core/url.js")
-- docs/SAFETY-POLICY.md
+Candidates for the next browser brief:
+- #93: verify the integrated dashboard visually and with keyboard-only navigation
+- #104: exercise the MV3 extension page once the scaffold exists
+- #58 follow-up: check the URL parser against public examples in the browser, read-only
 
-Write two complete files:
-1. core/url.js
-2. tests/url.test.js
-
-API: parseStatusUrl(input) and isSupportedSourceUrl(input), exactly as
-specified in core/README.md.
-
-Accept only literal X/Twitter status URLs. Reject dot segments, backslashes,
-whitespace, encoded hostnames, encoded slashes, userinfo, ports, query strings,
-fragments, javascript:/data: URLs, protocol-relative URLs, non-digit or overlong
-IDs, and any host other than x.com or twitter.com. Do not normalise a malformed
-URL into a valid one.
-
-Tests must cover every accepted shape and every rejected class, including at
-least 8 malformed examples and 4 valid controls. Use node:test and
-node:assert/strict. No dependencies.
-
-Output the full contents of both files and a one-paragraph explanation. Do not
-claim you ran the tests. Do not include credentials or private posts.
+The maintainer pastes the chosen brief here before the lane starts.
 ```
 
 ## Handoff prompt — external contributor
 
 Point them at the issue and `CONTRIBUTING.md`. Do not send a private brief. The
 issue body, acceptance criteria and templates are enough. If they need a
-starting point, suggest #58 or #89.
+starting point, suggest #89 or #91 phase 3.
 
 ## Rate-limit strategy
 
@@ -122,4 +103,3 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #58 | B | 2026-11-27 | `fix/issue-58-literal-status-urls` (PR #127) | implemented; in review |
