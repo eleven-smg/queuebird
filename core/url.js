@@ -1,5 +1,17 @@
 'use strict';
 
+/**
+ * Literal status-URL parsing for source evidence.
+ *
+ * Pure module: no DOM, no network, no storage, no clock, no randomness.
+ * Contract: core/README.md ("core/url.js - issue #58").
+ *
+ * Input is inspected as a literal string. A URL parser would normalise dot
+ * segments, escapes and backslashes into something that looks valid, which is
+ * exactly the ambiguity this module must not create. Anything not recognised
+ * is rejected with a reason; callers treat that as unconfirmed evidence.
+ */
+
 const invalid = (reason) => ({
   ok: false,
   id: null,
@@ -9,6 +21,11 @@ const invalid = (reason) => ({
   reason,
 });
 
+/**
+ * Parses a literal X/Twitter status URL.
+ * Returns `{ ok, id, author, media, canonical, reason }`; invalid input never
+ * throws and returns null fields with a short reason.
+ */
 function parseStatusUrl(input) {
   if (typeof input !== 'string') return invalid('not-a-string');
   if (input.length > 300) return invalid('too-long');
@@ -73,6 +90,7 @@ function parseStatusUrl(input) {
   };
 }
 
+/** True only when `parseStatusUrl(input)` accepts the literal URL. */
 function isSupportedSourceUrl(input) {
   return parseStatusUrl(input).ok;
 }

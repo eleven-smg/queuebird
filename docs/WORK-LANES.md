@@ -26,7 +26,7 @@ anyone can claim any `status: ready` issue.
 |---|---|---|---|---|---|
 | **O** | OpenCode (this session) | contribution kit, integration, review | `docs/open-contribution` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js` | active |
 | **T** | Terminal OpenCode, DeepSeek free | — (idle) | — | `core/`, `tests/` | idle |
-| **B** | Browser AI | #58 malformed video URLs | `feat/58-url-validation-browser` | `core/url.js`, `tests/url.test.js` | ready |
+| **B** | Browser AI | #58 (PR #127) | `fix/issue-58-literal-status-urls` | `core/url.js`, `tests/url.test.js` | in review |
 | **X** | External contributors | #104, #106 groups | per issue | per issue | open |
 
 Lane O owns integration and review. It does not take a second code module while
@@ -122,4 +122,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #58 | B | 2026-11-27 | `feat/58-url-validation-browser` | URL parser |
+| #58 | B | 2026-11-27 | `fix/issue-58-literal-status-urls` (PR #127) | implemented; in review |

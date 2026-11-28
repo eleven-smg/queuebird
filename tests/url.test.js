@@ -201,3 +201,21 @@ test('path components are literal and case-sensitive', () => {
     assertInvalid(url);
   }
 });
+
+test('a well-known public post parses on both supported hosts', () => {
+  // Jack Dorsey's first public tweet, status 20. Shape check only: no network
+  // access and no live-X verification is claimed.
+  const result = parseStatusUrl('https://x.com/jack/status/20');
+  assert.deepEqual(result, {
+    ok: true,
+    id: '20',
+    author: 'jack',
+    media: null,
+    canonical: 'https://x.com/jack/status/20',
+    reason: 'ok',
+  });
+  assert.deepEqual(
+    parseStatusUrl('https://twitter.com/jack/status/20'),
+    result
+  );
+});
