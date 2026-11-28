@@ -29,3 +29,6 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+      - name: Build drift check
+        run: npm run build:check

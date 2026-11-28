@@ -228,7 +228,7 @@ confirmation panel.
 | Plan builder | Spacing, daily cap, reservations, local-day boundary, wall-clock windows with DST | Module ready | `core/plan.js`, 21 tests (#122, #123) |
 | Spread shuffle | Seeded group dealing with duplicate preservation | Module ready | `core/spread.js`, 6 tests (#132) |
 | Availability module | Pure state machine with provider evidence | Module ready | `core/availability.js`, 8 tests (#110) |
-| Build step | Bundle `core/` + adapters into the userscript artifact | Planned | #103 |
+| Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
 | MV3 extension | Desktop shell with dashboard | Planned | #104 |
 | Dashboard shell | Seven-workspace static prototype | Partial | `docs/prototype/` (#125); userscript integration pending |
 | Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); importable internals pending |

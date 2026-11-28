@@ -41,13 +41,23 @@ old entry instead, remove the old entry once; the storage keys are unchanged.
 ## Development
 
 ```sh
-npm run check   # syntax-check the userscript
-npm test        # unit + contract tests
-npm run verify  # both, as CI runs them
+npm run check        # syntax-check the userscript
+npm test             # unit + contract tests
+npm run build        # regenerate dist/queuebird-core.js
+npm run build:check  # fail if the committed bundle is stale
+npm run verify       # all of the above, as CI runs them
 ```
 
 No install step and no dependencies. CI runs `npm run verify` on every pull
 request.
+
+### Core bundle
+
+`npm run build` writes `dist/queuebird-core.js`, a deterministic,
+dependency-free IIFE that exposes the pure `core/` modules as `QueuebirdCore`.
+The bundle is committed so the drift check works; do not edit it by hand. It is
+the input for the userscript integration step, which still carries its own copy
+of the engine until that lands.
 
 ## Project
 
@@ -74,8 +84,8 @@ reviews every PR; `verify` must be green.
 - [Core module contracts](core/README.md) - the pure modules we need next
 - [Code of conduct](CODE_OF_CONDUCT.md)
 
-Good first task: **#58** (URL parser). Larger: **#104** (MV3 scaffold),
-**#106** (safeguard port), **#123** (plan windows and DST).
+Good first task: **#8** (storage reconciliation). Larger: **#104** (MV3
+scaffold), **#106** (safeguard port), **#89** (release hardening).
 
 ## License
 

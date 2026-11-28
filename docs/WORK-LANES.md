@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | contribution kit, integration, review | `docs/open-contribution` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js` | active |
+| **O** | OpenCode (this session) | #103 (PR #134); contribution kit, integration, review | `feat/103-core-build` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `scripts/`, `src/x-bulk-scheduler.user.js` | in review |
 | **T** | Terminal OpenCode, DeepSeek free | — (idle) | — | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #104, #106 groups | per issue | per issue | open |
@@ -103,3 +103,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
+| #103 | O | 2026-11-29 | `feat/103-core-build` (PR #134) | core bundle + drift check; phase 1 |

@@ -57,6 +57,12 @@ The fixture encodes the contract in `core/README.md`, so a disagreement usually
 means either the fixture is wrong or the module has a bug. Fix the correct side
 and report the decision in the pull request; never weaken a test to make it pass.
 
+## Build artifact
+
+`npm run build` writes `dist/queuebird-core.js`; `npm run build:check` fails if
+the committed bundle is stale. `tests/build.test.js` verifies determinism, that
+every core module is included, and that the bundle loads in a VM.
+
 ## Optional browser smoke tests
 
 The optional suite exercises the local harvest fixture with `core/url.js` and
