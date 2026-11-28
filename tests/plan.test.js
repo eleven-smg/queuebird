@@ -24,6 +24,44 @@ function dayKey(ms) {
   return dayFormatter.format(new Date(ms));
 }
 
+const LONDON = 'Europe/London';
+
+// Reads the wall clock in `timezone` without consulting the machine timezone.
+function partsIn(timezone, ms) {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const parts = {};
+  for (const part of formatter.formatToParts(new Date(ms))) {
+    if (
+      part.type === 'year' ||
+      part.type === 'month' ||
+      part.type === 'day' ||
+      part.type === 'hour' ||
+      part.type === 'minute'
+    ) {
+      parts[part.type] = Number(part.value);
+    }
+  }
+  return parts;
+}
+
+function minutesOfDay(timezone, ms) {
+  const parts = partsIn(timezone, ms);
+  return parts.hour * 60 + parts.minute;
+}
+
+function localDay(timezone, ms) {
+  const parts = partsIn(timezone, ms);
+  return `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+}
+
 function settings(overrides = {}) {
   return { timezone: LAGOS, dailyCap: 10, spacingMinutes: 15, ...overrides };
 }
@@ -283,4 +321,248 @@ test('an empty item list returns empty arrays and ok', () => {
     conflicts: [],
     reason: 'ok',
   });
+});
+
+test('window: every slot lands inside [windowStart, windowEnd)', () => {
+  const now = local(2026, 1, 5, 8, 30, 0);
+  const items = Array.from({ length: 12 }, (_, index) => ({
+    statusId: `s${index}`,
+  }));
+
+  const result = plan({
+    now,
+    items,
+    settings: settings({
+      dailyCap: 100,
+      spacingMinutes: 20,
+      windowStart: '09:00',
+      windowEnd: '12:00',
+    }),
+  });
+
+  assert.equal(result.reason, 'ok');
+  assert.equal(result.slots.length, 12);
+  for (const slot of result.slots) {
+    const minutes = minutesOfDay(LAGOS, slot.at);
+    assert.ok(
+      minutes >= 9 * 60 && minutes < 12 * 60,
+      `slot ${new Date(slot.at).toISOString()} is outside the window`
+    );
+  }
+
+  // Nine slots fit on 5 Jan (09:00 through 11:40); the rest roll to 6 Jan.
+  assert.equal(localDay(LAGOS, result.slots[8].at), '2026-01-05');
+  assert.equal(localDay(LAGOS, result.slots[9].at), '2026-01-06');
+});
+
+test('window: a now before the window jumps to windowStart, not now + spacing', () => {
+  const now = local(2026, 1, 5, 8, 0, 0);
+
+  const result = plan({
+    now,
+    items: [{ statusId: 'a' }, { statusId: 'b' }],
+    settings: settings({
+      spacingMinutes: 15,
+      windowStart: '09:00',
+      windowEnd: '17:00',
+    }),
+  });
+
+  assert.equal(result.slots[0].at, local(2026, 1, 5, 9, 0, 0));
+  assert.notEqual(result.slots[0].at, local(2026, 1, 5, 8, 15, 0));
+  assert.equal(result.slots[1].at, local(2026, 1, 5, 9, 15, 0));
+});
+
+test('window: crossing the end rolls to the next day windowStart', () => {
+  const now = local(2026, 1, 5, 8, 50, 0);
+
+  const result = plan({
+    now,
+    items: [{ statusId: 'a' }, { statusId: 'b' }, { statusId: 'c' }],
+    settings: settings({
+      dailyCap: 10,
+      spacingMinutes: 30,
+      windowStart: '09:00',
+      windowEnd: '10:00',
+    }),
+  });
+
+  assert.deepEqual(
+    result.slots.map((slot) => slot.at),
+    [
+      local(2026, 1, 5, 9, 0, 0),
+      local(2026, 1, 5, 9, 30, 0),
+      local(2026, 1, 6, 9, 0, 0),
+    ]
+  );
+});
+
+test('window: a full daily cap mid-window rolls to the next day windowStart', () => {
+  const now = local(2026, 1, 5, 8, 0, 0);
+
+  const result = plan({
+    now,
+    items: [{ statusId: 'a' }, { statusId: 'b' }, { statusId: 'c' }],
+    settings: settings({
+      dailyCap: 2,
+      spacingMinutes: 15,
+      windowStart: '09:00',
+      windowEnd: '17:00',
+    }),
+  });
+
+  assert.deepEqual(
+    result.slots.map((slot) => slot.at),
+    [
+      local(2026, 1, 5, 9, 0, 0),
+      local(2026, 1, 5, 9, 15, 0),
+      local(2026, 1, 6, 9, 0, 0),
+    ]
+  );
+});
+
+test('window: reservations still block their minute and count toward the cap', () => {
+  const now = local(2026, 1, 5, 8, 0, 0);
+  const reserved = local(2026, 1, 5, 9, 0, 0);
+
+  const result = plan({
+    now,
+    items: [{ statusId: 'a' }, { statusId: 'b' }],
+    settings: settings({
+      dailyCap: 2,
+      spacingMinutes: 10,
+      windowStart: '09:00',
+      windowEnd: '17:00',
+    }),
+    reservations: [reserved],
+  });
+
+  // 09:00 is reserved, so the first slot moves one spacing step to 09:10.
+  assert.notEqual(result.slots[0].at, reserved);
+  assert.equal(result.slots[0].at, local(2026, 1, 5, 9, 10, 0));
+
+  // The reservation already used one of the two slots for 5 Jan, so the
+  // second item rolls to the next local day's window start.
+  assert.equal(result.slots[1].at, local(2026, 1, 6, 9, 0, 0));
+});
+
+test('window: a normal day in Africa/Lagos follows the window exactly', () => {
+  const now = local(2026, 6, 10, 12, 34, 30);
+
+  const result = plan({
+    now,
+    items: [{ statusId: 'a' }, { statusId: 'b' }, { statusId: 'c' }],
+    settings: settings({
+      dailyCap: 5,
+      spacingMinutes: 25,
+      windowStart: '13:00',
+      windowEnd: '14:00',
+    }),
+  });
+
+  assert.deepEqual(
+    result.slots.map((slot) => slot.at),
+    [
+      local(2026, 6, 10, 13, 0, 0),
+      local(2026, 6, 10, 13, 25, 0),
+      local(2026, 6, 10, 13, 50, 0),
+    ]
+  );
+});
+
+test('window: spring-forward day in Europe/London never places a slot in the gap', () => {
+  // 2026-03-29: London jumps from 01:00 GMT to 02:00 BST, so 01:00-01:59
+  // never happens. `now` is 00:30 local (00:30 UTC, still GMT).
+  const now = Date.UTC(2026, 2, 29, 0, 30, 0);
+
+  const result = plan({
+    now,
+    items: Array.from({ length: 6 }, (_, index) => ({ statusId: `s${index}` })),
+    settings: settings({
+      timezone: LONDON,
+      dailyCap: 100,
+      spacingMinutes: 15,
+      windowStart: '01:00',
+      windowEnd: '05:00',
+    }),
+  });
+
+  assert.equal(result.reason, 'ok');
+  assert.equal(result.slots.length, 6);
+
+  // 01:00 local does not exist; the documented choice lands on the first
+  // instant after the gap, 02:00 BST (01:00 UTC).
+  assert.deepEqual(
+    result.slots.map((slot) => slot.at),
+    [
+      Date.UTC(2026, 2, 29, 1, 0, 0),
+      Date.UTC(2026, 2, 29, 1, 15, 0),
+      Date.UTC(2026, 2, 29, 1, 30, 0),
+      Date.UTC(2026, 2, 29, 1, 45, 0),
+      Date.UTC(2026, 2, 29, 2, 0, 0),
+      Date.UTC(2026, 2, 29, 2, 15, 0),
+    ]
+  );
+
+  for (const slot of result.slots) {
+    const parts = partsIn(LONDON, slot.at);
+    assert.notEqual(parts.hour, 1, 'no slot may fall in the missing hour');
+    const minutes = parts.hour * 60 + parts.minute;
+    assert.ok(minutes >= 1 * 60 && minutes < 5 * 60);
+  }
+});
+
+test('window: autumn-back day in Europe/London keeps slots in the window and one day key', () => {
+  // 2026-10-25: London repeats 01:00-01:59 (BST then GMT). `now` is 00:10
+  // local, still BST (23:10 UTC on 24 Oct).
+  const now = Date.UTC(2026, 9, 24, 23, 10, 0);
+
+  const result = plan({
+    now,
+    items: Array.from({ length: 9 }, (_, index) => ({ statusId: `s${index}` })),
+    settings: settings({
+      timezone: LONDON,
+      dailyCap: 100,
+      spacingMinutes: 20,
+      windowStart: '00:30',
+      windowEnd: '04:00',
+    }),
+  });
+
+  assert.equal(result.reason, 'ok');
+  assert.equal(result.slots.length, 9);
+  for (const slot of result.slots) {
+    assert.equal(localDay(LONDON, slot.at), '2026-10-25');
+    const minutes = minutesOfDay(LONDON, slot.at);
+    assert.ok(minutes >= 30 && minutes < 4 * 60);
+  }
+
+  // 01:10 occurs twice; both instants keep the same local day key.
+  assert.equal(
+    minutesOfDay(LONDON, result.slots[2].at),
+    minutesOfDay(LONDON, result.slots[5].at)
+  );
+  assert.equal(minutesOfDay(LONDON, result.slots[2].at), 70);
+});
+
+test('window: invalid windows return invalid-settings naming the field', () => {
+  const cases = [
+    [{ windowStart: '09:00' }, 'windowStart'],
+    [{ windowEnd: '17:00' }, 'windowEnd'],
+    [{ windowStart: '9:00', windowEnd: '17:00' }, 'windowStart'],
+    [{ windowStart: '24:00', windowEnd: '17:00' }, 'windowStart'],
+    [{ windowStart: '09:00:00', windowEnd: '17:00' }, 'windowStart'],
+    [{ windowStart: '09:00', windowEnd: '17:60' }, 'windowEnd'],
+    [{ windowStart: 900, windowEnd: '17:00' }, 'windowStart'],
+    [{ windowStart: '09:00', windowEnd: '09:00' }, 'windowStart'],
+    [{ windowStart: '17:00', windowEnd: '09:00' }, 'windowStart'],
+  ];
+
+  for (const [overrides, field] of cases) {
+    const result = plan({ settings: settings(overrides) });
+    assert.equal(result.reason, 'invalid-settings', JSON.stringify(overrides));
+    assert.deepEqual(result.slots, []);
+    assert.deepEqual(result.skipped, []);
+    assert.deepEqual(result.conflicts, [{ reason: 'invalid-settings', field }]);
+  }
 });

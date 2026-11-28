@@ -18,8 +18,9 @@ No release tags exist yet. Until the first tag is created with the procedure in
   are rejected, malformed records are preserved, migrate is idempotent (#112).
 - Queue identity module (`core/queue.js`) with 15 tests: alias-based dedupe,
   non-mutating merge with conflicts, per-account scope keys (#115).
-- Plan builder (`core/plan.js`) with 12 tests: future-only spacing, daily cap
-  per local day, reservations and conflict reporting (#122).
+- Plan builder (`core/plan.js`) with 21 tests: future-only spacing, daily cap
+  per local day, reservations, conflict reporting, and optional wall-clock
+  windows that survive DST gaps and overlaps (#122, #123).
 - Static seven-workspace shell prototype in `docs/prototype/` with 7 tests,
   keyboard navigation, hash routing and no native dialogs (#125).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared

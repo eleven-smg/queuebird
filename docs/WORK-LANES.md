@@ -25,7 +25,7 @@ anyone can claim any `status: ready` issue.
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
 | **O** | OpenCode (this session) | contribution kit, integration, review | `docs/open-contribution` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js` | active |
-| **T** | Terminal OpenCode, DeepSeek free | #123 plan windows + DST | `feat/123-plan-windows` | `core/plan.js`, `tests/plan.test.js` | paused: free quota |
+| **T** | Terminal OpenCode, DeepSeek free | #123 (PR #128) | `feat/123-plan-windows` | `core/plan.js`, `tests/plan.test.js` | in review |
 | **B** | Browser AI | #58 malformed video URLs | `feat/58-url-validation-browser` | `core/url.js`, `tests/url.test.js` | ready |
 | **X** | External contributors | #104, #106 groups | per issue | per issue | open |
 
@@ -130,5 +130,5 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #123 | T | 2026-11-28 | `feat/123-plan-windows` | paused: model free quota reached |
+| #123 | T | 2026-11-28 | `feat/123-plan-windows` (PR #128) | implemented; in review |
 | #58 | B | 2026-11-27 | `feat/58-url-validation-browser` | URL parser |

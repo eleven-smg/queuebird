@@ -93,7 +93,7 @@ createStore(adapter) -> {
 - Malformed and unknown records are preserved, not dropped.
 - `migrate` is idempotent and reports what it skipped.
 
-## `core/plan.js` — issues #96 and #106
+## `core/plan.js` — issues #96, #106 and #123
 
 ```js
 buildPlan({ items, settings, now, reservations }) -> {
@@ -103,6 +103,9 @@ buildPlan({ items, settings, now, reservations }) -> {
 
 - Future-only slots in the configured timezone.
 - Respect the daily cap and the preset or drip spacing.
+- Optional `settings.windowStart` / `settings.windowEnd` (`"HH:MM"` local,
+  start inclusive, end exclusive) keep every slot inside the window; day jumps
+  go through a timezone-aware conversion so DST changes do not shift them.
 - Exclude only items classified `unavailable`; keep `unknown`.
 - Reserve known historical minutes without calling them delivered.
 - Return `conflicts` instead of silently rebuilding when the plan disagrees with
