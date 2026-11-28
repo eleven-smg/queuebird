@@ -25,6 +25,9 @@ No release tags exist yet. Until the first tag is created with the procedure in
   supported x.com/twitter.com status shapes and rejects dot segments,
   backslashes, encodings, userinfo, ports, query strings and malformed IDs
   without normalising them into valid evidence (#58).
+- Seeded spread-shuffle core (`core/spread.js`) with 6 tests: groups by harvest
+  order, deals across groups, preserves duplicates and reports unavoidable
+  neighbours (#30, #132).
 - Static seven-workspace shell prototype in `docs/prototype/` with 7 tests,
   keyboard navigation, hash routing and no native dialogs (#125).
 - Optional Playwright smoke suite for the local harvest fixture and the static

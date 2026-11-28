@@ -123,6 +123,27 @@ scopeKey(base, account) -> string
 - Never drop a record because it is malformed; surface it as a conflict.
 - `scopeKey` is the single place that builds per-account storage keys.
 
+## `core/spread.js` — issue #30
+
+```js
+spread(items, { groupSize, seed }) -> {
+  ok, items, adjacentSameGroup, reason
+}
+```
+
+- Splits the input into consecutive groups of `groupSize` in harvest order.
+- Shuffles within each group and the group order with a seeded generator, then
+  deals one item per group per round.
+- Preserves every input occurrence, including duplicates and malformed records;
+  the input array and its records are never mutated.
+- Avoids repeating a group across a round boundary when more than one group
+  remains. `adjacentSameGroup` counts the remaining same-group neighbours, which
+  are unavoidable once only one group is left.
+- Invalid `items`, `groupSize` (`< 2`) or `seed` (not a 32-bit unsigned integer)
+  return `ok: false` with a copy of the input in `items`.
+- Does not save the queue or invalidate a generated plan; callers do that when
+  they apply a changed order.
+
 ## Tests
 
 ```js

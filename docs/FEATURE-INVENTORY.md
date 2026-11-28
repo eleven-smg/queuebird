@@ -128,7 +128,7 @@ per-item edit UI. The pool is a JSON array behind a status line.
 | Build | Stamps `scheduledAt`, day, session and slot; idempotent | Shipped | `buildSchedule()` |
 | Photo parking | Photos excluded unless Mix Pics is on | Shipped | #33 |
 | Free shuffle | Fully random reorder of un-posted items | Shipped | #29 |
-| Spread shuffle | Groups by N and deals one from a different group at a time | Shipped | #30 |
+| Spread shuffle | Groups by N and deals one from a different group at a time | Shipped | #30; pure module `core/spread.js` (#132) pending integration |
 | Timing form | In-page prompts for preset, start, gap, days, cap | Shipped | Native prompts (#51) |
 | Future-only times | Rolls to the next WAT day if the start time has passed | Experimental | `0.13.1-test.4+` |
 | Invalid-time rejection | Blocks `24:00`, malformed reservations instead of normalizing | Experimental | `0.13.1-test.6+` |
@@ -226,6 +226,7 @@ confirmation panel.
 | Storage v2 | Revision-safe, multi-tab, multi-account writes | Module ready | `core/storage.js` (#112); multi-tab and multi-account pending |
 | Queue identity | Alias-based dedupe, merge with conflicts, per-account keys | Module ready | `core/queue.js`, 15 tests (#115) |
 | Plan builder | Spacing, daily cap, reservations, local-day boundary, wall-clock windows with DST | Module ready | `core/plan.js`, 21 tests (#122, #123) |
+| Spread shuffle | Seeded group dealing with duplicate preservation | Module ready | `core/spread.js`, 6 tests (#132) |
 | Availability module | Pure state machine with provider evidence | Module ready | `core/availability.js`, 8 tests (#110) |
 | Build step | Bundle `core/` + adapters into the userscript artifact | Planned | #103 |
 | MV3 extension | Desktop shell with dashboard | Planned | #104 |
