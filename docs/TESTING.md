@@ -57,10 +57,32 @@ The fixture encodes the contract in `core/README.md`, so a disagreement usually
 means either the fixture is wrong or the module has a bug. Fix the correct side
 and report the decision in the pull request; never weaken a test to make it pass.
 
+## Optional browser smoke tests
+
+The optional suite exercises the local harvest fixture with `core/url.js` and
+checks navigation in the static dashboard prototype. It does not run the
+userscript or contact X. The default `npm test` and `npm run verify` do not
+require Playwright or a browser.
+
+Install Playwright locally without changing the project manifest or lockfile,
+then install its Chromium browser and run the suite explicitly:
+
+```sh
+npm install --no-save --no-package-lock playwright
+npx playwright install chromium
+node --test browser-smoke/smoke.cjs
+```
+
+Alternatively, point `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` at a compatible local
+Chromium executable instead of installing Playwright's browser. The tests block
+non-file requests, use synthetic data and perform no account actions. A passing
+smoke test is not evidence of live X, Tampermonkey or deployed behaviour.
+
 ## What these tests do not cover
 
 - Live X behaviour, rate limits or account-visible content.
-- Browser automation, the userscript runtime or Tampermonkey.
+- The userscript runtime or Tampermonkey (the optional browser suite tests
+  only local fixtures and the static prototype).
 - The planned MV3 extension.
 - Credentials, cookies, tokens or any real account data.
 
