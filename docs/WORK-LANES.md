@@ -25,9 +25,9 @@ anyone can claim any `status: ready` issue.
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
 | **O** | OpenCode (this session) | contribution kit, integration, review | `docs/open-contribution` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js` | active |
-| **T** | Terminal OpenCode, DeepSeek free | #93 dashboard shell prototype | `feat/93-shell-terminal` | `docs/prototype/`, `tests/prototype.test.js` | claimed |
+| **T** | Terminal OpenCode, DeepSeek free | #123 plan windows + DST | `feat/123-plan-windows` | `core/plan.js`, `tests/plan.test.js` | paused: free quota |
 | **B** | Browser AI | #58 malformed video URLs | `feat/58-url-validation-browser` | `core/url.js`, `tests/url.test.js` | ready |
-| **X** | External contributors | #104, #106 groups, #123 | per issue | per issue | open |
+| **X** | External contributors | #104, #106 groups | per issue | per issue | open |
 
 Lane O owns integration and review. It does not take a second code module while
 reviewing. Lanes T and B are deliberately disjoint: availability and URL parsing
@@ -46,18 +46,18 @@ Read first:
 - docs/FEATURE-INVENTORY.md (sections 4 and 11)
 - docs/SAFETY-POLICY.md
 
-Your issue: #93 [DASH] Dashboard shell - phase 1: static prototype
-Your branch: feat/93-shell-terminal
-You own only: docs/prototype/shell.html, docs/prototype/shell.css,
-docs/prototype/shell.js, docs/prototype/README.md, tests/prototype.test.js
+Your issue: #123 [CORE] Plan builder phase 2: wall-clock windows and DST
+Your branch: feat/123-plan-windows
+You own only: core/plan.js and tests/plan.test.js (both already merged)
 
-Build a dependency-free prototype of the seven-workspace shell from
-docs/DASHBOARD-IA.md: status strip, keyboard-navigable nav, one primary action
-per workspace, Advanced panels, no prompt/alert/confirm, no inline styles, one
-stylesheet with tokens and focus-visible, responsive at 360 and 1440 px.
+Add optional settings.windowStart / windowEnd ("HH:MM" local, start inclusive,
+end exclusive). Slots must stay inside the window; next-day jumps must use a
+timezone-aware conversion, never +24h. Cover Africa/Lagos plus the London
+spring-forward and autumn-back days. Invalid or partial windows return
+invalid-settings. Keep every existing plan test passing.
 
-Do not edit src/, core/, docs/DASHBOARD-IA.md, package.json, .github/ or
-existing tests. Do not add dependencies. Do not claim browser or axe checks.
+Do not edit anything else. Do not add dependencies. Do not claim browser or
+live-X verification.
 
 Run: npm run verify
 Commit locally only. Do not push, do not open a PR, do not use gh. Report the
@@ -130,5 +130,5 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #93 | T | 2026-11-28 | `feat/93-shell-terminal` | phase 1: static shell prototype |
+| #123 | T | 2026-11-28 | `feat/123-plan-windows` | paused: model free quota reached |
 | #58 | B | 2026-11-27 | `feat/58-url-validation-browser` | URL parser |
