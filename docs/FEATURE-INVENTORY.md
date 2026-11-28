@@ -219,7 +219,7 @@ confirmation panel.
 | Single-file userscript | 2,125 lines, no build, no dependencies | Shipped | `src/x-bulk-scheduler.user.js` |
 | GM storage | Per-profile key/value storage | Shipped | `GM_getValue` / `GM_setValue` |
 | Auto-update | Tampermonkey pulls `main` raw URL | Shipped | `@updateURL` |
-| CI | Syntax check + 7 tests on every PR | Shipped | `.github/workflows/ci.yml` |
+| CI | Syntax check + `node:test` suite on every PR | Shipped | `.github/workflows/ci.yml` |
 | Contract tests | 5 tests for header, storage keys, panel wiring, dry-run default | Shipped | `tests/userscript-contract.test.js` |
 | Model tests | 2 tests for the legacy review model | Shipped | Not wired into the product |
 | Core extraction | Pure `core/` modules with no DOM or GM globals | Planned | #90 |
@@ -230,7 +230,7 @@ confirmation panel.
 | Build step | Bundle `core/` + adapters into the userscript artifact | Planned | #103 |
 | MV3 extension | Desktop shell with dashboard | Planned | #104 |
 | Dashboard shell | Seven-workspace static prototype | Partial | `docs/prototype/` (#125); userscript integration pending |
-| Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); Playwright and importable internals pending |
+| Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); importable internals pending |
 | Release hardening | Versioning, changelog, tags, migration | Planned | #89 |
 | Board and labels | Queuebird project, 29 labels, M0–M7 milestones | Shipped | Project #1 |
 

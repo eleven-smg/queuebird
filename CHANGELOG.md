@@ -27,6 +27,9 @@ No release tags exist yet. Until the first tag is created with the procedure in
   without normalising them into valid evidence (#58).
 - Static seven-workspace shell prototype in `docs/prototype/` with 7 tests,
   keyboard navigation, hash routing and no native dialogs (#125).
+- Optional Playwright smoke suite for the local harvest fixture and the static
+  prototype, skipped unless Playwright is installed, with no external requests
+  or live-X access (#131).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and
