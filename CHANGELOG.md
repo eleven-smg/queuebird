@@ -20,6 +20,8 @@ No release tags exist yet. Until the first tag is created with the procedure in
   non-mutating merge with conflicts, per-account scope keys (#115).
 - Plan builder (`core/plan.js`) with 12 tests: future-only spacing, daily cap
   per local day, reservations and conflict reporting (#122).
+- Static seven-workspace shell prototype in `docs/prototype/` with 7 tests,
+  keyboard navigation, hash routing and no native dialogs (#125).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and
