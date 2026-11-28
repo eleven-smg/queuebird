@@ -6,7 +6,17 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require('playwright');
+
+let chromium = null;
+try {
+  ({ chromium } = require('playwright'));
+} catch (_) {
+  // The suite is optional; the default `npm test` never loads this file.
+}
+const skip = chromium === null
+  ? 'Playwright is not installed; see docs/TESTING.md'
+  : false;
+
 const { parseStatusUrl } = require('../core/url.js');
 
 const root = path.resolve(__dirname, '..');
@@ -15,6 +25,7 @@ const shell = pathToFileURL(path.join(root, 'docs/prototype/shell.html')).href;
 let browser;
 
 before(async () => {
+  if (chromium === null) return;
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
 });
@@ -40,7 +51,7 @@ async function withPage(options, fn) {
   }
 }
 
-test('synthetic harvest fixture exercises the real URL parser on literal hrefs', async () => {
+test('synthetic harvest fixture exercises the real URL parser on literal hrefs', { skip }, async () => {
   await withPage({}, async (page) => {
     await page.goto(fixture);
     const hrefs = await page.locator('article a').evaluateAll((nodes) =>
@@ -56,7 +67,7 @@ test('synthetic harvest fixture exercises the real URL parser on literal hrefs',
 });
 
 for (const width of [360, 1440]) {
-  test(`prototype navigation works at ${width}px`, async () => {
+  test(`prototype navigation works at ${width}px`, { skip }, async () => {
     await withPage({ viewport: { width, height: 900 } }, async (page) => {
       await page.goto(shell);
       assert.equal(await page.locator('.workspace:visible').count(), 1);
@@ -77,7 +88,7 @@ for (const width of [360, 1440]) {
   });
 }
 
-test('prototype workspaces remain readable without JavaScript', async () => {
+test('prototype workspaces remain readable without JavaScript', { skip }, async () => {
   await withPage({ javaScriptEnabled: false }, async (page) => {
     await page.goto(shell);
     assert.equal(await page.locator('.workspace:visible').count(), 7);
