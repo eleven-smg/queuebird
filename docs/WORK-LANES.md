@@ -25,7 +25,7 @@ anyone can claim any `status: ready` issue.
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
 | **O** | OpenCode (this session) | contribution kit, integration, review | `docs/open-contribution` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js` | active |
-| **T** | Terminal OpenCode, DeepSeek free | #123 (PR #128) | `feat/123-plan-windows` | `core/plan.js`, `tests/plan.test.js` | in review |
+| **T** | Terminal OpenCode, DeepSeek free | — (idle) | — | `core/`, `tests/` | idle |
 | **B** | Browser AI | #58 malformed video URLs | `feat/58-url-validation-browser` | `core/url.js`, `tests/url.test.js` | ready |
 | **X** | External contributors | #104, #106 groups | per issue | per issue | open |
 
@@ -46,22 +46,14 @@ Read first:
 - docs/FEATURE-INVENTORY.md (sections 4 and 11)
 - docs/SAFETY-POLICY.md
 
-Your issue: #123 [CORE] Plan builder phase 2: wall-clock windows and DST
-Your branch: feat/123-plan-windows
-You own only: core/plan.js and tests/plan.test.js (both already merged)
+Lane T is idle. No task is claimed.
 
-Add optional settings.windowStart / windowEnd ("HH:MM" local, start inclusive,
-end exclusive). Slots must stay inside the window; next-day jumps must use a
-timezone-aware conversion, never +24h. Cover Africa/Lagos plus the London
-spring-forward and autumn-back days. Invalid or partial windows return
-invalid-settings. Keep every existing plan test passing.
+Candidates for the next terminal brief:
+- #91 phase 3: multi-tab event reconciliation and account-scoped migration
+- #88 phase 2: replace remaining ad-hoc checks with the node:test harness
+- #106: port the safeguard groups one PR at a time
 
-Do not edit anything else. Do not add dependencies. Do not claim browser or
-live-X verification.
-
-Run: npm run verify
-Commit locally only. Do not push, do not open a PR, do not use gh. Report the
-local commit SHA and the exact test counts.
+The maintainer pastes the chosen brief here before the lane starts.
 ```
 
 ## Handoff prompt — browser lane
@@ -130,5 +122,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #123 | T | 2026-11-28 | `feat/123-plan-windows` (PR #128) | implemented; in review |
 | #58 | B | 2026-11-27 | `feat/58-url-validation-browser` | URL parser |
