@@ -144,6 +144,13 @@ spread(items, { groupSize, seed }) -> {
 - Does not save the queue or invalidate a generated plan; callers do that when
   they apply a changed order.
 
+## Bundle
+
+`npm run build` writes `dist/queuebird-core.js`, a deterministic IIFE exposing
+every module as `QueuebirdCore.<module>`. `npm run build:check` fails when the
+committed bundle is stale. Do not edit the bundle by hand; it is generated from
+`core/*.js`.
+
 ## Tests
 
 ```js
