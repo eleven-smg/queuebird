@@ -53,6 +53,10 @@ No release tags exist yet. Until the first tag is created with the procedure in
   and a guarded DOM bootstrap, with 13 parity tests against `core/url.js` and
   `core/spread.js`, the in-panel 43/43 self-test, and a fresh-process check that
   an existing global is never replaced (#88).
+- Userscript storage adapter (`adapters/userscript/storage.js`) with 20 tests:
+  `core/storage.js` over `GM_getValue`/`GM_setValue`, a configurable key prefix,
+  malformed values preserved, and a one-way legacy-array migration that never
+  rewrites or removes the legacy key and is idempotent (#91).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and

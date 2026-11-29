@@ -91,6 +91,22 @@ In a browser the fallback branch never runs: Tampermonkey provides the granted
 functions, and the DOM bootstrap runs as before. Requiring the file with no
 manager and no DOM gives in-memory storage only, which is what the tests want.
 
+## Userscript storage adapter
+
+`adapters/userscript/storage.js` connects `core/storage.js` to
+`GM_getValue`/`GM_setValue`. It is tested with a `Map` standing in for GM:
+
+```sh
+node --test tests/userscript-adapter.test.js
+```
+
+The suite covers key namespacing, JSON encoding, malformed values preserved for
+the core store to report, a throwing GM read surfacing as `adapter-error`, and
+the legacy-array migration: it writes revision 1 once, never rewrites or removes
+the legacy key, refuses unreadable values, and does nothing on a second call.
+The adapter is not wired into the shipped script yet; see
+`adapters/userscript/README.md`.
+
 ## Optional browser smoke tests
 
 The optional suite exercises the local harvest fixture with `core/url.js` and

@@ -1,0 +1,50 @@
+# Userscript adapter
+
+The Tampermonkey shell. `storage.js` is the first adapter module: it connects
+`core/storage.js` to `GM_getValue` / `GM_setValue` without touching the shipped
+script.
+
+```js
+const adapter = QueuebirdUserScriptStorage.createGMAdapter({
+  getValue: GM_getValue,
+  setValue: GM_setValue,
+  prefix: 'qb:',
+  onError: ({ op, key, error }) => console.warn(op, key, error),
+});
+
+const store = QueuebirdCore.storage.createStore(adapter);
+```
+
+## Contract
+
+- `get(key)` reads `prefix + key`, JSON-decodes a string and returns the value.
+  A missing key is `undefined`; a string that does not parse is returned
+  unchanged so `core/storage.js` reports it as malformed instead of losing it.
+- `set(key, envelope)` writes `prefix + key` as JSON. An invalid key or an
+  unencodable envelope throws; `core/storage.js` turns that into `adapter-error`.
+- `readLegacy(legacyKey)` reads an **unprefixed** key. This is how a value
+  written by the shipped script is found.
+- `migrate({ key, legacyKey })` copies a legacy value to the v2 key exactly
+  once.
+
+## Migration rules
+
+- The legacy value may be a JSON array (the shipped format), an envelope, or a
+  JSON string of either. Anything else is refused with a reason.
+- The legacy key is **never written or removed**. An older tab that is still
+  running keeps reading the format it understands, and a failed migration
+  leaves the original untouched.
+- A second call sees the v2 key and writes nothing, so startup migration is
+  idempotent.
+- Two tabs migrating at the same time write the same revision 1 envelope from
+  the same legacy value. The first real edit is a compare-and-swap on revision
+  1, so the loser is rejected rather than overwriting.
+- A value already at the v2 key is never replaced by a legacy one.
+
+## Not wired yet
+
+The shipped userscript still reads and writes its own JSON arrays directly.
+Wiring `createStore(adapter)` into `store.getQueue()` / `store.setQueue()` is a
+separate integration change, because it changes the storage format of the
+installed artifact. This module is the seam for that change and is covered by
+`tests/userscript-adapter.test.js`.

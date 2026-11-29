@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 222 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 242 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure; no tags or artifacts yet | Partial (#89) | #113, #119 |
 
@@ -224,6 +224,7 @@ confirmation panel.
 | Model tests | 2 tests for the legacy review model | Shipped | Not wired into the product |
 | Core extraction | Pure `core/` modules with no DOM or GM globals | Planned | #90 |
 | Storage v2 | Revision-safe, multi-tab, multi-account writes | Module ready | `core/storage.js` (#112); multi-tab and multi-account pending |
+| Userscript storage adapter | `core/storage.js` over `GM_getValue`/`GM_setValue`, one-way legacy migration | Module ready | `adapters/userscript/storage.js`, 20 tests (#91); not wired into the shipped script yet |
 | Reconciliation | Missed, delayed, duplicated and reordered events; equal-revision conflicts | Module ready | `core/sync.js`, 12 tests (#8); storage-adapter integration pending |
 | Queue identity | Alias-based dedupe, merge with conflicts, per-account keys | Module ready | `core/queue.js`, 15 tests (#115) |
 | Plan builder | Spacing, daily cap, reservations, local-day boundary, wall-clock windows with DST | Module ready | `core/plan.js`, 21 tests (#122, #123) |
