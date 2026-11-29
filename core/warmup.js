@@ -16,8 +16,8 @@
  * target and the profile limit, so tightening a limit takes effect without
  * editing the plan.
  *
- * `breakerState` is a plain circuit breaker over recorded failures. It needs
- * `now` from the caller; it does not read a clock.
+ * The failure breaker and the rate limits live in `core/ratelimit.js`; this
+ * module owns only the warm-up plan and the usage record.
  */
 
 const OK = 'ok';
@@ -29,14 +29,9 @@ const INVALID_PERFORMED = 'invalid-performed';
 const INVALID_CAPS = 'invalid-caps';
 const INVALID_ACTION = 'invalid-action';
 const INVALID_COUNT = 'invalid-count';
-const INVALID_FAILURES = 'invalid-failures';
-const INVALID_THRESHOLD = 'invalid-threshold';
-const INVALID_COOLDOWN = 'invalid-cooldown';
-const INVALID_NOW = 'invalid-now';
 
 const ACTION_FIELDS = Object.freeze(['posts', 'replies', 'follows']);
 const LEVELS = Object.freeze(['ok', 'watch', 'high', 'over']);
-const BREAKER_STATES = Object.freeze(['closed', 'open', 'half-open']);
 
 const MAX_DAYS = 365;
 const MAX_TARGET = 10000;
@@ -269,58 +264,6 @@ function dayStatus(input) {
 }
 
 /**
- * Circuit breaker over recorded consecutive failures.
- *
- * `closed` below the threshold, `open` until `cooldownUntil`, `half-open`
- * once the cooldown has passed. With no cooldown the breaker stays open until
- * the caller resets the failure count. Returns `{ ok, state, retryAt, reason }`.
- */
-function breakerState(input) {
-  if (!isPlainObject(input)) {
-    return { ok: false, state: null, retryAt: null, reason: INVALID_INPUT };
-  }
-
-  let failures;
-  let threshold;
-  let cooldownUntil;
-  let now;
-  try {
-    failures = input.failures;
-    threshold = input.threshold;
-    cooldownUntil = input.cooldownUntil;
-    now = input.now;
-  } catch (_) {
-    return { ok: false, state: null, retryAt: null, reason: INVALID_INPUT };
-  }
-
-  if (!isCount(failures)) {
-    return { ok: false, state: null, retryAt: null, reason: INVALID_FAILURES };
-  }
-  if (!Number.isSafeInteger(threshold) || threshold < 1) {
-    return { ok: false, state: null, retryAt: null, reason: INVALID_THRESHOLD };
-  }
-  if (cooldownUntil !== undefined && cooldownUntil !== null && !isCount(cooldownUntil)) {
-    return { ok: false, state: null, retryAt: null, reason: INVALID_COOLDOWN };
-  }
-
-  if (failures < threshold) {
-    return { ok: true, state: 'closed', retryAt: null, reason: OK };
-  }
-
-  if (!isCount(now)) {
-    return { ok: false, state: null, retryAt: null, reason: INVALID_NOW };
-  }
-
-  if (cooldownUntil === undefined || cooldownUntil === null) {
-    return { ok: true, state: 'open', retryAt: null, reason: OK };
-  }
-  if (now < cooldownUntil) {
-    return { ok: true, state: 'open', retryAt: cooldownUntil, reason: OK };
-  }
-  return { ok: true, state: 'half-open', retryAt: null, reason: OK };
-}
-
-/**
  * Records manually performed actions, for example activity done outside the
  * tool. The record is never mutated. Returns `{ ok, performed, overCap, reason }`.
  *
@@ -486,10 +429,8 @@ function warmupCsv(input) {
 module.exports = {
   createWarmupPlan,
   dayStatus,
-  breakerState,
   recordAction,
   warmupCsv,
   ACTION_FIELDS,
   LEVELS,
-  BREAKER_STATES,
 };

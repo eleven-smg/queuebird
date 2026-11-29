@@ -207,7 +207,6 @@ profileKeys(handle, bases) -> { ok, handle, keys, reason }
 ```js
 createWarmupPlan({ days, startDate }) -> { ok, plan, reason }
 dayStatus({ plan, day, performed, caps }) -> { ok, day, actions, level, reason }
-breakerState({ failures, threshold, cooldownUntil, now }) -> { ok, state, retryAt, reason }
 recordAction({ performed, action, count, caps }) -> { ok, performed, overCap, reason }
 warmupCsv({ profile, plan, performed, caps }) -> { ok, csv, reason }
 ```
@@ -222,10 +221,8 @@ warmupCsv({ profile, plan, performed, caps }) -> { ok, csv, reason }
   worst level. A zero cap means "not configured" and does not block the plan.
   Levels: `ok` below 60% used, `watch` from 60%, `high` from 90%, `over` above
   the target. Thresholds use integer arithmetic, so they do not drift.
-- `breakerState` is `closed` below the threshold, `open` until `cooldownUntil`
-  and `half-open` once it has passed. With no cooldown it stays `open` until the
-  caller resets the failure count. `now` is required only once the breaker is
-  open; the module never reads a clock.
+- `breakerState` lives in `core/ratelimit.js`; warm-up uses the same breaker as
+  every other action.
 - `recordAction` records manually performed activity and returns a new usage
   object; the input is never mutated. An action past a configured cap is still
   recorded with `overCap: true`, because refusing the record would make the
@@ -233,11 +230,47 @@ warmupCsv({ profile, plan, performed, caps }) -> { ok, csv, reason }
 - `warmupCsv` writes a long-format report (one row per day and action) with a
   deterministic date per day when `startDate` is set, and quotes fields that
   need it. Writing the file is the caller's job.
-- This module plans, paces and records activity the user performs. It does not
-  create accounts, follow, like or simulate a human. Minimum spacing and slot
-  selection belong to `core/plan.js`.
+- This module plans and records activity the user performs. It does not create
+  accounts, follow, like or simulate a human. Slot selection belongs to
+  `core/plan.js`; caps, spacing and cooldowns belong to `core/ratelimit.js`.
 - Hostile getters, non-plain objects and a hostile day array fail closed with
   `ok: false`; nothing is thrown.
+
+## `core/ratelimit.js` - issue #144
+
+```js
+resolveLimits({ overrides, allowRaise }) -> { ok, limits, raised, reason, field? }
+checkAction({ action, used, limits, now, lastAt, cooldownUntil }) -> { ok, decision, reason, retryAt, remaining }
+recordUse({ used, count }) -> { ok, used, reason }
+breakerState({ failures, threshold, cooldownUntil, now }) -> { ok, state, retryAt, reason }
+emptyUsage() -> { run, day }
+```
+
+- Defaults match `docs/SAFETY-POLICY.md`: `posts` 48/day; `likes` 50/run, 80/day
+  hard ceiling and 1.8 s spacing; `cleanup` 25/run; `harvest` uncapped. A `null`
+  cap is uncapped; a cap of `0` is real and blocks.
+- `resolveLimits` merges partial overrides into the defaults. Lowering a cap is
+  always allowed. Raising one — including removing a cap or shortening the likes
+  spacing — fails with `cap-raise-refused` and the offending `field` unless
+  `allowRaise: true`; a confirmed raise is listed in `raised` so the caller can
+  write the audit entry. Nothing is partially applied on failure.
+- `checkAction` never performs an action and never changes a counter. `limits`
+  accepts one action's limits or the full map from `resolveLimits`; a full map
+  missing the action fails closed rather than falling back to the defaults. It
+  denies with `cooldown`, `run-cap`, `hard-ceiling`, `day-cap` or `spacing`, and
+  returns `retryAt` for a cooldown or spacing wait. `remaining` is
+  `{ run, day }`, each `null` when uncapped.
+- `recordUse` increments both counters and returns a new object; the input is
+  never mutated. A denied check therefore consumes nothing.
+- `breakerState` is `closed` below the threshold, `open` until `cooldownUntil`
+  and `half-open` once it has passed. With no cooldown it stays `open` until the
+  caller resets the failure count. `now` is required only once the breaker is
+  open.
+- The module has no clock, storage or network. `now`, `lastAt` and
+  `cooldownUntil` are caller inputs, which keeps the tests deterministic and
+  makes an accidental real-time dependency impossible.
+- Hostile getters, non-plain objects and a hostile override map fail closed;
+  nothing is thrown.
 
 ## Bundle
 

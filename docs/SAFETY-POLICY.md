@@ -32,7 +32,7 @@ loop for anything that changes an account.
 
 ## Limits
 
-Defaults, enforced in `core/ratelimit` once M1 lands:
+Defaults, enforced in `core/ratelimit` (#144):
 
 | Action | Default cap | Notes |
 |---|---|---|
