@@ -63,6 +63,11 @@ and report the decision in the pull request; never weaken a test to make it pass
 the committed bundle is stale. `tests/build.test.js` verifies determinism, that
 every core module is included, and that the bundle loads in a VM.
 
+The same build copies the dashboard from `docs/prototype/` into
+`extension/dashboard/` and the core bundle into `extension/vendor/`.
+`tests/extension-build.test.js` fails when those copies drift, when a script the
+page loads is missing, or when the page gains remote code.
+
 ## Optional browser smoke tests
 
 The optional suite exercises the local harvest fixture with `core/url.js` and

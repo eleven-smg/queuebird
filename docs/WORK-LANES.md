@@ -103,4 +103,3 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #8 | X | 2026-11-29 | `feat/8-sync-reconcile` | external patch applied; bundle and docs by maintainer |

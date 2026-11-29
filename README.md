@@ -41,10 +41,10 @@ old entry instead, remove the old entry once; the storage keys are unchanged.
 ## Development
 
 ```sh
-npm run check        # syntax-check the userscript
+npm run check        # syntax-check the userscript and extension scripts
 npm test             # unit + contract tests
-npm run build        # regenerate dist/queuebird-core.js
-npm run build:check  # fail if the committed bundle is stale
+npm run build        # regenerate dist/ and the extension package
+npm run build:check  # fail if the committed bundle or extension files are stale
 npm run verify       # all of the above, as CI runs them
 ```
 

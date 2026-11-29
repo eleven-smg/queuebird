@@ -1,8 +1,8 @@
 # Queuebird extension adapter
 
-The MV3 desktop shell. This is the **first scaffold slice** of #104: the
-manifest and the storage adapter. The dashboard page, content script and
-service worker land in later slices.
+The MV3 desktop shell. Phase 1 shipped the manifest and storage adapter; phase 2
+adds the worker, the message bus and the dashboard page. The content script and
+the packaging/install check are still open on #104.
 
 ## What is here
 
@@ -10,7 +10,20 @@ service worker land in later slices.
 extension/
   manifest.json            MV3 manifest
   src/storage-adapter.js   synchronous mirror over chrome.storage.local
+  src/messages.js          message protocol and validation
+  src/router.js            pure request router used by the worker
+  src/dashboard-model.js   pure status view model
+  src/worker.js            service worker: chrome APIs only
+  dashboard/live.js        hand-written page glue
+  dashboard/index.html     generated from docs/prototype/shell.html
+  dashboard/shell.css      generated from docs/prototype/shell.css
+  dashboard/shell.js       generated from docs/prototype/shell.js
+  vendor/queuebird-core.js generated from dist/queuebird-core.js
 ```
+
+The four generated files are committed so the folder loads unpacked without a
+build. `npm run build` regenerates them and `npm run build:check` fails when
+they are stale.
 
 ## Permissions
 
@@ -53,19 +66,56 @@ const store = QueuebirdCore.storage.createStore(adapter);
 - No DOM, no network, no credentials, no clock, no randomness. The storage area
   is injected, so the adapter runs under Node with a fake.
 
+## Message bus
+
+The worker owns `chrome.*`; `router.js` owns every decision, so it is tested
+under Node.
+
+| Type | Payload | Response |
+|---|---|---|
+| `queuebird:ping` | none | `{ ok, type: 'queuebird:pong', version, hydrated }` |
+| `queuebird:list` | none | `{ ok, keys }` |
+| `queuebird:read` | `key` | `{ ok, value, revision, reason }` |
+| `queuebird:write` | `key`, `value`, optional `expectedRevision` | `{ ok, revision, reason }` |
+
+- Unknown types, non-object messages, empty keys, `undefined` values and
+  non-integer `expectedRevision` are rejected with a reason, never a throw.
+- `read`, `write` and `list` return `not-hydrated` until the mirror is loaded.
+  A ping always answers and reports `hydrated`.
+- The worker ignores messages from a sender whose extension id is not its own.
+
+## Dashboard
+
+Clicking the toolbar action opens `dashboard/index.html`. The page is generated
+from the static prototype so there is one design source:
+
+- Title and brand note are replaced; the seven workspaces, keyboard navigation
+  and hash routing are the prototype's.
+- `live.js` asks the worker for a status snapshot and writes the queue count,
+  next slot and a live status line. An unreachable worker shows "Worker
+  unavailable"; nothing is invented.
+- Account shows "not connected" and dry-run shows "on" until identity and
+  settings exist.
+
 ## Running the tests
 
 ```sh
 node --test tests/extension-storage.test.js
+node --test tests/extension-messages.test.js
+node --test tests/extension-router.test.js
+node --test tests/extension-dashboard-model.test.js
 node --test tests/extension-manifest.test.js
+node --test tests/extension-build.test.js
 ```
 
-Both files are part of the default `npm test` run.
+All six files are part of the default `npm test` run.
 
 ## Not verified yet
 
 - Loading the folder unpacked in Chrome or Firefox.
-- Any dashboard rendering, content script injection or message passing.
-- Any real `chrome.storage` behaviour in a browser.
+- Any real `chrome.storage`, message passing or dashboard rendering in a
+  browser.
+- The content script on X and the packaging step.
 
-Those are later #104 slices and need a manual browser check.
+Those are later #104 slices and need a manual browser check. This README does
+not claim them.

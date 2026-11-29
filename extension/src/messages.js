@@ -82,6 +82,10 @@
       if (!hasValue(message)) {
         return { ok: false, reason: REASONS.INVALID_VALUE };
       }
+      if (message.value === undefined) {
+        // chrome.storage cannot persist undefined; treat it as a missing value.
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
       const expectedRevision = message.expectedRevision;
       if (
         expectedRevision !== undefined &&

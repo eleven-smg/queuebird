@@ -1,0 +1,124 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { TYPES, REASONS, normalizeRequest } = require('../extension/src/messages.js');
+
+test('ping and list need no payload', () => {
+  assert.deepEqual(normalizeRequest({ type: TYPES.PING }), {
+    ok: true,
+    type: TYPES.PING,
+  });
+  assert.deepEqual(normalizeRequest({ type: TYPES.LIST }), {
+    ok: true,
+    type: TYPES.LIST,
+  });
+});
+
+test('read requires a non-empty string key', () => {
+  assert.deepEqual(normalizeRequest({ type: TYPES.READ, key: 'plan' }), {
+    ok: true,
+    type: TYPES.READ,
+    key: 'plan',
+  });
+  for (const key of ['', 1, null, undefined, {}]) {
+    assert.deepEqual(normalizeRequest({ type: TYPES.READ, key }), {
+      ok: false,
+      reason: REASONS.INVALID_KEY,
+    });
+  }
+});
+
+test('write requires a key and a defined value', () => {
+  assert.deepEqual(
+    normalizeRequest({ type: TYPES.WRITE, key: 'plan', value: { days: 2 } }),
+    {
+      ok: true,
+      type: TYPES.WRITE,
+      key: 'plan',
+      value: { days: 2 },
+      expectedRevision: undefined,
+    }
+  );
+  assert.deepEqual(normalizeRequest({ type: TYPES.WRITE, key: 'plan' }), {
+    ok: false,
+    reason: REASONS.INVALID_VALUE,
+  });
+  assert.deepEqual(
+    normalizeRequest({ type: TYPES.WRITE, key: 'plan', value: undefined }),
+    { ok: false, reason: REASONS.INVALID_VALUE }
+  );
+});
+
+test('write validates expectedRevision when present', () => {
+  assert.deepEqual(
+    normalizeRequest({
+      type: TYPES.WRITE,
+      key: 'plan',
+      value: 1,
+      expectedRevision: 4,
+    }),
+    {
+      ok: true,
+      type: TYPES.WRITE,
+      key: 'plan',
+      value: 1,
+      expectedRevision: 4,
+    }
+  );
+  for (const expectedRevision of [1.5, '4', NaN, true]) {
+    assert.deepEqual(
+      normalizeRequest({ type: TYPES.WRITE, key: 'plan', value: 1, expectedRevision }),
+      { ok: false, reason: REASONS.INVALID_EXPECTED_REVISION }
+    );
+  }
+  assert.deepEqual(
+    normalizeRequest({
+      type: TYPES.WRITE,
+      key: 'plan',
+      value: 1,
+      expectedRevision: null,
+    }),
+    { ok: true, type: TYPES.WRITE, key: 'plan', value: 1, expectedRevision: null }
+  );
+});
+
+test('unknown types and non-object messages are rejected without throwing', () => {
+  for (const message of [null, undefined, 1, 'ping', [], true]) {
+    assert.deepEqual(normalizeRequest(message), {
+      ok: false,
+      reason: REASONS.INVALID_MESSAGE,
+    });
+  }
+  assert.deepEqual(normalizeRequest({ type: 'queuebird:nope' }), {
+    ok: false,
+    reason: REASONS.UNKNOWN_MESSAGE,
+  });
+  assert.deepEqual(normalizeRequest({ type: 7 }), {
+    ok: false,
+    reason: REASONS.INVALID_MESSAGE,
+  });
+});
+
+test('hostile getters fail closed', () => {
+  const hostile = {
+    get type() {
+      throw new Error('nope');
+    },
+  };
+  assert.deepEqual(normalizeRequest(hostile), {
+    ok: false,
+    reason: REASONS.INVALID_MESSAGE,
+  });
+});
+
+test('extra fields are dropped from the normalized request', () => {
+  const request = normalizeRequest({
+    type: TYPES.READ,
+    key: 'plan',
+    __proto__: { polluted: true },
+    extra: 'ignored',
+  });
+  assert.deepEqual(request, { ok: true, type: TYPES.READ, key: 'plan' });
+});
