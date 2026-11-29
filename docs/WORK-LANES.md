@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | #93 shell accessibility, responsive and keyboard checks | `test/93-shell-a11y` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js`, `adapters/` | active |
+| **O** | OpenCode (this session) | #96 composer and publish reliability model | `feat/96-composer` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js`, `adapters/` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -103,4 +103,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #93 | O | 2026-11-29 | `test/93-shell-a11y` | axe, 360/1440 px, rail and keyboard-only checks |
+| #96 | O | 2026-11-29 | `feat/96-composer` | insert/verify/instant/guard/preview; new `core/` file |

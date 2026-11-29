@@ -100,6 +100,13 @@ No release tags exist yet. Until the first tag is created with the procedure in
   confirmation for live actions, a resumable ledger that refuses to rewrite a
   settled item, removed/retained splits for dedupe safety, and audit entries
   shaped for `core/log.js` (#97).
+- Composer and publish reliability model (`core/composer.js`) with 25 tests:
+  insert only into an empty editor, treat an exact match as a no-op and abort on
+  any other draft; verify content and report a duplicate separately; compare the
+  picker's selected epoch with the intended one; a one-shot publish guard that
+  locks after `submitted`/`unknown` and allows a retry only after
+  `not-submitted`; and a preview that is the exact live payload. The shipped
+  composer and picker are still unwired and unverified (#96).
 - Profile book persistence (`adapters/userscript/profiles.js`) with 26 tests:
   the book is stored through `core/storage.js` and hydrated with the new strict
   `readProfileBook`, so a stored profile missing `status` is `corrupt` rather
