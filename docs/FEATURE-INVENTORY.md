@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 352 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 373 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure; no tags or artifacts yet | Partial (#89) | #113, #119 |
 
@@ -225,7 +225,7 @@ confirmation panel.
 | CI | Syntax check + `node:test` suite on every PR | Shipped | `.github/workflows/ci.yml` |
 | Contract tests | 5 tests for header, storage keys, panel wiring, dry-run default | Shipped | `tests/userscript-contract.test.js` |
 | Model tests | 2 tests for the legacy review model | Shipped | Not wired into the product |
-| Core extraction | Pure `core/` modules with no DOM or GM globals | Planned | #90 |
+| Core extraction | Pure `core/` modules with no DOM or GM globals | Partial | 12 modules (#90); the shipped script still runs the legacy panel |
 | Storage v2 | Revision-safe, multi-tab, multi-account writes | Module ready | `core/storage.js` (#112); multi-tab and multi-account pending |
 | Userscript storage adapter | `core/storage.js` over `GM_getValue`/`GM_setValue`, one-way legacy migration | Module ready | `adapters/userscript/storage.js`, 20 tests (#91); not wired into the shipped script yet |
 | Reconciliation | Missed, delayed, duplicated and reordered events; equal-revision conflicts | Module ready | `core/sync.js`, 12 tests (#8); storage-adapter integration pending |
@@ -233,6 +233,7 @@ confirmation panel.
 | Plan builder | Spacing, daily cap, reservations, local-day boundary, wall-clock windows with DST | Module ready | `core/plan.js`, 21 tests (#122, #123) |
 | Spread shuffle | Seeded group dealing with duplicate preservation | Module ready | `core/spread.js`, 6 tests (#132) |
 | Availability module | Pure state machine with provider evidence | Module ready | `core/availability.js`, 8 tests (#110) |
+| Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 21 tests (#150); adapters not rewired |
 | Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
 | MV3 extension | Desktop shell with dashboard | Partial | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); packaging and manual load check pending |
 | Dashboard shell | Seven-workspace static prototype | Partial | `docs/prototype/` (#125); userscript integration pending |

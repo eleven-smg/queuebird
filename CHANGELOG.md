@@ -73,6 +73,10 @@ No release tags exist yet. Until the first tag is created with the procedure in
   sequence, level, type and JSON data; query by type, level and time window;
   deterministic serialize/parse round-trip; oldest entries dropped and counted
   (#147).
+- Versioned selector registry (`core/selectors.js`) with 21 tests: grouped X
+  selectors in one place, validated leaf overrides, and a presence probe over an
+  injected root that names every missing selector and never throws. The probe
+  reports presence only and does not claim the DOM is correct (#150).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and
