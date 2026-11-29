@@ -124,6 +124,8 @@ dashboard and checks that:
 - the page reaches the worker (`data-queuebird-connected="yes"`);
 - the status line leaves "Loading storage" on its own once the storage mirror
   hydrates, without a reload or a storage change;
+- the Accounts workspace renders a seeded profile book, switches the active
+  profile, adds a profile and keeps the selection, with no console errors;
 - the console and page report no errors.
 
 `browser-smoke/accessibility.cjs` is the recorded check for the #93 shell

@@ -58,15 +58,32 @@
         <p class="lead">One profile at a time. Inspect the active profile before harvesting or publishing; nothing is changed on load.</p>
 
         <div class="primary-action">
-          <button class="button button-primary" type="button">Inspect profile</button>
-          <p class="action-note">Primary action. Read-only inspection.</p>
+          <button class="button button-primary" type="button" data-profile-refresh>Refresh profile</button>
+          <p class="action-note">Read-only inspection. Adding a profile stores it locally; it does not touch X.</p>
         </div>
 
-        <ul class="stat-list">
-          <li><span>Warm-up stage</span><strong>Stage 2 of 4</strong></li>
-          <li><span>Risk level</span><strong class="badge badge-unknown">unknown</strong></li>
-          <li><span>Last activity</span><strong>2 hours ago</strong></li>
-          <li><span>Daily cap</span><strong>48 posts</strong></li>
+        <div class="profile-controls">
+          <label class="field" for="profile-select">Acting as
+            <select id="profile-select" data-profile-select>
+              <option value="">No profile</option>
+            </select>
+          </label>
+          <form class="profile-add" data-profile-add>
+            <label class="field" for="profile-handle">Add profile
+              <input id="profile-handle" name="handle" type="text" autocomplete="off" spellcheck="false" maxlength="15" placeholder="handle">
+            </label>
+            <div class="button-row">
+              <button class="button button-secondary" type="submit">Add profile</button>
+            </div>
+          </form>
+          <p class="action-note" id="profile-note" role="status"></p>
+        </div>
+
+        <ul class="stat-list" aria-label="Active profile">
+          <li><span>Warm-up stage</span><strong data-profile="stage">not set</strong></li>
+          <li><span>Status</span><strong data-profile="status">no profile</strong></li>
+          <li><span>Timezone</span><strong data-profile="timezone">-</strong></li>
+          <li><span>Daily cap</span><strong data-profile="cap">-</strong></li>
         </ul>
 
         <details class="advanced">
@@ -80,8 +97,7 @@
             </label>
           </div>
           <div class="button-row">
-            <button class="button button-secondary" type="button">Export profile data</button>
-            <button class="button button-secondary" type="button">Switch profile</button>
+            <button class="button button-secondary" type="button" data-profile-export>Export profile data</button>
           </div>
         </details>
       </section>
@@ -444,8 +460,10 @@
   </div>
 
   <script src="shell.js"></script>
+  <script src="../vendor/queuebird-core.js"></script>
   <script src="../src/messages.js"></script>
   <script src="../src/dashboard-model.js"></script>
+  <script src="accounts-model.js"></script>
   <script src="live.js"></script>
 </body>
 </html>
