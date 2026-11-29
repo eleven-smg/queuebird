@@ -34,6 +34,23 @@
 (function () {
   'use strict';
 
+  // ------------------------------------------------------------ NODE HARNESS
+  // Tampermonkey supplies these globals; the node:test suite does not. Install
+  // an in-memory fallback only when they are genuinely absent, so the script can
+  // be required for parity tests. In a browser this branch never runs and the
+  // granted GM_* functions are used unchanged.
+  if (typeof GM_getValue !== 'function' && typeof globalThis === 'object') {
+    const memory = Object.create(null);
+    globalThis.GM_getValue = (key, fallback) =>
+      key in memory ? memory[key] : fallback;
+    globalThis.GM_setValue = (key, value) => {
+      memory[key] = value;
+    };
+    globalThis.GM_xmlhttpRequest = () => {
+      throw new Error('GM_xmlhttpRequest is unavailable outside the browser');
+    };
+  }
+
   // ------------------------------------------------------------------ CONFIG
   const CONFIG = {
     presets: {
@@ -246,7 +263,7 @@
     logBuf.push(line);
     if (logBuf.length > 300) logBuf.shift();
     GM_setValue(KEYS.log, JSON.stringify(logBuf));
-    const el = document.getElementById('xbs-log');
+    const el = typeof document !== 'undefined' ? document.getElementById('xbs-log') : null;
     if (el) { el.textContent = logBuf.slice(-40).join('\n'); el.scrollTop = el.scrollHeight; }
     console.log('[XBS]', line);
   }
@@ -2091,21 +2108,26 @@
     if (h) setAccount(h, false);
     buildPanel();
   }
-  init();
-  // Re-attach panel across X's client-side navigations, and re-detect the
-  // account if the user switches accounts without a full page reload.
-  let lastSeenAccount = ACCOUNT;
-  let lastAcctCheck = 0;
-  new MutationObserver(() => {
-    if (!document.getElementById('xbs-panel')) buildPanel();
-    // X mutates the DOM constantly; checking the account on every mutation is a
-    // lot of work on a phone. Once per 2 s is plenty for an account switch.
-    const now = Date.now();
-    if (now - lastAcctCheck < 2000) return;
-    lastAcctCheck = now;
-    const h = detectAccount();
-    if (h && h !== lastSeenAccount) { lastSeenAccount = h; setAccount(h, true); }
-  }).observe(document.documentElement, { childList: true, subtree: true });
+
+  // Browser-only bootstrap. Requiring this file under Node exports the pure
+  // internals and never touches a document.
+  if (typeof document !== 'undefined' && typeof MutationObserver === 'function') {
+    init();
+    // Re-attach panel across X's client-side navigations, and re-detect the
+    // account if the user switches accounts without a full page reload.
+    let lastSeenAccount = ACCOUNT;
+    let lastAcctCheck = 0;
+    new MutationObserver(() => {
+      if (!document.getElementById('xbs-panel')) buildPanel();
+      // X mutates the DOM constantly; checking the account on every mutation is a
+      // lot of work on a phone. Once per 2 s is plenty for an account switch.
+      const now = Date.now();
+      if (now - lastAcctCheck < 2000) return;
+      lastAcctCheck = now;
+      const h = detectAccount();
+      if (h && h !== lastSeenAccount) { lastSeenAccount = h; setAccount(h, true); }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
 
   // Test hook — a NO-OP under Tampermonkey (module is undefined there). Lets the
   // local node harness (test/selftest.node.js) import the pure logic and run
