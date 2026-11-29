@@ -56,6 +56,11 @@ No release tags exist yet. Until the first tag is created with the procedure in
   while the worker hydrates instead of sitting on "Loading storage". Passes on
   Chromium 1255 (Chrome Headless Shell 159) on Windows; Firefox, a real profile
   and store packaging remain unverified (#104).
+- Optional shell accessibility check (`browser-smoke/accessibility.cjs`): axe-core
+  reports no critical or serious WCAG 2 A/AA violations at 360 px and 1440 px,
+  the layout does not overflow, the rail reaches all seven workspaces, Tab alone
+  reaches every workspace, Enter moves focus to its heading, and no native
+  `prompt`/`alert`/`confirm` remains in the dashboard code (#93).
 - Userscript internals importable under Node: a per-global in-memory `GM_*` fallback
   and a guarded DOM bootstrap, with 13 parity tests against `core/url.js` and
   `core/spread.js`, the in-panel 43/43 self-test, and a fresh-process check that
