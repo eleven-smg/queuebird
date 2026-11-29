@@ -122,11 +122,13 @@ Consequences:
    userscript under stubbed globals (#88, #140).
 3. ~~Triage the legacy backlog and close the draft PRs~~ Done (#99,
    `docs/LEGACY-MAP.md`).
-4. Extract `core/` behind tests - in progress (#90, #91): 14 modules and 478
+4. Extract `core/` behind tests - in progress (#90, #91): 14 modules and 500
    tests. The remaining work is the adapters and wiring `core/` into the shipped
    userscript (#103, #91 phase 3b), which needs a browser check.
-5. Next: the dashboard shell (#93), multi-account storage (#94), warm-up wiring
-   (#95), and the first tagged release once an artifact can be built (#89).
+5. Done: the dashboard shell and Accounts workspace (#93, #94), the release
+   workflow and first tag (#89, `v0.14.0`). Next: the remaining dashboard
+   workspaces (#93), the warm-up view (#95), the cleanup preview (#97) and the
+   userscript integration (#103).
 
 Nothing in `core/` has been exercised against live X yet. Composer, picker
 timezone and multi-account switching stay unverified until the owner runs them.

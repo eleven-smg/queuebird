@@ -21,6 +21,13 @@ not tagged yet; a released section is what users actually have.
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel
   fits a 390 px viewport. Follow-up verification for #89.
 
+### Changed
+
+- `CONTRIBUTING.md` now matches the real layout (`extension/`, not a planned
+  `adapters/extension/`), points at the optional browser suites, and says
+  generated files are build outputs to regenerate with `npm run build` rather
+  than hand-edit (#109).
+
 ## [0.14.0] - 2026-11-29
 
 ### Added

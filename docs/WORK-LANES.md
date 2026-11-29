@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | #94 Accounts workspace wired to the profile book | `feat/94-accounts-ui` | `extension/`, `docs/prototype/`, `browser-smoke/` | active |
+| **O** | OpenCode (this session) | #109 contributor hub refresh | `docs/109-contributor-hub` | `CONTRIBUTING.md`, `docs/` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -103,4 +103,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #94 | O | 2026-11-29 | `feat/94-accounts-ui` | Accounts workspace: profile book read/add/switch/export |
+| #109 | O | 2026-11-29 | `docs/109-contributor-hub` | refresh the public hub and contributing guide |
