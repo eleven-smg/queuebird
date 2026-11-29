@@ -1,7 +1,9 @@
 # Releasing Queuebird
 
 Queuebird is shipped as a single Tampermonkey userscript served from the
-repository. There is no build step and no package to publish.
+repository. `npm run build` produces the core bundle used by the extension and by
+the userscript integration step, but the installable artifact is still
+`src/x-bulk-scheduler.user.js`.
 
 ## Versioning
 
@@ -39,11 +41,18 @@ Run these steps in order.
 6. Tag the commit: `git tag -a vX.Y.Z -m "vX.Y.Z"`.
 7. Push the tag: `git push origin vX.Y.Z`. The tagged commit must already be on
    `main`.
-8. Create a GitHub release from the tag. Use the changelog section as the release
-   notes.
-9. Attach `src/x-bulk-scheduler.user.js` to the release.
+8. The `Release` workflow runs `npm run verify`, checks that the tag matches
+   `package.json`, writes the release notes from the matching changelog section
+   and creates the GitHub release with `x-bulk-scheduler.user.js` attached.
+9. Verify the release and artifact:
+   `gh release view vX.Y.Z` and
+   `https://github.com/eleven-smg/queuebird/releases/download/vX.Y.Z/x-bulk-scheduler.user.js`.
 10. Verify the raw URL for the tag returns the released file, for example
     `https://raw.githubusercontent.com/eleven-smg/queuebird/vX.Y.Z/src/x-bulk-scheduler.user.js`.
+
+The workflow fails, and publishes nothing, if `verify` fails, the tag is not
+`vX.Y.Z`, or the changelog has no section for that version. Never create the
+release by hand as a shortcut; a hand-made release skips those checks.
 
 Do not change `@namespace`, the userscript filename or the update URLs as part
 of a release. Installed copies rely on them.
@@ -54,9 +63,18 @@ of a release. Installed copies rely on them.
   `https://raw.githubusercontent.com/eleven-smg/queuebird/main/src/x-bulk-scheduler.user.js`.
   This is the `@updateURL` and `@downloadURL` in the userscript. Merging to
   `main` therefore ships to installed users on their next update check.
-- **Preview** is the raw file on a `preview` branch. That branch must exist
-  before it can be used; this document does not create it. A preview build needs
-  its own installation or download URL and must not be pointed at stable users.
+- **Preview** is the raw file on the `preview` branch:
+  `https://raw.githubusercontent.com/eleven-smg/queuebird/preview/src/x-bulk-scheduler.user.js`.
+  The `Preview channel` workflow mirrors `main` to `preview` on every push, so
+  the branch is a real, separate URL without a manual step. A preview build
+  needs its own installation and must not be pointed at stable users.
+- **Pinned** is any tag:
+  `https://raw.githubusercontent.com/eleven-smg/queuebird/vX.Y.Z/src/x-bulk-scheduler.user.js`.
+  Use it to reproduce exactly what a release contained.
+
+The panel header shows the version the manager actually installed, read from
+`GM_info.script.version`. If that is empty, the script is running outside a
+userscript manager.
 
 ## Tags are immutable
 

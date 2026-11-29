@@ -1,0 +1,28 @@
+name: Preview channel
+
+# Keeps the `preview` branch identical to `main`, so there is a second, real
+# userscript URL to test against without touching the stable `main` URL that
+# installed copies poll. Nothing is built: the branch is a mirror.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preview-channel
+  cancel-in-progress: true
+
+jobs:
+  mirror:
+    name: mirror main to preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push main to preview
+        run: git push origin HEAD:refs/heads/preview --force

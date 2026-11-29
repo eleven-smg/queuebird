@@ -33,9 +33,9 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 478 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 488 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
-| Release | Changelog, MIT license, release procedure; no tags or artifacts yet | Partial (#89) | #113, #119 |
+| Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; first tag `v0.14.0` pending |
 
 The userscript filename and `@namespace` are intentionally unchanged so installed
 copies keep auto-updating.
@@ -205,15 +205,15 @@ save, defaults to dry-run and records audit entries is ready in
 | Self-test | 43 pure checks for schedule math, shuffle, photos, URLs, parsing | Shipped | In-panel “Self-Test” |
 | Probe | Read-only checks for composer insert, schedule button/dialog and oEmbed | Shipped | Downloads `xbs-probe.json` |
 | Inspect | Read-only DOM dump for selector repair | Shipped | Downloads `xbs-inspect.json` |
-| Version | `@version 0.13.1` in the header only | Shipped | No in-UI version/channel |
+| Version | `@version` in the header and a panel readout from `GM_info.script.version` | Shipped | Channel still not shown in the panel |
 | Settings workspace | One place for dry-run, timezone, import/export, diagnostics | Planned | #93 |
 | Diagnostics bundle | One download with log, version, selectors and probe | Planned | #93 |
-| Release channel | Stable/preview, changelog, tagged releases | Planned | #89 |
+| Release channel | Stable (`main`) and auto-mirrored `preview` branch, changelog, tagged releases | Partial | Workflows in `.github/workflows/`; first tag pending (#89) |
 | License | No `LICENSE` file | Blocked | Owner decision |
 
 **Gap:** the UI is 30 equal-weight buttons and native `prompt()` / `confirm()`
-dialogs. There is no settings screen, no visible version, no accessible
-confirmation panel.
+dialogs. The panel now shows the installed version, but there is still no
+settings screen, no channel indicator and no accessible confirmation panel.
 
 ---
 

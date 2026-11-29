@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Queuebird
 // @namespace    x-bulk-scheduler
-// @version      0.13.1
+// @version      0.14.0
 // @description  Collect video links from X bookmarks and Likes, keep a per-account library, and drive X's native scheduler. Mobile-friendly (Firefox Android + Tampermonkey).
 // @updateURL    https://raw.githubusercontent.com/eleven-smg/queuebird/main/src/x-bulk-scheduler.user.js
 // @downloadURL  https://raw.githubusercontent.com/eleven-smg/queuebird/main/src/x-bulk-scheduler.user.js
@@ -17,7 +17,7 @@
 // ==/UserScript==
 
 /*
- * STATUS: v0.13.1 (Queuebird) — dry-run harvest confirmed on-device (11 links exported).
+ * STATUS: v0.14.0 (Queuebird) — dry-run harvest confirmed on-device (11 links exported).
  * This build fixes what that run exposed:
  *  - Bookmarks/Likes moved to the unified History page (x.com/i/history[/likes]).
  *  - Wrapper links: a bookmarked/liked post that only EMBEDS another post's video
@@ -1923,6 +1923,7 @@
     wrap.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center">
         <b>Queuebird</b>
+        <span id="xbs-version" title="Installed version" style="opacity:.65;font-size:11px"></span>
         <span id="xbs-min" style="cursor:pointer;padding:0 6px">_</span>
       </div>
       <div id="xbs-body">
@@ -2000,6 +2001,15 @@
         <pre id="xbs-log" style="height:120px;overflow:auto;background:#0b1015;margin:0;padding:4px;border-radius:6px;white-space:pre-wrap"></pre>
       </div>`;
     document.body.appendChild(wrap);
+
+    // GM_info is the manager's own metadata, so the readout is the version the
+    // manager actually installed, not a second hardcoded copy. Outside a manager
+    // it stays empty rather than guessing.
+    try {
+      const installed = typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version;
+      const versionNode = wrap.querySelector('#xbs-version');
+      if (installed && versionNode) versionNode.textContent = `v${installed}`;
+    } catch (_) {}
 
     const acts = {
       harvest: () => { const el = document.getElementById('xbs-hvn');
