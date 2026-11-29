@@ -35,20 +35,27 @@
   'use strict';
 
   // ------------------------------------------------------------ NODE HARNESS
-  // Tampermonkey supplies these globals; the node:test suite does not. Install
-  // an in-memory fallback only when they are genuinely absent, so the script can
-  // be required for parity tests. In a browser this branch never runs and the
-  // granted GM_* functions are used unchanged.
-  if (typeof GM_getValue !== 'function' && typeof globalThis === 'object') {
+  // Tampermonkey supplies these globals; the node:test suite does not. Fill in
+  // only the ones that are genuinely absent, so the script can be required for
+  // parity tests. In a browser this block installs nothing and the granted
+  // functions are used unchanged. Existing globals are never replaced: a
+  // half-granted environment keeps whatever it provided.
+  if (typeof globalThis === 'object') {
     const memory = Object.create(null);
-    globalThis.GM_getValue = (key, fallback) =>
-      key in memory ? memory[key] : fallback;
-    globalThis.GM_setValue = (key, value) => {
-      memory[key] = value;
-    };
-    globalThis.GM_xmlhttpRequest = () => {
-      throw new Error('GM_xmlhttpRequest is unavailable outside the browser');
-    };
+    if (typeof GM_getValue !== 'function') {
+      globalThis.GM_getValue = (key, fallback) =>
+        key in memory ? memory[key] : fallback;
+    }
+    if (typeof GM_setValue !== 'function') {
+      globalThis.GM_setValue = (key, value) => {
+        memory[key] = value;
+      };
+    }
+    if (typeof GM_xmlhttpRequest !== 'function') {
+      globalThis.GM_xmlhttpRequest = () => {
+        throw new Error('GM_xmlhttpRequest is unavailable outside the browser');
+      };
+    }
   }
 
   // ------------------------------------------------------------------ CONFIG

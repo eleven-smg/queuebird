@@ -81,9 +81,11 @@ node --test tests/userscript-parity.test.js
 
 That file checks the in-panel self-test (43/43), the export surface, status-URL
 parsing and author extraction against `core/url.js`, the Mix Pics rule, and the
-shuffle passes against `core/spread.js`. The shufflers use different random
-sources, so parity means the same contract (a permutation, the same grouping
-rule), not the same order.
+shuffle passes against `core/spread.js`. Two of the cases run in a fresh Node
+process to confirm the fallback is installed when `GM_*` is absent and that an
+existing global is never replaced. The shufflers use different random sources,
+so parity means the same contract (a permutation, the same grouping rule), not
+the same order.
 
 In a browser the fallback branch never runs: Tampermonkey provides the granted
 functions, and the DOM bootstrap runs as before. Requiring the file with no

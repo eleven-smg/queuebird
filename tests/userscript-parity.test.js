@@ -12,10 +12,27 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const userscript = require('../src/x-bulk-scheduler.user.js');
 const { parseStatusUrl } = require('../core/url.js');
 const { spread } = require('../core/spread.js');
+
+const root = path.resolve(__dirname, '..');
+
+/**
+ * Runs a snippet in a fresh Node process so the GM_* fallback is evaluated
+ * against a known global environment. Prints are parsed from the last line.
+ */
+function inFreshProcess(source) {
+  const output = execFileSync(process.execPath, ['-e', source], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  const lines = output.trim().split(/\r?\n/);
+  return JSON.parse(lines[lines.length - 1]);
+}
 
 function ids(items) {
   return items.map((item) => item.id).sort();
@@ -74,6 +91,42 @@ test('the in-panel self-test still passes 43/43 off-device', () => {
   assert.equal(result.total, 43);
   assert.equal(result.passed, 43);
   assert.deepEqual(result.failed, []);
+});
+
+test('a fresh process gets an in-memory GM_* fallback, not a DOM', () => {
+  const result = inFreshProcess(`
+    require('./src/x-bulk-scheduler.user.js');
+    GM_setValue('probe', 'value');
+    let network = 'no-throw';
+    try { GM_xmlhttpRequest({}); } catch (error) { network = error.message; }
+    console.log(JSON.stringify({
+      roundTrip: GM_getValue('probe', 'fallback'),
+      missing: GM_getValue('absent', 'fallback'),
+      document: typeof document,
+      network,
+    }));
+  `);
+
+  assert.equal(result.roundTrip, 'value');
+  assert.equal(result.missing, 'fallback');
+  assert.equal(result.document, 'undefined');
+  assert.match(result.network, /GM_xmlhttpRequest is unavailable/);
+});
+
+test('the fallback never replaces a GM_* global the environment provided', () => {
+  const result = inFreshProcess(`
+    const seen = [];
+    globalThis.GM_setValue = (key, value) => { seen.push([key, value]); };
+    require('./src/x-bulk-scheduler.user.js');
+    GM_setValue('probe', '1');
+    console.log(JSON.stringify({
+      captured: seen.some(([key, value]) => key === 'probe' && value === '1'),
+      getInstalled: typeof GM_getValue,
+    }));
+  `);
+
+  assert.equal(result.captured, true);
+  assert.equal(result.getInstalled, 'function');
 });
 
 test('extractStatusId agrees with the core URL parser', () => {
