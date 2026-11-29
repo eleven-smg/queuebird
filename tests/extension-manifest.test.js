@@ -37,6 +37,26 @@ test('permissions stay within storage, alarms and X host access', () => {
   assert.ok(permissions.includes('storage'));
 });
 
+test('content scripts run only on X and load packaged files', () => {
+  const scripts = manifest.content_scripts || [];
+
+  assert.equal(scripts.length, 1);
+  const [entry] = scripts;
+  assert.deepEqual(entry.matches, ['https://x.com/*', 'https://twitter.com/*']);
+  assert.deepEqual(entry.js, [
+    'src/messages.js',
+    'src/launcher.js',
+    'src/content.js',
+  ]);
+  assert.equal(entry.run_at, 'document_idle');
+  for (const file of entry.js) {
+    assert.ok(
+      fs.existsSync(path.join(root, 'extension', file)),
+      `missing content script: ${file}`
+    );
+  }
+});
+
 test('manifest does not request remote code or broad host access', () => {
   const raw = JSON.stringify(manifest);
 

@@ -46,6 +46,9 @@ No release tags exist yet. Until the first tag is created with the procedure in
   protocol validation with 7 tests, a status view model with 7 tests, and a
   dashboard generated from the static prototype plus a vendored core bundle
   (#104 phase 2).
+- Content-script launcher on x.com and twitter.com: one accessible button that
+  opens the dashboard, re-mounts after single-page navigation and never stacks
+  (#104 phase 3).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and

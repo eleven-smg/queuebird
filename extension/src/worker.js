@@ -34,15 +34,19 @@ const router = QueuebirdRouter.createRouter({
 const hydrated = adapter.hydrate();
 adapter.startWatching();
 
+function openDashboard() {
+  chrome.tabs.create({ url: chrome.runtime.getURL('dashboard/index.html') });
+}
+
 chrome.runtime.onMessage.addListener(function onMessage(message, sender, sendResponse) {
   if (sender && sender.id && sender.id !== chrome.runtime.id) return false;
-  sendResponse(router.handle(message));
+  const response = router.handle(message);
+  if (response && response.action === 'open-dashboard') openDashboard();
+  sendResponse(response);
   return false;
 });
 
-chrome.action.onClicked.addListener(function onActionClicked() {
-  chrome.tabs.create({ url: chrome.runtime.getURL('dashboard/index.html') });
-});
+chrome.action.onClicked.addListener(openDashboard);
 
 chrome.runtime.onInstalled.addListener(function onInstalled() {
   // The worker may be restarted at any time; report a failed hydration once.
