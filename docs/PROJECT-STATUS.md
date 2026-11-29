@@ -1,6 +1,6 @@
 # Project status
 
-**Snapshot:** 2026-11-26 · `main` at `e46752c` · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
+**Snapshot:** 2026-11-29 · `main` at `19e6b0e` · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
 
 This document is the maintainer view. It is deliberately short. The test matrix
 and the legacy issue queue remain as history, not as the current plan.
@@ -11,17 +11,16 @@ and the legacy issue queue remain as history, not as the current plan.
 
 | Area | State | Evidence |
 |---|---|---|
-| Product shape | Single Tampermonkey userscript, 2,125 lines / 117 KB | `src/x-bulk-scheduler.user.js` |
-| Build | None. File is served raw and auto-updated by Tampermonkey | Userscript header |
-| Unit tests | 7 tests passing: 2 model tests + 5 userscript contract tests | `npm test` |
-| Test command | Works on Node 20+ (`node --test` auto-discovers) | `npm run verify` |
-| CI | GitHub Actions `verify` job on every PR | `.github/workflows/ci.yml` |
-| Release | No tags, no changelog, no artifacts | `gh release list` empty |
-| License | None | No `LICENSE` |
-| Backlog | 60 legacy issues, 16 draft PRs, all against one file | GitHub |
-| Board | Created: *Queuebird* (project #1), 78 items | GitHub Projects |
-| Labels | 29 labels: type / area / priority / status / size | GitHub |
-| Milestones | M0–M7 | GitHub |
+| Product shape | Pure `core/` (11 modules) + userscript adapter + MV3 extension shell; the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
+| Build | Deterministic `dist/queuebird-core.js` and extension bundle; CI fails on drift | `npm run build`, `npm run build:check` |
+| Unit tests | 352 Node tests passing + 43 in-panel self-tests | `npm test` |
+| Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
+| CI | `verify` required on `main`, about 10 s | `.github/workflows/ci.yml` |
+| Release | Changelog and release docs; no tag or artifact yet | #89 |
+| License | MIT | `LICENSE` (#113) |
+| Backlog | 13 trackers + #30; 59 legacy issues closed as superseded (#99) | `docs/LEGACY-MAP.md` |
+| Board | *Queuebird* (project #1) with milestones M0–M7 | GitHub Projects |
+| Labels | type / area / priority / status / size / platform | GitHub |
 
 ## 2. What the userscript actually does today
 
@@ -39,6 +38,13 @@ Grouped by capability, not by button:
 
 That is a real product. It is not a "bulk scheduler" any more.
 
+The rewrite keeps that behaviour but moves it out of the one file. `core/` now
+holds 11 tested modules (availability, storage, queue, plan, spread, url, sync,
+profiles, warmup, ratelimit, log); the userscript and MV3 extension are adapters
+over it. The shipped `src/x-bulk-scheduler.user.js` still runs the legacy panel
+until the adapter is wired in, so the list above is what users have, not what
+`core/` already replaces.
+
 ## 3. What is verified vs. claimed
 
 This distinction caused most of the existing backlog.
@@ -50,7 +56,7 @@ This distinction caused most of the existing backlog.
 | "Timezone is WAT" | Planning is tested in WAT; the actual X picker selection is unverified. |
 | "Multi-account safe" | Key scoping exists in source; real account switching is untested. |
 | "Accessible" | No audit. Several controls are unlabelled; the panel is not keyboard-complete. |
-| "Tested" | Two unit tests against an unintegrated model. Browser tests depend on absent private fixtures. |
+| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 352 Node tests; nothing in it has run against live X. |
 
 **Rule going forward:** an item is only "done" with a reproducible command or a
 recorded manual check, linked from the issue. Documentation alone never closes
@@ -58,17 +64,19 @@ a behaviour issue.
 
 ## 4. Backlog audit
 
-The legacy backlog is not wrong, it is **mis-shaped**:
+The legacy backlog was not wrong, it was **mis-shaped**: 60 issues, most of them
+"verify X manually" against a build that was about to be restructured, plus 16
+open draft PRs that each patched the same 2,000-line file.
 
-- 60 issues, most of them "verify X manually" against a build that is about to be
-  restructured.
-- 16 open draft PRs, each a small patch to the same 2,000-line file, most now
-  conflicting. Merging them would preserve the architecture we are replacing.
-- 7 merged PRs are documentation only. No application behaviour has shipped
-  through review.
+**Done (#99):** the legacy queue is frozen. 59 issues were closed as
+`status: superseded` with a link to their new home; #30 stays open because
+`core/spread.js` merged but the userscript integration has not. The 16 draft PRs
+were already closed before triage. Every row is recorded in `docs/LEGACY-MAP.md`,
+and `docs/ISSUE-QUEUE.md` is kept as history only.
 
-**Decision:** freeze the legacy queue, map it into the new module issues, and
-close the superseded drafts. Valuable logic from the drafts is ported, not merged.
+The live backlog is now 13 trackers plus #30, each with acceptance criteria and a
+milestone. Valuable logic from the old drafts was ported into tested modules, not
+merged as patches.
 
 ## 5. Top risks
 
@@ -82,9 +90,10 @@ close the superseded drafts. Valuable logic from the drafts is ported, not merge
    browser closed — and that raises account risk. Must be an explicit decision.
 4. **Double-posting.** Retries around an unverified composer are dangerous.
    Mitigation: verify editor content, one attempt per post, idempotency key.
-5. **Process debt.** 76 open items with no CI and no release discipline becomes
+5. **Process debt.** A backlog with no CI and no release discipline becomes
    noise. Mitigation: milestones, a board, a definition of done, and closing
-   superseded work aggressively.
+   superseded work aggressively. The legacy triage (#99) and the required
+   `verify` check are the first cuts at this.
 
 ## 6. Decisions
 
@@ -105,14 +114,21 @@ Consequences:
 - The source filename stays `src/x-bulk-scheduler.user.js` until a release can
   migrate the update URL without breaking installed copies.
 
-## 7. Immediate next steps (M0)
+## 7. Where we are (M0 → M1)
 
-1. ~~Answer the four decisions~~ Done.
-2. ~~Land CI and a working `npm test`~~ CI landed (#87); fixtures and a browser
-   smoke suite remain (#88).
-3. Close the 16 draft PRs and record why (#99, partial).
-4. Extract `core/` behind tests (#90, #91, #92).
-5. Cut the first tagged release only after CI is green (#89).
+1. ~~Answer the four decisions~~ Done (#84, #85, #86, #98).
+2. ~~Land CI and a working `npm test`~~ Done (#87); the Node harness runs the
+   userscript under stubbed globals (#88, #140).
+3. ~~Triage the legacy backlog and close the draft PRs~~ Done (#99,
+   `docs/LEGACY-MAP.md`).
+4. Extract `core/` behind tests — in progress (#90, #91): 11 modules and 352
+   tests. The remaining work is the adapters and wiring `core/` into the shipped
+   userscript (#103, #91 phase 3b), which needs a browser check.
+5. Next: the dashboard shell (#93), multi-account storage (#94), warm-up wiring
+   (#95), and the first tagged release once an artifact can be built (#89).
+
+Nothing in `core/` has been exercised against live X yet. Composer, picker
+timezone and multi-account switching stay unverified until the owner runs them.
 
 ## 8. How we work
 
