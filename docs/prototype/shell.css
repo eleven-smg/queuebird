@@ -369,6 +369,20 @@ main {
   margin: 0;
 }
 
+.publish-form {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.publish-form .button-row {
+  margin-top: 0;
+}
+
+.publish-form .action-note {
+  margin: 0;
+}
+
 .field {
   display: grid;
   gap: var(--space-1);

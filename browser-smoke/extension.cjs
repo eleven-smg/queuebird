@@ -449,3 +449,118 @@ test('a fresh install can add the first profile and save its first plan', { skip
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('the Publish workspace builds, invalidates and clears a preview', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-publish-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      acceptDownloads: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const book = {
+      profiles: {
+        alice: {
+          handle: 'alice',
+          displayName: 'Alice',
+          timezone: 'UTC',
+          createdAt: null,
+          warmupStage: 1,
+          limits: { posts: 6, replies: 0, follows: 0 },
+          status: 'active',
+        },
+      },
+      order: ['alice'],
+      selected: 'alice',
+    };
+    await worker.evaluate(async (value) => {
+      await chrome.storage.local.set({ 'qb:profiles': { value, revision: 1 } });
+    }, book);
+
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.querySelector('[data-status="account"] dd').textContent === '@alice',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.locator('a[href="#publish"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#publish').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.fill('[data-publish-text]', 'A queued post');
+    await page.fill('[data-publish-link]', 'https://x.com/example/status/1001');
+    await page.fill('[data-publish-at]', '2026-11-29T18:30');
+    await page.locator('[data-publish-preview]').click();
+
+    await page.waitForFunction(
+      () => document.querySelector('[data-publish-badge]').textContent === 'preview',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-publish-handle]'), '@alice');
+    assert.match(await page.textContent('[data-publish-when]'), /18:30/);
+    assert.equal(await page.textContent('[data-publish-body]'), 'A queued post');
+    assert.equal(
+      await page.textContent('[data-publish-linkout]'),
+      'https://x.com/example/status/1001'
+    );
+    assert.match(await page.textContent('#publish-note'), /Nothing was posted/);
+
+    // Editing a field marks the built preview stale.
+    await page.fill('[data-publish-text]', 'A changed post');
+    await page.waitForFunction(
+      () => document.querySelector('[data-publish-badge]').textContent === 'stale',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(await page.textContent('#publish-note'), /Rebuild the preview/);
+
+    // A rejected link is named, not silently ignored.
+    await page.fill('[data-publish-link]', 'not-a-url');
+    await page.locator('[data-publish-preview]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-publish-badge]').textContent === 'invalid',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(await page.textContent('#publish-note'), /absolute http/);
+
+    // Clear returns the card to its empty state.
+    await page.locator('[data-publish-clear]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-publish-badge]').textContent === 'not built',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-publish-body]'), 'Build a preview to see the exact payload.');
+
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});

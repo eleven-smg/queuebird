@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | #95 warm-up plan editor | `feat/95-warmup-ui` | `extension/`, `docs/prototype/`, `browser-smoke/` | active |
+| **O** | OpenCode (this session) | #96 publish preview | `feat/96-publish-preview` | `extension/`, `docs/prototype/`, `browser-smoke/` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -103,4 +103,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #95 | O | 2026-11-29 | `feat/95-warmup-ui` | warm-up plan editor, status and CSV in the Accounts workspace |
+| #96 | O | 2026-11-29 | `feat/96-publish-preview` | Publish workspace preview from core/composer.js |

@@ -352,19 +352,41 @@
         <p class="lead">Dry-run by default. Live mode is a separate, explicit decision with an in-page confirmation panel.</p>
 
         <div class="primary-action">
-          <button class="button button-primary" type="button">Start dry run</button>
-          <p class="action-note">Primary action. No account mutation.</p>
+          <div class="button-row">
+            <button class="button button-primary" type="button" data-publish-preview>Build preview</button>
+            <button class="button button-secondary" type="button" data-publish-clear>Clear preview</button>
+          </div>
+          <p class="action-note">Primary action. Local only, no scheduling.</p>
         </div>
 
-        <article class="preview-card" aria-labelledby="publish-preview-heading">
+        <form class="publish-form" data-publish-form>
+          <label class="field">Caption
+            <textarea data-publish-text rows="3" placeholder="A queued post"></textarea>
+          </label>
+          <div class="control-grid">
+            <label class="field">Link
+              <input type="url" data-publish-link placeholder="x.com/example/status/1001">
+            </label>
+            <label class="field">When
+              <input type="datetime-local" data-publish-at>
+            </label>
+          </div>
+          <p class="action-note">Preview only. The link must be an absolute http(s) URL; nothing is posted.</p>
+        </form>
+
+        <p class="action-note" id="publish-note" role="status"></p>
+
+        <article class="preview-card" data-publish-card aria-labelledby="publish-preview-heading">
           <div class="preview-head">
             <h3 id="publish-preview-heading">Next post preview</h3>
-            <span class="badge badge-preview">previewed</span>
+            <span class="badge badge-preview" data-publish-badge>not built</span>
           </div>
-          <p class="preview-meta"><span class="profile-chip">@example</span> · Today, 18:30</p>
-          <p class="preview-body">A synthetic caption for the next queued post.</p>
-          <p class="preview-link">status 1001 · video · available</p>
+          <p class="preview-meta"><span class="profile-chip" data-publish-handle>no profile</span> · <span data-publish-when>no time</span></p>
+          <p class="preview-body" data-publish-body>Build a preview to see the exact payload.</p>
+          <p class="preview-link" data-publish-linkout>no link</p>
         </article>
+
+        <p class="note">Outcome history is not wired yet. The rows below are synthetic prototype examples.</p>
 
         <ul class="outcome-list">
           <li><span class="badge badge-scheduled">scheduled</span> status 1001 · no errors</li>
@@ -376,12 +398,11 @@
           <summary>Advanced</summary>
           <fieldset>
             <legend>Live mode</legend>
-            <label class="choice"><input type="checkbox"> Enable live mode</label>
-            <p class="note">Live mode needs the in-page confirmation panel. This prototype does not perform any action.</p>
+            <label class="choice"><input type="checkbox" disabled> Enable live mode</label>
+            <p class="note">Live mode needs the in-page confirmation panel. This build does not perform any action.</p>
           </fieldset>
           <div class="button-row">
             <button class="button button-secondary" type="button">Stop run</button>
-            <button class="button button-secondary" type="button">Clear outcomes</button>
           </div>
         </details>
       </section>
@@ -476,6 +497,7 @@
   <script src="../src/dashboard-model.js"></script>
   <script src="accounts-model.js"></script>
   <script src="warmup-model.js"></script>
+  <script src="publish-model.js"></script>
   <script src="live.js"></script>
 </body>
 </html>

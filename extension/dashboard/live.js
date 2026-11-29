@@ -15,6 +15,7 @@
   var model = globalThis.QueuebirdDashboardModel;
   var accounts = globalThis.QueuebirdAccountsModel;
   var warmupModel = globalThis.QueuebirdWarmupModel;
+  var publishModel = globalThis.QueuebirdPublishModel;
   if (!messages || !model) return;
 
   var HYDRATION_RETRY_MS = 250;
@@ -23,6 +24,7 @@
   var retryTimer = null;
   var selectSignature = null;
   var warmupNoteUntil = 0;
+  var publishProfile = null;
 
   function send(message) {
     return new Promise(function (resolve) {
@@ -234,6 +236,145 @@
     setText(selector, value);
   }
 
+  function publishText(selector, value) {
+    var node = document.querySelector(selector);
+    if (node) node.textContent = value;
+  }
+
+  function publishBadge(text, className) {
+    var node = document.querySelector('[data-publish-badge]');
+    if (!node) return;
+    node.textContent = text;
+    node.className = 'badge ' + className;
+  }
+
+  function clearPublishPreview(message) {
+    publishBadge('not built', 'badge-preview');
+    publishText('[data-publish-when]', 'no time');
+    publishText('[data-publish-body]', 'Build a preview to see the exact payload.');
+    publishText('[data-publish-linkout]', 'no link');
+    if (message) setPublishNote(message);
+  }
+
+  function setPublishNote(text) {
+    var node = document.getElementById('publish-note');
+    if (node) node.textContent = text;
+  }
+
+  function renderPublish(accountsState) {
+    if (!publishModel) return;
+
+    var active = accountsState && accountsState.active;
+    var handle = active ? active.handle : null;
+    var button = document.querySelector('[data-publish-preview]');
+
+    publishText('[data-publish-handle]', active ? '@' + active.handle : 'no profile');
+    if (button) button.disabled = !active;
+
+    if (handle !== publishProfile) {
+      publishProfile = handle;
+      clearPublishPreview(
+        active ? 'Ready to preview for @' + active.handle + '.' : 'Choose a profile first.'
+      );
+    }
+  }
+
+  function publishReason(reason) {
+    var known = {
+      'invalid-at': 'Choose a date and time.',
+      'invalid-link': 'The link must be an absolute http(s) URL.',
+      'invalid-text': 'Add a caption.',
+      'invalid-handle': 'The active profile has no valid handle.',
+      'invalid-timezone': 'The active profile needs a timezone.',
+      'invalid-input': 'The draft could not be read.',
+      'invalid-dry-run': 'The draft could not be read.',
+    };
+    return known[reason] || 'Preview refused: ' + reason + '.';
+  }
+
+  function onPublishPreview() {
+    if (!publishModel) return;
+    var text = document.querySelector('[data-publish-text]');
+    var link = document.querySelector('[data-publish-link]');
+    var at = document.querySelector('[data-publish-at]');
+
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setPublishNote('Choose a profile first.');
+        return;
+      }
+
+      var state = publishModel.buildPublishState({
+        text: text ? text.value : '',
+        link: link ? link.value : '',
+        at: at ? at.value : '',
+        handle: profile.handle,
+        timezone: profile.timezone,
+      });
+
+      if (state.state === publishModel.EMPTY) {
+        clearPublishPreview('Enter a caption and a link to preview.');
+        return;
+      }
+      if (!state.ok) {
+        publishBadge('invalid', 'badge-unavailable');
+        publishText('[data-publish-when]', 'no time');
+        publishText('[data-publish-body]', 'No preview was built.');
+        publishText('[data-publish-linkout]', 'no link');
+        setPublishNote(publishReason(state.reason));
+        return;
+      }
+
+      var preview = state.preview;
+      publishBadge('preview', 'badge-preview');
+      publishText('[data-publish-handle]', '@' + preview.handle);
+      publishText(
+        '[data-publish-when]',
+        publishModel.formatWhen(preview) || state.atIso
+      );
+      publishText('[data-publish-body]', preview.text);
+      publishText('[data-publish-linkout]', preview.link);
+      setPublishNote('Preview built for @' + preview.handle + '. Nothing was posted.');
+    });
+  }
+
+  function onPublishInput() {
+    var badge = document.querySelector('[data-publish-badge]');
+    if (!badge) return;
+    if (badge.textContent === 'preview') {
+      badge.textContent = 'stale';
+      badge.className = 'badge badge-unknown';
+      setPublishNote('The draft changed. Rebuild the preview.');
+    }
+  }
+
+  function bindPublish() {
+    var form = document.querySelector('[data-publish-form]');
+    if (form) {
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        onPublishPreview();
+      });
+    }
+
+    var previewButton = document.querySelector('[data-publish-preview]');
+    if (previewButton) previewButton.addEventListener('click', onPublishPreview);
+
+    var clearButton = document.querySelector('[data-publish-clear]');
+    if (clearButton) {
+      clearButton.addEventListener('click', function () {
+        clearPublishPreview('Preview cleared.');
+      });
+    }
+
+    ['[data-publish-text]', '[data-publish-link]', '[data-publish-at]'].forEach(
+      function (selector) {
+        var node = document.querySelector(selector);
+        if (node) node.addEventListener('input', onPublishInput);
+      }
+    );
+  }
+
   function accountLabel(state) {
     if (state.state === accounts.CORRUPT) return 'profile unreadable';
     return state.active ? '@' + state.active.handle : 'no profile';
@@ -259,6 +400,7 @@
         render(model.buildDashboardState(snapshot));
         var accountsState = renderAccounts(snapshot);
         renderWarmup(snapshot, accountsState);
+        renderPublish(accountsState);
       })
       .catch(function () {
         render(model.buildDashboardState({ ping: null, entries: {} }));
@@ -540,6 +682,7 @@
       header.appendChild(line);
     }
     bindAccounts();
+    bindPublish();
     refresh();
     try {
       chrome.storage.onChanged.addListener(refresh);
