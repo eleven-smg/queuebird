@@ -171,6 +171,37 @@ spread(items, { groupSize, seed }) -> {
 - Does not save the queue or invalidate a generated plan; callers do that when
   they apply a changed order.
 
+## `core/profiles.js` - issue #94
+
+```js
+normalizeHandle(value) -> string | null
+createProfile(input) -> { ok, profile, reason }
+identityGuard({ profile, detectedHandle }) -> { ok, decision, reason }
+profileKeys(handle, bases) -> { ok, handle, keys, reason }
+```
+
+- `normalizeHandle` trims, strips one leading `@`, lower-cases and accepts only
+  `^[a-z0-9_]{1,15}$`. Anything else is `null`.
+- `createProfile` validates handle, display name (1-50 chars, defaults to the
+  handle), timezone (an IANA name the runtime knows, defaults to `UTC`),
+  `createdAt` (non-negative safe integer or `null`; the module has no clock),
+  warm-up stage (0-365), limits (`posts`, `replies`, `follows`; non-negative
+  integers, missing fields default to 0) and status (`active`, `paused`,
+  `unknown`). Unknown input fields are dropped; this is a constructor, not an
+  importer. On failure `profile` is `null` and `reason` names the first invalid
+  field.
+- `identityGuard` allows only a known profile whose status is not `unknown` and
+  whose normalised handle equals the normalised detected handle. A missing
+  profile, an unconfirmed or invalid status, a missing detected handle and a
+  mismatch all block with a distinct reason. `paused` allows the action: the
+  identity is confirmed, and pacing belongs to the planner.
+- `profileKeys` returns `base::handle` for every base, de-duplicated, and
+  refuses an invalid handle with no keys at all. There is deliberately no
+  shared fallback bucket, so an unconfirmed identity cannot read or write
+  another account's storage.
+- Hostile getters and non-plain inputs fail closed with `ok: false`; nothing is
+  thrown.
+
 ## Bundle
 
 `npm run build` writes `dist/queuebird-core.js`, a deterministic IIFE exposing

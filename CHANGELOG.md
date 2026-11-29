@@ -58,6 +58,10 @@ No release tags exist yet. Until the first tag is created with the procedure in
   malformed values and a stored `null` preserved, envelopes without a defined
   value refused, and a one-way legacy-array migration that never rewrites or
   removes the legacy key and is idempotent (#91).
+- Profile model and identity guard (`core/profiles.js`) with 24 tests: handle
+  normalisation, validated profiles, a guard that blocks unknown or mismatched
+  identity instead of guessing, and per-handle key scoping with no shared
+  fallback (#94).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and
