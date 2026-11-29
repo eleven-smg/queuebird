@@ -178,6 +178,16 @@ normalizeHandle(value) -> string | null
 createProfile(input) -> { ok, profile, reason }
 identityGuard({ profile, detectedHandle }) -> { ok, decision, reason }
 profileKeys(handle, bases) -> { ok, handle, keys, reason }
+
+createProfileBook() -> { ok, book, reason }
+addProfile(book, input) -> { ok, book, reason }
+removeProfile(book, handle) -> { ok, book, reason }
+selectProfile(book, handle) -> { ok, book, reason }
+getProfile(book, handle) -> { ok, profile, reason }
+listProfiles(book) -> { ok, profiles, reason }
+activeProfile(book) -> { ok, profile, reason }
+exportProfiles(book) -> { ok, value, reason }
+importProfiles(book, value) -> { ok, book, added, reason, index }
 ```
 
 - `normalizeHandle` trims, strips one leading `@`, lower-cases and accepts only
@@ -201,6 +211,22 @@ profileKeys(handle, bases) -> { ok, handle, keys, reason }
   another account's storage.
 - Hostile getters and non-plain inputs fail closed with `ok: false`; nothing is
   thrown.
+- The profile book is an ordered, frozen value: `{ profiles, order, selected }`.
+  Every operation returns a new book and never mutates the input.
+  - `addProfile` normalises the handle, applies the `createProfile` defaults and
+    refuses a duplicate. `removeProfile` clears the selection only when the
+    selected profile is removed. `selectProfile` and `getProfile` refuse an
+    unknown handle rather than selecting or returning `undefined`.
+  - Reading an existing book is strict: every profile must carry all seven
+    fields, keys must match handles and `order`, and `selected` must exist or be
+    `null`. A profile missing `status` is rejected instead of being repaired to
+    `active`.
+  - `exportProfiles` returns a deterministic plain `{ version: 1, selected,
+    profiles: [...] }` that is safe to serialise. `importProfiles` accepts that,
+    its JSON string or a bare array, and is all-or-nothing: one invalid or
+    duplicate entry rejects the import with its `index` and leaves the book
+    untouched. A `selected` field in the payload is applied (`null` clears it);
+    a handle that is absent after the merge is refused. The import cap is 50.
 
 ## `core/warmup.js` - issue #95
 

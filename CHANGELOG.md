@@ -77,6 +77,12 @@ No release tags exist yet. Until the first tag is created with the procedure in
   selectors in one place, validated leaf overrides, and a presence probe over an
   injected root that names every missing selector and never throws. The probe
   reports presence only and does not claim the DOM is correct (#150).
+- Profile book (`core/profiles.js`) with 25 more tests: an ordered, frozen
+  collection with add, remove, select, lookup and active-profile helpers, plus a
+  deterministic `{ version: 1 }` export and an all-or-nothing import that refuses
+  a duplicate or invalid entry with its index. A stored book is read strictly,
+  so a profile missing `status` is rejected rather than repaired to `active`
+  (#94).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and
