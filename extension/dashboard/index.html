@@ -86,16 +86,27 @@
           <li><span>Daily cap</span><strong data-profile="cap">-</strong></li>
         </ul>
 
+        <details class="advanced" data-warmup>
+          <summary>Warm-up plan</summary>
+          <p class="action-note">One line per day: posts,replies,follows. Stored locally for the active profile; nothing is posted.</p>
+          <label class="field" for="warmup-days">Days
+            <textarea id="warmup-days" data-warmup-days rows="4" placeholder="5,3,1&#10;8,5,2&#10;12,8,3"></textarea>
+          </label>
+          <div class="button-row">
+            <button class="button button-secondary" type="button" data-warmup-save>Save plan</button>
+            <button class="button button-secondary" type="button" data-warmup-csv>Export warm-up CSV</button>
+          </div>
+          <p class="action-note" id="warmup-note" role="status"></p>
+          <ul class="stat-list" aria-label="Warm-up status">
+            <li><span>Day</span><strong data-warmup="day">-</strong></li>
+            <li><span>Risk level</span><strong data-warmup="level">-</strong></li>
+            <li><span>Posts remaining</span><strong data-warmup="posts">-</strong></li>
+            <li><span>Replies remaining</span><strong data-warmup="replies">-</strong></li>
+          </ul>
+        </details>
+
         <details class="advanced">
           <summary>Advanced</summary>
-          <div class="control-grid">
-            <label class="field">Warm-up target
-              <input type="number" value="40" min="0" step="5">
-            </label>
-            <label class="field">Daily cap
-              <input type="number" value="48" min="1" max="48" step="1">
-            </label>
-          </div>
           <div class="button-row">
             <button class="button button-secondary" type="button" data-profile-export>Export profile data</button>
           </div>
@@ -464,6 +475,7 @@
   <script src="../src/messages.js"></script>
   <script src="../src/dashboard-model.js"></script>
   <script src="accounts-model.js"></script>
+  <script src="warmup-model.js"></script>
   <script src="live.js"></script>
 </body>
 </html>

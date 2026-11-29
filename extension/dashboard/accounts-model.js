@@ -115,6 +115,12 @@
     };
   }
 
+  /** A valid empty book, for the first profile on a fresh install. */
+  function emptyBook() {
+    const created = profiles.createProfileBook();
+    return created.ok ? created.book : { profiles: {}, order: [], selected: null };
+  }
+
   /**
    * Adds a profile to a stored book value. Returns a new book or a reason.
    *
@@ -165,6 +171,7 @@
     selectProfile,
     toStorageValue,
     exportProfileData,
+    emptyBook,
     EMPTY,
     CORRUPT,
     INVALID_INPUT,

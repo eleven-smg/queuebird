@@ -16,6 +16,13 @@ not tagged yet; a released section is what users actually have.
   select come from `core/profiles.js`, and add/switch/export write through the
   worker with an expected revision. A stored book that cannot be read is
   reported as corrupt and left untouched; add and switch are disabled (#94).
+- Warm-up plan editor in the Accounts workspace
+  (`extension/dashboard/warmup-model.js`): one line per day in
+  `posts,replies,follows` format, parsed by `core/warmup.js`, saved per profile
+  through the worker with an expected revision, and shown as the current plan
+  day, risk level and remaining allowance capped by the profile limits. The CSV
+  report downloads as `queuebird-warmup-<handle>.csv`. A present but invalid
+  plan is reported as corrupt and is not repaired (#95).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel
@@ -27,6 +34,12 @@ not tagged yet; a released section is what users actually have.
   `adapters/extension/`), points at the optional browser suites, and says
   generated files are build outputs to regenerate with `npm run build` rather
   than hand-edit (#109).
+
+### Fixed
+
+- A fresh install with no stored profile book or warm-up record is treated as
+  empty, not corrupt: the first profile can be added and the first plan saved.
+  Previously the missing record was reported as unreadable (#94, #95).
 
 ## [0.14.0] - 2026-11-29
 

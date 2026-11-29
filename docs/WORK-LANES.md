@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | #109 contributor hub refresh | `docs/109-contributor-hub` | `CONTRIBUTING.md`, `docs/` | active |
+| **O** | OpenCode (this session) | #95 warm-up plan editor | `feat/95-warmup-ui` | `extension/`, `docs/prototype/`, `browser-smoke/` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -103,4 +103,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #109 | O | 2026-11-29 | `docs/109-contributor-hub` | refresh the public hub and contributing guide |
+| #95 | O | 2026-11-29 | `feat/95-warmup-ui` | warm-up plan editor, status and CSV in the Accounts workspace |

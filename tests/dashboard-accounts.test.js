@@ -140,6 +140,15 @@ test('selectProfile selects an existing handle and refuses an unknown one', () =
   assert.equal(unknown.reason, 'profile-not-found');
 });
 
+test('emptyBook is valid and accepts the first profile', () => {
+  const book = accounts.emptyBook();
+  assert.deepEqual(profiles.readProfileBook(book), book);
+
+  const added = accounts.addProfile(book, 'alice');
+  assert.equal(added.ok, true, added.reason);
+  assert.deepEqual(added.book.order, ['alice']);
+});
+
 test('toStorageValue round-trips through the strict reader', () => {
   const book = profiles.selectProfile(bookWith(['alice', 'bob']), 'alice').book;
   const value = accounts.toStorageValue(book);

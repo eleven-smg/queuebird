@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 488 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 515 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; first tag `v0.14.0` pending |
 
@@ -52,9 +52,9 @@ copies keep auto-updating.
 | Unknown identity fallback | Falls back to the shared key instead of guessing | Shipped, risky | Should block, not share (#4) |
 | Profile model and identity guard | Validated profiles; blocks unknown or mismatched identity; scoped keys with no shared fallback; ordered profile book with selection and export/import | Module ready | `core/profiles.js`, 51 tests (#94); book persists through `adapters/userscript/profiles.js` (26 tests); dashboard switcher pending |
 | Visible-account guard | Stops actions when the visible account cannot be confirmed; detects A→B→A | Experimental | `0.13.1-test.4+` |
-| Profile list / switch UI | Dashboard Accounts workspace lists stored profiles, shows the active one in the status strip, and adds/switches through the worker with an expected revision | Partial | `extension/dashboard/accounts-model.js` (12 tests) + `browser-smoke/extension.cjs`; profile creation and switching verified in headless Chromium, editing warm-up/limits still pending (#94) |
-| Warm-up plan and guardrails | Per-day targets, allowance capped by profile limits, risk level, CSV report | Module ready | `core/warmup.js`, 26 tests (#95); plan UI pending |
-| Account health | Risk level, remaining allowance, recent failures | Module ready (model) | `core/warmup.js`; health panel pending (#95) |
+| Profile list / switch UI | Dashboard Accounts workspace lists stored profiles, shows the active one in the status strip, and adds/switches through the worker with an expected revision | Partial | `extension/dashboard/accounts-model.js` (12 tests) + `browser-smoke/extension.cjs`; profile creation and switching verified in headless Chromium, editing limits still pending (#94) |
+| Warm-up plan and guardrails | Per-day targets, allowance capped by profile limits, risk level, CSV report | Partial | `core/warmup.js`, 26 tests; `extension/dashboard/warmup-model.js` (14 tests) and the Accounts plan editor save/export in `browser-smoke/extension.cjs` (#95); per-action recording is not wired |
+| Account health | Risk level, remaining allowance, recent failures | Partial | `core/warmup.js`; the dashboard shows risk level and remaining allowance, recent failures are not surfaced (#95) |
 
 **Gap:** settings, captions, the log and community collections are shared across
 accounts. That is intentional for settings and captions, but community done-state
@@ -238,7 +238,7 @@ settings screen, no channel indicator and no accessible confirmation panel.
 | Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 21 tests (#150); adapters not rewired |
 | Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
 | MV3 extension | Desktop shell with dashboard | Partial | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); unpacked load verified in headless Chromium, Firefox and packaging pending |
-| Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts workspace wired to the profile book | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#94); other workspaces still synthetic |
+| Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts workspace wired to the profile book | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#94, #95); other workspaces still synthetic |
 | Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); userscript internals importable with parity tests (#88) |
 | Release hardening | Versioning, changelog, tags, migration | Planned | #89 |
 | Board and labels | Queuebird project, 29 labels, M0–M7 milestones | Shipped | Project #1 |

@@ -14,6 +14,7 @@
   var messages = globalThis.QueuebirdMessages;
   var model = globalThis.QueuebirdDashboardModel;
   var accounts = globalThis.QueuebirdAccountsModel;
+  var warmupModel = globalThis.QueuebirdWarmupModel;
   if (!messages || !model) return;
 
   var HYDRATION_RETRY_MS = 250;
@@ -21,6 +22,7 @@
   var hydrationRetries = 0;
   var retryTimer = null;
   var selectSignature = null;
+  var warmupNoteUntil = 0;
 
   function send(message) {
     return new Promise(function (resolve) {
@@ -93,7 +95,7 @@
   }
 
   function renderAccounts(snapshot) {
-    if (!accounts) return;
+    if (!accounts) return null;
 
     var state = accounts.buildAccountsState(snapshot);
     var select = document.querySelector('[data-profile-select]');
@@ -148,6 +150,88 @@
     } else {
       setNote('Acting as @' + state.active.handle + '. Stored locally only.');
     }
+
+    return state;
+  }
+
+  function renderWarmup(snapshot, accountsState) {
+    if (!warmupModel) return;
+
+    var editor = document.querySelector('[data-warmup-days]');
+    var active = accountsState && accountsState.active;
+    var saveButton = document.querySelector('[data-warmup-save]');
+    var csvButton = document.querySelector('[data-warmup-csv]');
+
+    if (!active) {
+      setWarmupText('[data-warmup="day"]', '-');
+      setWarmupText('[data-warmup="level"]', '-');
+      setWarmupText('[data-warmup="posts"]', '-');
+      setWarmupText('[data-warmup="replies"]', '-');
+      if (editor && editor.value === '') editor.value = '';
+      if (saveButton) saveButton.disabled = true;
+      if (csvButton) csvButton.disabled = true;
+      showWarmupNote('Choose a profile to plan warm-up.');
+      return;
+    }
+
+    var key = 'warmup:' + active.handle;
+    var today = new Date().toISOString().slice(0, 10);
+    var state = warmupModel.buildWarmupState({
+      record: snapshot.entries[key],
+      today: today,
+      caps: active.limits,
+      profile: { handle: active.handle },
+    });
+
+    if (editor && document.activeElement !== editor && editor.value !== state.text) {
+      editor.value = state.text;
+    }
+    if (saveButton) saveButton.disabled = state.state === warmupModel.CORRUPT;
+    if (csvButton) csvButton.disabled = state.state !== warmupModel.OK || !state.csv;
+
+    if (state.state === warmupModel.CORRUPT) {
+      setWarmupText('[data-warmup="day"]', '-');
+      setWarmupText('[data-warmup="level"]', 'unreadable');
+      setWarmupText('[data-warmup="posts"]', '-');
+      setWarmupText('[data-warmup="replies"]', '-');
+      showWarmupNote('Stored plan could not be read. It was left untouched.');
+      return;
+    }
+
+    if (state.state === warmupModel.EMPTY) {
+      setWarmupText('[data-warmup="day"]', '-');
+      setWarmupText('[data-warmup="level"]', '-');
+      setWarmupText('[data-warmup="posts"]', '-');
+      setWarmupText('[data-warmup="replies"]', '-');
+      showWarmupNote('No plan yet. Add one line per day and save.');
+      return;
+    }
+
+    if (state.day === null) {
+      setWarmupText('[data-warmup="day"]', 'outside plan');
+      setWarmupText('[data-warmup="level"]', '-');
+      setWarmupText('[data-warmup="posts"]', '-');
+      setWarmupText('[data-warmup="replies"]', '-');
+      showWarmupNote('Today is outside the plan window.');
+      return;
+    }
+
+    var actions = state.status ? state.status.actions : null;
+    setWarmupText('[data-warmup="day"]', 'Day ' + state.day + ' of ' + state.plan.days.length);
+    setWarmupText('[data-warmup="level"]', state.status ? state.status.level : '-');
+    setWarmupText('[data-warmup="posts"]', actions ? String(actions.posts.remaining) : '-');
+    setWarmupText('[data-warmup="replies"]', actions ? String(actions.replies.remaining) : '-');
+    if (state.status) {
+      showWarmupNote(
+        'Risk level ' + state.status.level + ' for @' + active.handle + '. Stored locally only.'
+      );
+    } else {
+      showWarmupNote('Plan loaded.');
+    }
+  }
+
+  function setWarmupText(selector, value) {
+    setText(selector, value);
   }
 
   function accountLabel(state) {
@@ -173,7 +257,8 @@
     collect()
       .then(function (snapshot) {
         render(model.buildDashboardState(snapshot));
-        renderAccounts(snapshot);
+        var accountsState = renderAccounts(snapshot);
+        renderWarmup(snapshot, accountsState);
       })
       .catch(function () {
         render(model.buildDashboardState({ ping: null, entries: {} }));
@@ -182,10 +267,20 @@
 
   function readProfiles() {
     return send({ type: messages.TYPES.READ, key: 'profiles' }).then(function (record) {
-      if (!record || record.ok !== true) {
-        return { ok: false, value: null, revision: 0, reason: 'unreadable' };
+      if (record && record.ok === true) {
+        return {
+          ok: true,
+          value: record.value,
+          revision: record.revision,
+          reason: 'ok',
+          missing: false,
+        };
       }
-      return { ok: true, value: record.value, revision: record.revision, reason: 'ok' };
+      // A fresh install has no record at all; that is not corruption.
+      if (record && record.reason === 'missing') {
+        return { ok: true, value: null, revision: 0, reason: 'missing', missing: true };
+      }
+      return { ok: false, value: null, revision: 0, reason: 'unreadable', missing: false };
     });
   }
 
@@ -225,7 +320,10 @@
         setNote('Cannot add: stored profiles are unreadable.');
         return;
       }
-      var result = accounts.addProfile(record.value, handle);
+      var result = accounts.addProfile(
+        record.missing ? accounts.emptyBook() : record.value,
+        handle
+      );
       if (!result.ok) {
         setNote('Cannot add @' + handle + ': ' + result.reason);
         return;
@@ -245,6 +343,10 @@
         setNote('Cannot switch: stored profiles are unreadable.');
         return;
       }
+      if (record.missing) {
+        setNote('No profiles to switch.');
+        return;
+      }
       var result = accounts.selectProfile(record.value, handle);
       if (!result.ok) {
         setNote('Cannot switch to @' + handle + ': ' + result.reason);
@@ -258,6 +360,10 @@
     readProfiles().then(function (record) {
       if (!record.ok) {
         setNote('Cannot export: stored profiles are unreadable.');
+        return;
+      }
+      if (record.missing) {
+        setNote('No profiles to export.');
         return;
       }
       var exported = accounts.exportProfileData(record.value);
@@ -282,6 +388,127 @@
     });
   }
 
+  function setWarmupNote(text) {
+    warmupNoteUntil = Date.now() + 4000;
+    var node = document.getElementById('warmup-note');
+    if (node) node.textContent = text;
+  }
+
+  function showWarmupNote(text) {
+    if (Date.now() < warmupNoteUntil) return;
+    var node = document.getElementById('warmup-note');
+    if (node) node.textContent = text;
+  }
+
+  function download(filename, text, type) {
+    var blob = new Blob([text], { type: type });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 0);
+  }
+
+  function activeProfile() {
+    return readProfiles().then(function (record) {
+      if (!record.ok || record.missing) return null;
+      var state = accounts.buildAccountsState({ entries: { profiles: record } });
+      return state.active ? state.active : null;
+    });
+  }
+
+  function onWarmupSave() {
+    if (!warmupModel) return;
+    var editor = document.querySelector('[data-warmup-days]');
+    if (!editor) return;
+    var text = editor.value;
+
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setWarmupNote('Choose a profile first.');
+        return;
+      }
+
+      var today = new Date().toISOString().slice(0, 10);
+      var parsed = warmupModel.parsePlanText(text, today);
+      if (!parsed.ok) {
+        setWarmupNote('Not saved: one line per day as posts,replies,follows.');
+        return;
+      }
+
+      var key = 'warmup:' + profile.handle;
+      send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+        var missing = !record || record.reason === 'missing';
+        if (!record || (record.ok !== true && !missing)) {
+          setWarmupNote('Cannot save: stored plan is unreadable.');
+          return;
+        }
+        var existing = record.ok === true ? record.value : null;
+        var performed =
+          existing && typeof existing === 'object' && existing.performed
+            ? existing.performed
+            : {};
+        var value = warmupModel.toStorageValue(parsed.plan, performed);
+        if (value === null) {
+          setWarmupNote('Not saved: the plan is not valid.');
+          return;
+        }
+        send({
+          type: messages.TYPES.WRITE,
+          key: key,
+          value: value,
+          expectedRevision: record.ok === true ? record.revision : 0,
+        }).then(function (written) {
+          if (written && written.ok === true) {
+            setWarmupNote('Saved ' + parsed.plan.days.length + ' day(s) for @' + profile.handle + '.');
+            refresh();
+          } else {
+            setWarmupNote('Not saved: ' + ((written && written.reason) || 'unknown error'));
+          }
+        });
+      });
+    });
+  }
+
+  function onWarmupCsv() {
+    if (!warmupModel) return;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setWarmupNote('Choose a profile first.');
+        return;
+      }
+      var key = 'warmup:' + profile.handle;
+      send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+        if (!record || record.reason === 'missing') {
+          setWarmupNote('No plan yet. Save one before exporting.');
+          return;
+        }
+        if (record.ok !== true) {
+          setWarmupNote('Cannot export: stored plan is unreadable.');
+          return;
+        }
+        var today = new Date().toISOString().slice(0, 10);
+        var state = warmupModel.buildWarmupState({
+          record: record,
+          today: today,
+          caps: profile.limits,
+          profile: { handle: profile.handle },
+        });
+        if (!state.ok || !state.csv) {
+          setWarmupNote('Cannot export: ' + state.reason + '.');
+          return;
+        }
+        download('queuebird-warmup-' + profile.handle + '.csv', state.csv, 'text/csv');
+        setWarmupNote('Exported warm-up CSV for @' + profile.handle + '.');
+      });
+    });
+  }
+
   function bindAccounts() {
     var addForm = document.querySelector('[data-profile-add]');
     if (addForm) addForm.addEventListener('submit', onAdd);
@@ -294,6 +521,12 @@
 
     var exportButton = document.querySelector('[data-profile-export]');
     if (exportButton) exportButton.addEventListener('click', onExport);
+
+    var warmupSave = document.querySelector('[data-warmup-save]');
+    if (warmupSave) warmupSave.addEventListener('click', onWarmupSave);
+
+    var warmupCsv = document.querySelector('[data-warmup-csv]');
+    if (warmupCsv) warmupCsv.addEventListener('click', onWarmupCsv);
   }
 
   function mount() {

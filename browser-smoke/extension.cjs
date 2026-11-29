@@ -232,3 +232,220 @@ test('the Accounts workspace renders, switches and adds from the stored profile 
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('the Warm-up plan renders, saves and exports from the active profile', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-warmup-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      acceptDownloads: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const today = new Date().toISOString().slice(0, 10);
+    const book = {
+      profiles: {
+        alice: {
+          handle: 'alice',
+          displayName: 'Alice',
+          timezone: 'UTC',
+          createdAt: null,
+          warmupStage: 1,
+          limits: { posts: 6, replies: 0, follows: 0 },
+          status: 'active',
+        },
+      },
+      order: ['alice'],
+      selected: 'alice',
+    };
+    const plan = {
+      days: [
+        { posts: 10, replies: 5, follows: 2 },
+        { posts: 12, replies: 6, follows: 3 },
+      ],
+      startDate: today,
+    };
+    await worker.evaluate(
+      async ({ book, plan }) => {
+        await chrome.storage.local.set({
+          'qb:profiles': { value: book, revision: 1 },
+          'qb:warmup:alice': {
+            value: { plan, performed: { posts: 4 } },
+            revision: 1,
+          },
+        });
+      },
+      { book, plan }
+    );
+
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // The plan editor lives in a collapsed <details>; open it like a user would.
+    await page.locator('[data-warmup] summary').click();
+
+    // The editor and status come from the stored plan, capped by the profile.
+    await page.waitForFunction(
+      () => document.querySelector('[data-warmup="day"]').textContent === 'Day 1 of 2',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.locator('[data-warmup-days]').inputValue(), '10,5,2\n12,6,3');
+    assert.equal(await page.textContent('[data-warmup="posts"]'), '2');
+    assert.equal(await page.textContent('[data-warmup="replies"]'), '5');
+    assert.notEqual(await page.textContent('[data-warmup="level"]'), '-');
+
+    // Saving replaces the plan and keeps the recorded usage.
+    await page.fill('[data-warmup-days]', '12,6,3\n14,7,4');
+    await page.locator('[data-warmup-save]').click();
+
+    let stored = null;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      stored = await worker.evaluate(async () => {
+        const record = await chrome.storage.local.get('qb:warmup:alice');
+        return record['qb:warmup:alice'];
+      });
+      if (stored && stored.revision === 2) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    assert.equal(stored.revision, 2);
+    assert.deepEqual(
+      stored.value.plan.days.map((day) => [day.posts, day.replies, day.follows]),
+      [
+        [12, 6, 3],
+        [14, 7, 4],
+      ]
+    );
+    assert.equal(stored.value.performed.posts, 4);
+
+    // Export produces a CSV named after the active profile.
+    const downloadPromise = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+    await page.locator('[data-warmup-csv]').click();
+    const download = await downloadPromise;
+    assert.ok(download, 'a CSV download should start');
+    assert.equal(download.suggestedFilename(), 'queuebird-warmup-alice.csv');
+
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
+
+test('a fresh install can add the first profile and save its first plan', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-fresh-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      acceptDownloads: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // No stored book is an empty install, not an unreadable one.
+    await page.waitForFunction(
+      () => /No profiles yet/.test(document.getElementById('profile-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.fill('#profile-handle', 'alice');
+    await page.locator('[data-profile-add] button[type="submit"]').click();
+    await page.waitForFunction(
+      () =>
+        Array.from(document.querySelectorAll('[data-profile-select] option')).some(
+          (option) => option.value === 'alice'
+        ),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // Selecting the first profile writes the selection.
+    await page.locator('[data-profile-select]').selectOption('alice');
+    await page.waitForFunction(
+      () => document.querySelector('[data-status="account"] dd').textContent === '@alice',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // With no warm-up record, the first plan writes revision 1.
+    await page.locator('[data-warmup] summary').click();
+    await page.fill('[data-warmup-days]', '5,3,1');
+    await page.locator('[data-warmup-save]').click();
+
+    let stored = null;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      stored = await worker.evaluate(async () => {
+        const record = await chrome.storage.local.get('qb:warmup:alice');
+        return record['qb:warmup:alice'];
+      });
+      if (stored && stored.revision === 1) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    assert.equal(stored.revision, 1);
+    assert.equal(stored.value.plan.days.length, 1);
+    assert.equal(stored.value.plan.days[0].posts, 5);
+    assert.equal(stored.value.performed.posts, undefined);
+
+    await page.waitForFunction(
+      () => document.querySelector('[data-warmup="day"]').textContent === 'Day 1 of 1',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
