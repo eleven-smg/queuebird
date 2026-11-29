@@ -4,10 +4,11 @@ A Tampermonkey userscript that collects video links from X bookmarks and Likes,
 resolves wrapper posts to the original status, keeps a per-account library, and
 drives X's native scheduler.
 
-> **Status: in restructuring.** The current `main` is a single-file userscript
-> that works but is being rebuilt into a modular core with a proper dashboard.
-> Read [project status](docs/PROJECT-STATUS.md) and [roadmap](docs/ROADMAP.md)
-> before relying on it.
+> **Status: in restructuring.** `main` still ships a single-file userscript, but
+> the tested engine now lives in `core/` (12 modules, 398 Node tests) with
+> userscript and MV3 adapters being wired to it. Read
+> [project status](docs/PROJECT-STATUS.md) and [roadmap](docs/ROADMAP.md) before
+> relying on it.
 
 Formerly `x-bulk-scheduler`. The repository was renamed in M0; old GitHub URLs
 redirect. The userscript filename is intentionally unchanged so installed copies
@@ -63,6 +64,15 @@ The bundle is committed so the drift check works; do not edit it by hand. It is
 the input for the userscript integration step, which still carries its own copy
 of the engine until that lands.
 
+### What is in `core/` today
+
+`availability`, `storage`, `queue`, `plan`, `spread`, `url`, `sync`, `profiles`,
+`warmup`, `ratelimit`, `log` and `selectors`. Each module is self-contained, has
+no DOM, network, storage or clock access, and is documented in
+[`core/README.md`](core/README.md) with its contract and reasons. The adapters in
+`adapters/userscript/` and `extension/` are the only code that touches the
+browser.
+
 ## Project
 
 - [Feature inventory](docs/FEATURE-INVENTORY.md) - every shipped, experimental and planned capability
@@ -70,7 +80,8 @@ of the engine until that lands.
 - [Roadmap](docs/ROADMAP.md) - phases M0-M7 and the module map
 - [Dashboard IA](docs/DASHBOARD-IA.md) - workspaces and navigation
 - [Safety policy](docs/SAFETY-POLICY.md) - automation boundaries
-- [Legacy issue queue](docs/ISSUE-QUEUE.md) - historical record, frozen during M0
+- [Legacy disposition map](docs/LEGACY-MAP.md) - where each pre-rewrite issue went
+- [Legacy issue queue](docs/ISSUE-QUEUE.md) - historical record, frozen and not updated
 - [Functionality test matrix](docs/FUNCTIONALITY-TESTS.md) - historical tests
 
 Work is tracked on the **Queuebird** project board. New issues use
@@ -88,8 +99,12 @@ reviews every PR; `verify` must be green.
 - [Core module contracts](core/README.md) - the pure modules we need next
 - [Code of conduct](CODE_OF_CONDUCT.md)
 
-Good first task: **#8** (storage reconciliation). Larger: **#104** (MV3
-scaffold), **#106** (safeguard port), **#89** (release hardening).
+New to the project? Start from the
+[contributor hub](https://github.com/eleven-smg/queuebird/issues/109) or a
+`status: ready` issue. The most self-contained open work is the dashboard shell
+(**#93**) and the safe cleanup flows (**#97**); the extension (**#104**) needs a
+manual browser check. #106 is paused until the `0.13.1-test.10` source is
+available.
 
 ## License
 
