@@ -1,0 +1,172 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('../../core/profiles.js'));
+  } else {
+    root.QueuebirdAccountsModel = factory(root.QueuebirdCore.profiles);
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (profiles) {
+  'use strict';
+
+  /**
+   * Accounts workspace view model.
+   *
+   * The dashboard owns the DOM; this module decides what the Accounts workspace
+   * says and how an add/switch changes the stored book. It reads the profile
+   * book strictly through `core/profiles.js`: a stored record that cannot be
+   * read is reported as `corrupt` and is never repaired here.
+   *
+   * No DOM, network, clock or randomness: input is the storage snapshot that
+   * `live.js` already collects, and the operations return a new book.
+   */
+
+  const OK = 'ok';
+  const EMPTY = 'empty';
+  const CORRUPT = 'corrupt';
+  const INVALID_INPUT = 'invalid-input';
+
+  function isRecord(value) {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  }
+
+  function copyProfile(profile) {
+    return {
+      handle: profile.handle,
+      displayName: profile.displayName,
+      timezone: profile.timezone,
+      warmupStage: profile.warmupStage,
+      status: profile.status,
+      limits: {
+        posts: profile.limits.posts,
+        replies: profile.limits.replies,
+        follows: profile.limits.follows,
+      },
+    };
+  }
+
+  function emptyState(reason) {
+    return {
+      ok: true,
+      state: EMPTY,
+      reason,
+      active: null,
+      profiles: [],
+      count: 0,
+      selected: null,
+      revision: 0,
+    };
+  }
+
+  /**
+   * Builds the Accounts view from `{ entries }` as collected by `live.js`.
+   *
+   * `entries.profiles` is the `{ value, revision }` envelope the worker returns.
+   * A missing envelope is a fresh install (`empty`), not an error. A present but
+   * unreadable envelope is `corrupt` and keeps `ok: false`, so the UI can say so
+   * instead of pretending there are no accounts.
+   */
+  function buildAccountsState(input) {
+    const source = isRecord(input) ? input : {};
+    const entries = isRecord(source.entries) ? source.entries : {};
+    const record = entries.profiles;
+
+    if (record === undefined) {
+      return emptyState(EMPTY);
+    }
+    if (!isRecord(record)) {
+      return {
+        ok: false,
+        state: CORRUPT,
+        reason: CORRUPT,
+        active: null,
+        profiles: [],
+        count: 0,
+        selected: null,
+        revision: 0,
+      };
+    }
+
+    const book = profiles.readProfileBook(record.value);
+    if (book === null) {
+      return {
+        ok: false,
+        state: CORRUPT,
+        reason: CORRUPT,
+        active: null,
+        profiles: [],
+        count: 0,
+        selected: null,
+        revision: 0,
+      };
+    }
+
+    const listed = profiles.listProfiles(book);
+    const list = listed.ok ? listed.profiles.map(copyProfile) : [];
+    const active = profiles.activeProfile(book);
+
+    return {
+      ok: true,
+      state: list.length === 0 ? EMPTY : OK,
+      reason: OK,
+      active: active.ok ? copyProfile(active.profile) : null,
+      profiles: list,
+      count: list.length,
+      selected: book.selected,
+      revision: typeof record.revision === 'number' ? record.revision : 0,
+    };
+  }
+
+  /**
+   * Adds a profile to a stored book value. Returns a new book or a reason.
+   *
+   * `handle` is the only required input; `core/profiles.js` fills the rest with
+   * documented defaults. An existing handle is refused, never overwritten.
+   */
+  function addProfile(rawBook, handle) {
+    const result = profiles.addProfile(rawBook, { handle });
+    if (!result.ok) {
+      return { ok: false, book: null, reason: result.reason };
+    }
+    return { ok: true, book: result.book, reason: OK };
+  }
+
+  /** Selects an existing profile. An unknown handle is refused. */
+  function selectProfile(rawBook, handle) {
+    const result = profiles.selectProfile(rawBook, handle);
+    if (!result.ok) {
+      return { ok: false, book: null, reason: result.reason };
+    }
+    return { ok: true, book: result.book, reason: OK };
+  }
+
+  /**
+   * The JSON-safe value to persist. The internal book shape is what
+   * `readProfileBook` accepts, so hydration can stay strict.
+   */
+  function toStorageValue(book) {
+    const current = profiles.readProfileBook(book);
+    if (current === null) return null;
+    return {
+      profiles: current.profiles,
+      order: current.order.slice(),
+      selected: current.selected,
+    };
+  }
+
+  /** Portable export payload, or a reason. */
+  function exportProfileData(rawBook) {
+    const book = profiles.readProfileBook(rawBook);
+    if (book === null) return { ok: false, value: null, reason: CORRUPT };
+    return profiles.exportProfiles(book);
+  }
+
+  return {
+    buildAccountsState,
+    addProfile,
+    selectProfile,
+    toStorageValue,
+    exportProfileData,
+    EMPTY,
+    CORRUPT,
+    INVALID_INPUT,
+  };
+});

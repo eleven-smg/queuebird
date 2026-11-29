@@ -348,6 +348,27 @@ main {
   margin-top: var(--space-3);
 }
 
+.profile-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.profile-controls .profile-add {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.profile-controls .button-row {
+  margin-top: 0;
+}
+
+.profile-controls .action-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 .field {
   display: grid;
   gap: var(--space-1);

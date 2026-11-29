@@ -11,6 +11,11 @@ not tagged yet; a released section is what users actually have.
 
 ### Added
 
+- Accounts workspace wired to the stored profile book
+  (`extension/dashboard/accounts-model.js`): the status strip, stats and profile
+  select come from `core/profiles.js`, and add/switch/export write through the
+  worker with an expected revision. A stored book that cannot be read is
+  reported as corrupt and left untouched; add and switch are disabled (#94).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel

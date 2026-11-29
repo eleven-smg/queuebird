@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | #89 release automation, preview channel, version readout | `feat/89-release` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js`, `adapters/` | active |
+| **O** | OpenCode (this session) | #94 Accounts workspace wired to the profile book | `feat/94-accounts-ui` | `extension/`, `docs/prototype/`, `browser-smoke/` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -103,4 +103,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #89 | O | 2026-11-29 | `test/89-userscript-panel` | browser check for the panel version readout |
+| #94 | O | 2026-11-29 | `feat/94-accounts-ui` | Accounts workspace: profile book read/add/switch/export |

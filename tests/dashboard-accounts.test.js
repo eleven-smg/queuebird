@@ -1,0 +1,163 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const profiles = require('../core/profiles.js');
+const accounts = require('../extension/dashboard/accounts-model.js');
+
+function bookWith(handles) {
+  let book = profiles.createProfileBook().book;
+  for (const handle of handles) {
+    const added = profiles.addProfile(book, { handle });
+    assert.equal(added.ok, true, added.reason);
+    book = added.book;
+  }
+  return book;
+}
+
+function entriesFor(book, revision) {
+  return {
+    profiles: {
+      value: {
+        profiles: book.profiles,
+        order: book.order.slice(),
+        selected: book.selected,
+      },
+      revision: typeof revision === 'number' ? revision : 1,
+    },
+  };
+}
+
+test('a missing profile record is an empty install, not an error', () => {
+  for (const input of [undefined, null, {}, { entries: {} }, { entries: { queue: {} } }]) {
+    const state = accounts.buildAccountsState(input);
+    assert.equal(state.ok, true);
+    assert.equal(state.state, 'empty');
+    assert.equal(state.active, null);
+    assert.equal(state.count, 0);
+    assert.deepEqual(state.profiles, []);
+  }
+});
+
+test('an empty book is empty and has no active profile', () => {
+  const state = accounts.buildAccountsState({ entries: entriesFor(bookWith([])) });
+
+  assert.equal(state.ok, true);
+  assert.equal(state.state, 'empty');
+  assert.equal(state.active, null);
+  assert.equal(state.count, 0);
+  assert.equal(state.selected, null);
+});
+
+test('a valid book reports the active profile and every profile', () => {
+  const book = profiles.selectProfile(bookWith(['alice', 'bob']), 'bob').book;
+  const state = accounts.buildAccountsState({ entries: entriesFor(book, 7) });
+
+  assert.equal(state.ok, true);
+  assert.equal(state.state, 'ok');
+  assert.equal(state.count, 2);
+  assert.equal(state.selected, 'bob');
+  assert.equal(state.revision, 7);
+  assert.equal(state.active.handle, 'bob');
+  assert.deepEqual(
+    state.profiles.map((profile) => profile.handle),
+    ['alice', 'bob']
+  );
+  assert.deepEqual(state.active.limits, { posts: 0, replies: 0, follows: 0 });
+});
+
+test('a stored book with no selection has profiles but no active profile', () => {
+  const state = accounts.buildAccountsState({ entries: entriesFor(bookWith(['alice'])) });
+
+  assert.equal(state.state, 'ok');
+  assert.equal(state.count, 1);
+  assert.equal(state.active, null);
+  assert.equal(state.selected, null);
+});
+
+test('an unreadable profile record is corrupt and is not repaired', () => {
+  const cases = [
+    { profiles: { value: { profiles: {}, order: [], selected: 'missing' }, revision: 1 } },
+    { profiles: { value: { profiles: { alice: { handle: 'alice' } }, order: ['alice'], selected: null }, revision: 1 } },
+    { profiles: { value: 'not-a-book', revision: 1 } },
+    { profiles: { value: null, revision: 1 } },
+    { profiles: 5 },
+  ];
+
+  for (const entries of cases) {
+    const state = accounts.buildAccountsState({ entries });
+    assert.equal(state.ok, false, JSON.stringify(entries));
+    assert.equal(state.state, 'corrupt');
+    assert.equal(state.active, null);
+    assert.deepEqual(state.profiles, []);
+  }
+});
+
+test('buildAccountsState never mutates its input', () => {
+  const book = bookWith(['alice']);
+  const entries = entriesFor(book);
+  const copy = JSON.parse(JSON.stringify(entries));
+
+  accounts.buildAccountsState({ entries });
+
+  assert.deepEqual(entries, copy);
+});
+
+test('addProfile adds a profile with documented defaults', () => {
+  const result = accounts.addProfile(bookWith([]), 'Alice_1');
+
+  assert.equal(result.ok, true, result.reason);
+  assert.deepEqual(result.book.order, ['alice_1']);
+  assert.equal(result.book.profiles.alice_1.displayName, 'alice_1');
+  assert.equal(result.book.profiles.alice_1.timezone, 'UTC');
+  assert.equal(result.book.profiles.alice_1.status, 'active');
+  assert.equal(result.book.profiles.alice_1.warmupStage, 0);
+});
+
+test('addProfile refuses a duplicate handle', () => {
+  const result = accounts.addProfile(bookWith(['alice']), 'alice');
+
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'duplicate-profile');
+  assert.equal(result.book, null);
+});
+
+test('addProfile refuses an invalid handle and a bad book', () => {
+  assert.equal(accounts.addProfile(bookWith([]), '').reason, 'invalid-handle');
+  assert.equal(accounts.addProfile(bookWith([]), 'not a handle').reason, 'invalid-handle');
+  assert.equal(accounts.addProfile(bookWith([]), null).reason, 'invalid-handle');
+  assert.equal(accounts.addProfile(null, 'alice').reason, 'invalid-book');
+});
+
+test('selectProfile selects an existing handle and refuses an unknown one', () => {
+  const selected = accounts.selectProfile(bookWith(['alice', 'bob']), 'bob');
+  assert.equal(selected.ok, true);
+  assert.equal(selected.book.selected, 'bob');
+
+  const unknown = accounts.selectProfile(bookWith(['alice']), 'carol');
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.reason, 'profile-not-found');
+});
+
+test('toStorageValue round-trips through the strict reader', () => {
+  const book = profiles.selectProfile(bookWith(['alice', 'bob']), 'alice').book;
+  const value = accounts.toStorageValue(book);
+
+  assert.deepEqual(profiles.readProfileBook(value), book);
+  assert.equal(accounts.toStorageValue({ order: ['x'] }), null);
+});
+
+test('exportProfileData returns a portable payload', () => {
+  const book = profiles.selectProfile(bookWith(['alice', 'bob']), 'bob').book;
+  const exported = accounts.exportProfileData(book);
+
+  assert.equal(exported.ok, true);
+  assert.equal(exported.value.version, 1);
+  assert.equal(exported.value.selected, 'bob');
+  assert.deepEqual(
+    exported.value.profiles.map((profile) => profile.handle),
+    ['alice', 'bob']
+  );
+  assert.equal(accounts.exportProfileData(null).ok, false);
+});

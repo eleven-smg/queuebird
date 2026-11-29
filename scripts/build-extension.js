@@ -25,12 +25,15 @@ const HEADER =
 // Loaded by the generated page, in order. messages.js and dashboard-model.js are
 // plain globals so the same files run under Node in tests.
 const SCRIPTS = [
+  '<script src="../vendor/queuebird-core.js"></script>',
   '<script src="../src/messages.js"></script>',
   '<script src="../src/dashboard-model.js"></script>',
+  '<script src="accounts-model.js"></script>',
   '<script src="live.js"></script>',
 ];
 
 const SOURCES = [
+  'dashboard/accounts-model.js',
   'dashboard/live.js',
   'src/content.js',
   'src/launcher.js',
