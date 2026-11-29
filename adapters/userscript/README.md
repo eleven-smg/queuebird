@@ -18,10 +18,14 @@ const store = QueuebirdCore.storage.createStore(adapter);
 ## Contract
 
 - `get(key)` reads `prefix + key`, JSON-decodes a string and returns the value.
-  A missing key is `undefined`; a string that does not parse is returned
-  unchanged so `core/storage.js` reports it as malformed instead of losing it.
-- `set(key, envelope)` writes `prefix + key` as JSON. An invalid key or an
-  unencodable envelope throws; `core/storage.js` turns that into `adapter-error`.
+  A missing key is `undefined`; a string that does not parse, and a stored
+  `null`, are returned unchanged so `core/storage.js` reports them as malformed
+  instead of losing them.
+- `set(key, envelope)` writes `prefix + key` as JSON. An invalid key, an
+  envelope without a defined `value`, or an unencodable envelope throws;
+  `core/storage.js` turns that into `adapter-error`. The `value` check matters
+  because `JSON.stringify` silently drops an `undefined` property and would
+  leave a malformed record on disk.
 - `readLegacy(legacyKey)` reads an **unprefixed** key. This is how a value
   written by the shipped script is found.
 - `migrate({ key, legacyKey })` copies a legacy value to the v2 key exactly

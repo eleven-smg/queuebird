@@ -27,6 +27,7 @@
   const UNREADABLE = 'unreadable';
   const UNEXPECTED_SHAPE = 'unexpected-shape';
   const INVALID_KEY = 'invalid-key';
+  const INVALID_ENVELOPE = 'invalid-envelope';
   const INVALID_STORAGE = 'invalid-storage';
   const STORAGE_ERROR = 'storage-error';
 
@@ -133,9 +134,11 @@
 
     // GM values are written as JSON strings by the shipped userscript. A plain
     // string that does not parse is returned untouched so `core/storage.js`
-    // can report it as malformed instead of losing it.
+    // can report it as malformed instead of losing it. A stored `null` is
+    // returned as null for the same reason: it is a record, not a missing key.
     function decode(raw) {
-      if (raw === undefined || raw === null) return undefined;
+      if (raw === undefined) return undefined;
+      if (raw === null) return null;
       if (typeof raw !== 'string') return raw;
       try {
         return JSON.parse(raw);
@@ -152,6 +155,11 @@
     function set(key, envelope) {
       if (!isValidKey(key)) {
         throw new TypeError(`storage key must be a non-empty string: ${INVALID_KEY}`);
+      }
+      if (!isRecord(envelope) || !hasOwn(envelope, 'value') || envelope.value === undefined) {
+        // JSON.stringify would silently drop `value` and leave a malformed
+        // record on disk, so refuse it here instead.
+        throw new TypeError(`envelope must carry a defined value: ${INVALID_ENVELOPE}`);
       }
       if (!usable) {
         throw new Error(INVALID_STORAGE);

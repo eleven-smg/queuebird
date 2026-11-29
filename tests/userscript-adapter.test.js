@@ -89,6 +89,23 @@ test('set rejects an invalid key instead of writing it', () => {
   assert.equal(gm.calls.set.length, 0);
 });
 
+test('set rejects an envelope whose value is undefined', () => {
+  const { gm, adapter } = build();
+
+  assert.throws(() => adapter.set('queue', { value: undefined, revision: 1 }), TypeError);
+  assert.throws(() => adapter.set('queue', { revision: 1 }), TypeError);
+  assert.equal(gm.calls.set.length, 0);
+});
+
+test('a stored null is a record, not a missing key', () => {
+  const { adapter } = build({ 'qb:queue': null });
+  const store = createStore(adapter);
+
+  assert.equal(adapter.get('queue'), null);
+  assert.equal(store.read('queue').reason, 'malformed');
+  assert.equal(store.read('queue').value, null);
+});
+
 test('an unencodable envelope is reported and not written', () => {
   const { gm, adapter } = build();
   const circular = {};
@@ -177,6 +194,19 @@ test('migrate does not overwrite a value the v2 key already holds', () => {
 
   assert.equal(result.migrated, false);
   assert.equal(gm.map.get('qb:queue'), '{"value":[{"id":"new"}],"revision":4}');
+});
+
+test('a stored null at the v2 key blocks migration instead of being replaced', () => {
+  const { gm, adapter } = build({
+    'qb:queue': null,
+    'xbs_queue': JSON.stringify([{ id: 'old' }]),
+  });
+
+  const result = adapter.migrate({ key: 'queue', legacyKey: 'xbs_queue' });
+
+  assert.equal(result.migrated, false);
+  assert.equal(result.reason, 'existing');
+  assert.equal(gm.map.get('qb:queue'), null);
 });
 
 test('migrate refuses a missing or unreadable legacy value without writing', () => {
