@@ -180,6 +180,7 @@ identityGuard({ profile, detectedHandle }) -> { ok, decision, reason }
 profileKeys(handle, bases) -> { ok, handle, keys, reason }
 
 createProfileBook() -> { ok, book, reason }
+readProfileBook(value) -> book | null
 addProfile(book, input) -> { ok, book, reason }
 removeProfile(book, handle) -> { ok, book, reason }
 selectProfile(book, handle) -> { ok, book, reason }
@@ -220,7 +221,8 @@ importProfiles(book, value) -> { ok, book, added, reason, index }
   - Reading an existing book is strict: every profile must carry all seven
     fields, keys must match handles and `order`, and `selected` must exist or be
     `null`. A profile missing `status` is rejected instead of being repaired to
-    `active`.
+    `active`. `readProfileBook` exposes that check for storage hydration and
+    returns the frozen book or `null`.
   - `exportProfiles` returns a deterministic plain `{ version: 1, selected,
     profiles: [...] }` that is safe to serialise. `importProfiles` accepts that,
     its JSON string or a bare array, and is all-or-nothing: one invalid or

@@ -95,6 +95,13 @@ No release tags exist yet. Until the first tag is created with the procedure in
   confirmation for live actions, a resumable ledger that refuses to rewrite a
   settled item, removed/retained splits for dedupe safety, and audit entries
   shaped for `core/log.js` (#97).
+- Profile book persistence (`adapters/userscript/profiles.js`) with 26 tests:
+  the book is stored through `core/storage.js` and hydrated with the new strict
+  `readProfileBook`, so a stored profile missing `status` is `corrupt` rather
+  than silently `active`. A missing key is an empty book, a malformed value or
+  export-shaped payload is preserved and refused, `expectedRevision` gives
+  compare-and-set with `conflict`, and overwriting a corrupt record needs
+  `allowOverwrite` (#94).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and
