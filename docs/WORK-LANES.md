@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | #97 safe cleanup model: proof-gated plan, ledger, audit entries | `feat/97-cleanup` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js`, `adapters/` | active |
+| **O** | OpenCode (this session) | — (idle) | — | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js`, `adapters/` | idle |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -49,8 +49,9 @@ Read first:
 Lane T is idle. No task is claimed.
 
 Candidates for the next terminal brief:
-- #91 phase 3b: wire `core/sync.js` and the userscript storage adapter into the shipped script
-- #106: port the safeguard groups one PR at a time
+- #93: build one dashboard workspace against the merged `core/` modules
+- #97: wire `core/cleanup.js` into a dry-run preview in the adapter
+- #91 phase 3b: wire `core/sync.js` and the userscript storage adapter into the shipped script (needs a browser check)
 
 The maintainer pastes the chosen brief here before the lane starts.
 ```
@@ -102,4 +103,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #97 | O | 2026-11-29 | `feat/97-cleanup` | cleanup plan, ledger and audit entries; new `core/` file |
+| — | — | — | — | No active claim. |

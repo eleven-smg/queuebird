@@ -1,6 +1,6 @@
 # Project status
 
-**Snapshot:** 2026-11-29 · `main` at `19e6b0e` · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
+**Snapshot:** 2026-11-29 · `main` at `be7ef90` · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
 
 This document is the maintainer view. It is deliberately short. The test matrix
 and the legacy issue queue remain as history, not as the current plan.
