@@ -9,8 +9,12 @@ not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
-Nothing yet. Changes land here first and move into a released section when a
-tag is created.
+### Added
+
+- Optional browser check for the shipped userscript panel
+  (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
+  `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel
+  fits a 390 px viewport. Follow-up verification for #89.
 
 ## [0.14.0] - 2026-11-29
 
