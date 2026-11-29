@@ -13,5 +13,9 @@
 # selfTest() as its "Self-Test" button; the node runner is a dev tool).
 /test/
 
+# Dependencies are installed on demand; the project has no runtime deps and the
+# optional Playwright suite is installed with --no-save.
+/node_modules/
+
 # Never publish the MCP config: it points at a token env var.
 /.mcp.json

@@ -109,24 +109,43 @@ The adapter is not wired into the shipped script yet; see
 
 ## Optional browser smoke tests
 
-The optional suite exercises the local harvest fixture with `core/url.js` and
-checks navigation in the static dashboard prototype. It does not run the
-userscript or contact X. The default `npm test` and `npm run verify` do not
-require Playwright or a browser.
+Two optional suites run against a real Chromium. Neither runs the userscript or
+contacts X. The default `npm test` and `npm run verify` do not require Playwright
+or a browser; both suites skip when Playwright is missing.
+
+`browser-smoke/smoke.cjs` exercises the local harvest fixture with `core/url.js`
+and checks navigation in the static dashboard prototype.
+
+`browser-smoke/extension.cjs` loads `extension/` unpacked with
+`--load-extension`, waits for the MV3 service worker, opens the generated
+dashboard and checks that:
+
+- the shell renders, all seven workspaces exist and hash navigation works;
+- the page reaches the worker (`data-queuebird-connected="yes"`);
+- the status line leaves "Loading storage" on its own once the storage mirror
+  hydrates, without a reload or a storage change;
+- the console and page report no errors.
 
 Install Playwright locally without changing the project manifest or lockfile,
-then install its Chromium browser and run the suite explicitly:
+then install its Chromium browser and run the suites explicitly:
 
 ```sh
 npm install --no-save --no-package-lock playwright
 npx playwright install chromium
 node --test browser-smoke/smoke.cjs
+node --test browser-smoke/extension.cjs
 ```
 
 Alternatively, point `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` at a compatible local
 Chromium executable instead of installing Playwright's browser. The tests block
 non-file requests, use synthetic data and perform no account actions. A passing
 smoke test is not evidence of live X, Tampermonkey or deployed behaviour.
+
+The extension suite needs a Chromium build that can load extensions and run the
+MV3 service worker in headless mode. If the browser cannot, the test skips with
+the reason instead of failing. It has been run successfully against Chromium
+1255 (Chrome Headless Shell 159) on Windows; that is the only configuration
+verified. Firefox and store packaging are not covered.
 
 ## What these tests do not cover
 
