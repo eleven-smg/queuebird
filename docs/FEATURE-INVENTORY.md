@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 398 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 425 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure; no tags or artifacts yet | Partial (#89) | #113, #119 |
 
@@ -181,13 +181,15 @@ showed duplicated composer text. Do not treat “scheduled” in dry run as deli
 | Candidate preview | Logs the first 8 matches | Shipped | `deleteScan()` |
 | Like cleanup | Remove selected Likes after collection | Planned | #19, #21 |
 | Bookmark cleanup | Remove selected bookmarks after collection | Planned | #20, #22 |
-| Durable-save proof | Prove links are saved before removing the source | Planned | #21, #22 |
-| Dedupe after cleanup | Re-collect without losing saved items or duplicating | Planned | #23 |
+| Durable-save proof | Prove links are saved before removing the source | Module ready | `core/cleanup.js`, 27 tests (#97); adapter wiring pending |
+| Dedupe after cleanup | Re-collect without losing saved items or duplicating | Module ready | `core/cleanup.js` `cleanupSummary` splits removed/retained (#97) |
 | Confirmed-dead cleanup | Remove only confirmed-dead items, never unknowns | Planned | #59, #62 |
 | Retention window | Age-based cleanup policy | Planned | #97 |
 | Actual delete | Execute a delete after confirmation | Not planned | Safety policy keeps this a scan |
 
-**Gap:** cleanup is scan-only. No unlike, unbookmark or delete executes.
+**Gap:** the shipped panel is still scan-only. The model that requires a verified
+save, defaults to dry-run and records audit entries is ready in
+`core/cleanup.js`, but no unlike, unbookmark or delete executes yet.
 
 ---
 
@@ -225,7 +227,7 @@ confirmation panel.
 | CI | Syntax check + `node:test` suite on every PR | Shipped | `.github/workflows/ci.yml` |
 | Contract tests | 5 tests for header, storage keys, panel wiring, dry-run default | Shipped | `tests/userscript-contract.test.js` |
 | Model tests | 2 tests for the legacy review model | Shipped | Not wired into the product |
-| Core extraction | Pure `core/` modules with no DOM or GM globals | Partial | 12 modules (#90); the shipped script still runs the legacy panel |
+| Core extraction | Pure `core/` modules with no DOM or GM globals | Partial | 13 modules (#90); the shipped script still runs the legacy panel |
 | Storage v2 | Revision-safe, multi-tab, multi-account writes | Module ready | `core/storage.js` (#112); multi-tab and multi-account pending |
 | Userscript storage adapter | `core/storage.js` over `GM_getValue`/`GM_setValue`, one-way legacy migration | Module ready | `adapters/userscript/storage.js`, 20 tests (#91); not wired into the shipped script yet |
 | Reconciliation | Missed, delayed, duplicated and reordered events; equal-revision conflicts | Module ready | `core/sync.js`, 12 tests (#8); storage-adapter integration pending |

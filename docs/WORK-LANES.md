@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | README front-page refresh; integration, review | `docs/readme-refresh` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js`, `adapters/` | active |
+| **O** | OpenCode (this session) | #97 safe cleanup model: proof-gated plan, ledger, audit entries | `feat/97-cleanup` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js`, `adapters/` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -102,4 +102,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| — | O | 2026-11-29 | `docs/readme-refresh` | docs-only: front page after the core modules |
+| #97 | O | 2026-11-29 | `feat/97-cleanup` | cleanup plan, ledger and audit entries; new `core/` file |

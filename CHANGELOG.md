@@ -83,6 +83,11 @@ No release tags exist yet. Until the first tag is created with the procedure in
   a duplicate or invalid entry with its index. A stored book is read strictly,
   so a profile missing `status` is rejected rather than repaired to `active`
   (#94).
+- Safe cleanup model (`core/cleanup.js`) with 27 tests: a proof-gated plan that
+  blocks any item without a verified save, a dry-run default and an explicit
+  confirmation for live actions, a resumable ledger that refuses to rewrite a
+  settled item, removed/retained splits for dedupe safety, and audit entries
+  shaped for `core/log.js` (#97).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and

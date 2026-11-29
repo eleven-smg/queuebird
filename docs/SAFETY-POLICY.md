@@ -54,5 +54,8 @@ radius. If an account shows limits, stop, reduce caps, and wait.
 
 - `core/ratelimit` owns counters and cooldowns.
 - `core/availability` owns the available/unavailable/unknown state machine.
-- Adapters may not bypass either module.
+- `core/cleanup` requires a verified save proof and an explicit confirmation
+  before any unlike, unbookmark or delete is authorized, and emits the audit
+  entries for every settled action.
+- Adapters may not bypass these modules.
 - A PR that adds an automated account mutation without a guardrail is rejected.

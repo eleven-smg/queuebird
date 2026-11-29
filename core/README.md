@@ -355,6 +355,40 @@ describeSelectors(set) -> { ok, version, entries, reason }
   `invalid-root` and so on. A throwing root yields `errors` and never an
   exception.
 
+## `core/cleanup.js` - issue #97
+
+```js
+createCleanupPlan({ items, dryRun }) -> { ok, plan, reason, index }
+createCleanupLedger(plan) -> { ok, ledger, reason }
+recordCleanupResult(ledger, { id, status, at, error }) -> { ok, ledger, reason }
+cleanupSummary(ledger) -> { ok, counts, removed, retained, reason }
+nextCleanupAction(ledger, { maxAttempts }) -> { ok, action, reason }
+authorizeCleanup(plan, { confirmed }) -> { ok, mode, actions, reason }
+cleanupAuditEntries(ledger) -> { ok, entries, reason }
+```
+
+- `createCleanupPlan` takes `[{ id, kind, proof }]` where `kind` is `unlike`,
+  `unbookmark` or `delete`. A proof is `{ verified: true, at, method? }`; an item
+  without one is listed in `blocked` with `unverified-save`, never in `actions`.
+  A malformed item, a duplicate id or a non-boolean `dryRun` fails the whole plan
+  with its `index`. `dryRun` defaults to `true` and the cap is 500 items.
+- `authorizeCleanup` is the adapter's green light: a dry-run plan returns its
+  actions for a preview, a live plan returns them only with `confirmed: true`,
+  and a blocked item is never returned.
+- `createCleanupLedger` starts one `pending` entry per action. `recordCleanupResult`
+  records `done`, `failed` or `skipped` with an `at` timestamp and an optional
+  error. A settled entry (`done`, `skipped`) cannot be rewritten; a failure can be
+  retried, and every result increments `attempts`.
+- `cleanupSummary` splits ids into `removed` (done) and `retained` (everything
+  else), so a partial cleanup never drops dedupe records for items it did not
+  actually remove. `nextCleanupAction` returns the first pending item, then
+  retries failures up to `maxAttempts` (default 2).
+- `cleanupAuditEntries` emits `core/log.js`-shaped entries for every settled
+  action: `info` for a success, `warn` for a failure, `debug` for a skip. Pending
+  entries are omitted. Nothing is written by this module.
+- Every operation returns a new frozen value; inputs are never mutated. Hostile
+  getters, tampered plans and malformed ledgers fail closed.
+
 ## Bundle
 
 `npm run build` writes `dist/queuebird-core.js`, a deterministic IIFE exposing
