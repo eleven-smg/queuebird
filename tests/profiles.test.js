@@ -182,6 +182,18 @@ test('createProfile fails closed on hostile input', () => {
     profile: null,
     reason: 'invalid-input',
   });
+
+  const hostileLimits = {
+    get posts() {
+      throw new Error('nope');
+    },
+  };
+  assert.deepEqual(createProfile({ handle: 'alice', limits: hostileLimits }), {
+    ok: false,
+    profile: null,
+    reason: 'invalid-limits',
+  });
+
   for (const input of [null, undefined, [], 'alice', 1]) {
     assert.equal(createProfile(input).reason, 'invalid-input');
   }
@@ -258,6 +270,18 @@ test('the identity guard fails closed on hostile input', () => {
     decision: 'block',
     reason: 'invalid-input',
   });
+
+  const hostileStatus = {
+    handle: 'alice',
+    get status() {
+      throw new Error('nope');
+    },
+  };
+  assert.deepEqual(identityGuard({ profile: hostileStatus, detectedHandle: 'alice' }), {
+    ok: false,
+    decision: 'block',
+    reason: 'invalid-input',
+  });
 });
 
 test('profileKeys scopes and de-duplicates base names', () => {
@@ -284,6 +308,18 @@ test('profileKeys rejects malformed base lists', () => {
     assert.equal(result.reason, 'invalid-bases');
     assert.deepEqual(result.keys, []);
   }
+
+  const hostile = new Proxy(['queue'], {
+    get() {
+      throw new Error('nope');
+    },
+  });
+  assert.deepEqual(profileKeys('alice', hostile), {
+    ok: false,
+    handle: 'alice',
+    keys: [],
+    reason: 'invalid-bases',
+  });
 });
 
 test('profileKeys never produces a shared fallback key', () => {

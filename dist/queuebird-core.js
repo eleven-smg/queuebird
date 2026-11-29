@@ -649,14 +649,19 @@ function readLimits(value) {
   if (!isPlainObject(value)) return { ok: false };
 
   const limits = {};
-  for (const field of LIMIT_FIELDS) {
-    const raw = value[field];
-    if (raw === undefined) {
-      limits[field] = 0;
-      continue;
+  try {
+    for (const field of LIMIT_FIELDS) {
+      const raw = value[field];
+      if (raw === undefined) {
+        limits[field] = 0;
+        continue;
+      }
+      if (!Number.isInteger(raw) || raw < 0) return { ok: false };
+      limits[field] = raw;
     }
-    if (!Number.isInteger(raw) || raw < 0) return { ok: false };
-    limits[field] = raw;
+  } catch (_) {
+    // A getter that throws is not a limit value.
+    return { ok: false };
   }
   return { ok: true, limits };
 }
@@ -785,15 +790,24 @@ function identityGuard(input) {
     return { ok: false, decision: 'block', reason: NO_PROFILE };
   }
 
-  const active = normalizeHandle(profile.handle);
+  let handle;
+  let status;
+  try {
+    handle = profile.handle;
+    status = profile.status;
+  } catch (_) {
+    return { ok: false, decision: 'block', reason: INVALID_INPUT };
+  }
+
+  const active = normalizeHandle(handle);
   if (active === null) {
     return { ok: false, decision: 'block', reason: NO_PROFILE };
   }
 
-  if (typeof profile.status !== 'string' || !STATUSES.includes(profile.status)) {
+  if (typeof status !== 'string' || !STATUSES.includes(status)) {
     return { ok: false, decision: 'block', reason: PROFILE_UNKNOWN };
   }
-  if (profile.status === 'unknown') {
+  if (status === 'unknown') {
     return { ok: false, decision: 'block', reason: PROFILE_UNKNOWN };
   }
 
@@ -819,17 +833,28 @@ function profileKeys(handle, bases) {
   if (normalized === null) {
     return { ok: false, handle: null, keys: [], reason: INVALID_HANDLE };
   }
-  if (!Array.isArray(bases)) {
+  let isArray = false;
+  try {
+    isArray = Array.isArray(bases);
+  } catch (_) {
+    isArray = false;
+  }
+  if (!isArray) {
     return { ok: false, handle: normalized, keys: [], reason: INVALID_BASES };
   }
 
   const keys = [];
-  for (const base of bases) {
-    if (typeof base !== 'string' || base.trim().length === 0) {
-      return { ok: false, handle: normalized, keys: [], reason: INVALID_BASES };
+  try {
+    for (const base of bases) {
+      if (typeof base !== 'string' || base.trim().length === 0) {
+        return { ok: false, handle: normalized, keys: [], reason: INVALID_BASES };
+      }
+      const key = `${base.trim()}::${normalized}`;
+      if (!keys.includes(key)) keys.push(key);
     }
-    const key = `${base.trim()}::${normalized}`;
-    if (!keys.includes(key)) keys.push(key);
+  } catch (_) {
+    // A hostile array or getter is not a base list.
+    return { ok: false, handle: normalized, keys: [], reason: INVALID_BASES };
   }
 
   return { ok: true, handle: normalized, keys, reason: OK };
