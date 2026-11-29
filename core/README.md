@@ -123,6 +123,33 @@ scopeKey(base, account) -> string
 - Never drop a record because it is malformed; surface it as a conflict.
 - `scopeKey` is the single place that builds per-account storage keys.
 
+## `core/sync.js` — issue #8
+
+```js
+reconcile({ current, snapshot, events }) -> {
+  ok, records, changed, conflicts, reason
+}
+```
+
+- `current` and `snapshot` are plain maps of scoped key -> `{ value, revision }`;
+  `events` are `{ key, value, revision }` pushes that may be missed, delayed,
+  duplicated or reordered.
+- The larger revision wins. Duplicate, stale and out-of-order candidates are
+  ignored. An equal revision with a different value is a `revision-conflict`
+  and the current record is kept.
+- A later `snapshot` repairs a missed event; events are applied after the
+  snapshot, so a newer event still wins.
+- A scoped key (`base::account`, exactly one `::`) that `current` has not seen
+  is a normal addition. Keys without a scope are preserved and reported as
+  `unknown-key`.
+- Malformed records and malformed events are preserved or reported, never
+  silently dropped.
+- Inputs are never mutated. Values are compared structurally, not by
+  reference, so key order does not create a false conflict. Hostile getters and
+  proxies fail closed with `ok: false`.
+- Revisions are model input only. Reconciliation does not make writes atomic
+  and cannot prove that a concurrent update was not lost.
+
 ## `core/spread.js` — issue #30
 
 ```js

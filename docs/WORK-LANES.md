@@ -24,8 +24,8 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | contribution kit, integration, review | - | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js` | active |
-| **T** | Terminal OpenCode, DeepSeek free | #104 phase 1 (MV3 manifest + storage adapter) | `feat/104-mv3-storage` | `extension/`, `tests/` | in progress |
+| **O** | OpenCode (this session) | #8 review; #104 phase 2 | `feat/8-sync-reconcile`, `feat/104-dashboard` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js` | active |
+| **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #104, #106 groups | per issue | per issue | open |
 
@@ -103,4 +103,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #104 | T | 2026-11-29 | `feat/104-mv3-storage` | phase 1: manifest + storage adapter |
+| #8 | X | 2026-11-29 | `feat/8-sync-reconcile` | external patch applied; bundle and docs by maintainer |

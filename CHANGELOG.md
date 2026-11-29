@@ -39,6 +39,9 @@ No release tags exist yet. Until the first tag is created with the procedure in
   `storage` and X host access, plus a synchronous storage adapter over
   `chrome.storage.local` with 15 tests. Dashboard, content script and worker
   are pending (#104).
+- Cross-tab reconciliation model (`core/sync.js`) with 12 tests: newer
+  revisions win, missed events are repaired by a later snapshot, equal-revision
+  divergence is reported, account-scoped keys never mix (#8).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and
