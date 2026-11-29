@@ -52,3 +52,13 @@ test('no plaintext credentials or tokens in source', () => {
   assert.doesNotMatch(source, /github_pat_[A-Za-z0-9_]{20,}/);
   assert.doesNotMatch(source, /-----BEGIN [A-Z ]*PRIVATE KEY-----/);
 });
+
+test('the panel shows the installed version from GM_info', () => {
+  assert.match(source, /GM_info\.script\.version/, 'must read the manager version');
+  assert.match(source, /id="xbs-version"/, 'must have a version readout element');
+  assert.doesNotMatch(
+    source,
+    /xbs-version[^>]*>\s*v?\d+\.\d+\.\d+/,
+    'the version must not be hardcoded in the panel markup'
+  );
+});

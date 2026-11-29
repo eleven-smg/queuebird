@@ -13,10 +13,10 @@ and the legacy issue queue remain as history, not as the current plan.
 |---|---|---|
 | Product shape | Pure `core/` (14 modules) + userscript adapter + MV3 extension shell; the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
 | Build | Deterministic `dist/queuebird-core.js` and extension bundle; CI fails on drift | `npm run build`, `npm run build:check` |
-| Unit tests | 478 Node tests passing + 43 in-panel self-tests | `npm test` |
+| Unit tests | 488 Node tests passing + 43 in-panel self-tests | `npm test` |
 | Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
 | CI | `verify` required on `main`, about 10 s | `.github/workflows/ci.yml` |
-| Release | Changelog and release docs; no tag or artifact yet | #89 |
+| Release | Tag-triggered release workflow, changelog and a panel version readout; first tag `v0.14.0` is created after this snapshot | #89 |
 | License | MIT | `LICENSE` (#113) |
 | Backlog | 13 trackers + #30; 59 legacy issues closed as superseded (#99) | `docs/LEGACY-MAP.md` |
 | Board | *Queuebird* (project #1) with milestones M0–M7 | GitHub Projects |
@@ -57,7 +57,7 @@ This distinction caused most of the existing backlog.
 | "Timezone is WAT" | Planning is tested in WAT; the actual X picker selection is unverified. |
 | "Multi-account safe" | Key scoping exists in source; real account switching is untested. |
 | "Accessible" | No manual audit. The generated shell passes automated axe (no critical/serious WCAG A/AA), keyboard-only and 360/1440 px checks; the shipped panel is still not keyboard-complete. |
-| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 478 Node tests; nothing in it has run against live X. The unpacked extension shell has been loaded in headless Chromium (one optional Playwright suite), which proves it mounts and reaches its worker, not that it publishes. |
+| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 488 Node tests; nothing in it has run against live X. The unpacked extension shell has been loaded in headless Chromium (one optional Playwright suite), which proves it mounts and reaches its worker, not that it publishes. |
 
 **Rule going forward:** an item is only "done" with a reproducible command or a
 recorded manual check, linked from the issue. Documentation alone never closes

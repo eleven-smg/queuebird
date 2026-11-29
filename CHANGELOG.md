@@ -4,12 +4,25 @@ All notable changes to Queuebird are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-No release tags exist yet. Until the first tag is created with the procedure in
-[`docs/RELEASING.md`](docs/RELEASING.md), `Unreleased` is the source of truth.
+No release tags existed before `v0.14.0`. `Unreleased` collects changes that are
+not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
+Nothing yet. Changes land here first and move into a released section when a
+tag is created.
+
+## [0.14.0] - 2026-11-29
+
 ### Added
+
+- Tag-triggered release workflow: `v*` tags run `verify`, refuse a tag that does
+  not match `package.json`, build the notes from the matching changelog section
+  and publish a GitHub release with `x-bulk-scheduler.user.js` attached. A
+  preview channel workflow mirrors `main` to the `preview` branch on every push,
+  so stable and preview have distinct, working URLs (#89).
+- The userscript panel shows the installed version read from
+  `GM_info.script.version`, with no second hardcoded copy (#89).
 
 - Pure availability classifier (`core/availability.js`) with 8 tests: media
   wins, only a structural tombstone proves unavailability, everything ambiguous
