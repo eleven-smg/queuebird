@@ -29,11 +29,13 @@ const SCRIPTS = [
   '<script src="../src/messages.js"></script>',
   '<script src="../src/dashboard-model.js"></script>',
   '<script src="accounts-model.js"></script>',
+  '<script src="warmup-model.js"></script>',
   '<script src="live.js"></script>',
 ];
 
 const SOURCES = [
   'dashboard/accounts-model.js',
+  'dashboard/warmup-model.js',
   'dashboard/live.js',
   'src/content.js',
   'src/launcher.js',

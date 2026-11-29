@@ -126,6 +126,11 @@ dashboard and checks that:
   hydrates, without a reload or a storage change;
 - the Accounts workspace renders a seeded profile book, switches the active
   profile, adds a profile and keeps the selection, with no console errors;
+- the Warm-up plan editor renders the stored plan, saves a replacement through
+  the worker while keeping recorded usage, and exports a CSV named after the
+  active profile;
+- a fresh install can add its first profile and save its first plan, with the
+  missing records treated as empty rather than unreadable;
 - the console and page report no errors.
 
 `browser-smoke/accessibility.cjs` is the recorded check for the #93 shell
