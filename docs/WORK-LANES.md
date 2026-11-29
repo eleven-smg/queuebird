@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | #144 rate limits, spacing and breaker; integration, review | `feat/144-ratelimit` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js`, `adapters/` | active |
+| **O** | OpenCode (this session) | #99 legacy backlog triage and disposition map | `docs/99-legacy-map` | `CONTRIBUTING.md`, `.github/`, `docs/`, `core/README.md` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -102,4 +102,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #144 | O | 2026-11-29 | `feat/144-ratelimit` | caps, spacing, cooldown, breaker; new `core/` file |
+| #99 | O | 2026-11-29 | `docs/99-legacy-map` | disposition map; closes superseded legacy issues |
