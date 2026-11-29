@@ -29,7 +29,7 @@ Documentation alone never closes a behaviour issue.
 | Layer | What exists | Status |
 |---|---|---|
 | Runtime | Tampermonkey userscript on `x.com` / `twitter.com`; desktop and Firefox Android | Shipped |
-| Extension adapter | MV3 manifest, storage adapter, worker, message bus, generated dashboard and content-script launcher; packaging and manual load check pending | Partial (#104) |
+| Extension adapter | MV3 manifest, storage adapter, worker, message bus, generated dashboard and content-script launcher; unpacked load verified in headless Chromium, Firefox and packaging pending | Partial (#104) |
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
@@ -237,7 +237,7 @@ confirmation panel.
 | Availability module | Pure state machine with provider evidence | Module ready | `core/availability.js`, 8 tests (#110) |
 | Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 21 tests (#150); adapters not rewired |
 | Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
-| MV3 extension | Desktop shell with dashboard | Partial | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); packaging and manual load check pending |
+| MV3 extension | Desktop shell with dashboard | Partial | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); unpacked load verified in headless Chromium, Firefox and packaging pending |
 | Dashboard shell | Seven-workspace static prototype | Partial | `docs/prototype/` (#125); userscript integration pending |
 | Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); userscript internals importable with parity tests (#88) |
 | Release hardening | Versioning, changelog, tags, migration | Planned | #89 |

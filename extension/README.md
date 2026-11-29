@@ -110,7 +110,10 @@ from the static prototype so there is one design source:
   and hash routing are the prototype's.
 - `live.js` asks the worker for a status snapshot and writes the queue count,
   next slot and a live status line. An unreachable worker shows "Worker
-  unavailable"; nothing is invented.
+  unavailable"; nothing is invented. The worker hydrates its storage mirror
+  asynchronously, so while connected but not yet hydrated the page retries a
+  bounded number of times (20 x 250 ms) instead of sitting on "Loading storage"
+  forever.
 - Account shows "not connected" and dry-run shows "on" until identity and
   settings exist.
 
@@ -130,10 +133,28 @@ All seven files are part of the default `npm test` run.
 
 ## Not verified yet
 
-- Loading the folder unpacked in Chrome or Firefox.
-- Any real `chrome.storage`, message passing, content-script mount or dashboard
-  rendering in a browser.
-- Store packaging and the Firefox MV3 background path.
+- Firefox: loading the folder unpacked and the MV3 background path.
+- The content-script launcher on a real X page; the dashboard was opened
+  directly, not through the toolbar action or the page button.
+- Store packaging, a real user profile and anything account-visible.
 
 Those need a manual browser check and are tracked on #104. This README does not
 claim them.
+
+## Browser check (Chromium)
+
+`browser-smoke/extension.cjs` is an optional Playwright suite that loads this
+folder unpacked, waits for the service worker, opens the dashboard and asserts
+the shell, navigation, worker connection, hydration retry and a clean console.
+Run it with:
+
+```sh
+npm install --no-save --no-package-lock playwright
+npx playwright install chromium
+node --test browser-smoke/extension.cjs
+```
+
+It passes on Chromium 1255 (Chrome Headless Shell 159) on Windows. That is the
+only configuration verified: Firefox, a real profile and store packaging are
+still unchecked, and the suite skips rather than fails when the browser cannot
+load extensions.

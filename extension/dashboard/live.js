@@ -14,6 +14,11 @@
   var model = globalThis.QueuebirdDashboardModel;
   if (!messages || !model) return;
 
+  var HYDRATION_RETRY_MS = 250;
+  var MAX_HYDRATION_RETRIES = 20;
+  var hydrationRetries = 0;
+  var retryTimer = null;
+
   function send(message) {
     return new Promise(function (resolve) {
       try {
@@ -68,6 +73,24 @@
       'data-queuebird-connected',
       state.connected ? 'yes' : 'no'
     );
+
+    // Hydration is asynchronous and writes nothing, so it emits no storage
+    // change. Without a retry the strip would sit on "Loading storage" until a
+    // manual reload. Retry briefly, then stop so a stuck worker cannot spin.
+    if (state.hydrated) {
+      hydrationRetries = 0;
+    } else if (state.connected && hydrationRetries < MAX_HYDRATION_RETRIES) {
+      scheduleRetry();
+    }
+  }
+
+  function scheduleRetry() {
+    if (retryTimer !== null) return;
+    hydrationRetries += 1;
+    retryTimer = setTimeout(function () {
+      retryTimer = null;
+      refresh();
+    }, HYDRATION_RETRY_MS);
   }
 
   function refresh() {

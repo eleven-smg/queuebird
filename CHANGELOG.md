@@ -49,6 +49,13 @@ No release tags exist yet. Until the first tag is created with the procedure in
 - Content-script launcher on x.com and twitter.com: one accessible button that
   opens the dashboard, re-mounts after single-page navigation and never stacks
   (#104 phase 3).
+- Optional unpacked-extension browser check (`browser-smoke/extension.cjs`): loads
+  `extension/` in Chromium, waits for the MV3 service worker, and asserts the
+  shell, seven-workspace navigation, worker connection, self-clearing hydration
+  status and a clean console. The dashboard now retries a bounded number of times
+  while the worker hydrates instead of sitting on "Loading storage". Passes on
+  Chromium 1255 (Chrome Headless Shell 159) on Windows; Firefox, a real profile
+  and store packaging remain unverified (#104).
 - Userscript internals importable under Node: a per-global in-memory `GM_*` fallback
   and a guarded DOM bootstrap, with 13 parity tests against `core/url.js` and
   `core/spread.js`, the in-panel 43/43 self-test, and a fresh-process check that
