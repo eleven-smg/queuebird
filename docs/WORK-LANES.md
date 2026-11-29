@@ -24,10 +24,10 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | #8 review; #104 phase 2 | `feat/8-sync-reconcile`, `feat/104-dashboard` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js` | active |
+| **O** | OpenCode (this session) | contribution kit, integration, review | - | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
-| **X** | External contributors | #104, #106 groups | per issue | per issue | open |
+| **X** | External contributors | #106 group | per issue | per issue | open |
 
 Lane O owns integration and review. It does not take a second code module while
 reviewing. Lanes T and B are deliberately disjoint: availability and URL parsing
