@@ -68,6 +68,29 @@ The same build copies the dashboard from `docs/prototype/` into
 `tests/extension-build.test.js` fails when those copies drift, when a script the
 page loads is missing, or when the page gains remote code.
 
+## Userscript parity
+
+`src/x-bulk-scheduler.user.js` is requireable under Node. It installs an
+in-memory `GM_getValue`/`GM_setValue` fallback only when those globals are
+missing, and it skips the DOM bootstrap when `document` is absent, so a test can
+load the shipped code and call its exported internals.
+
+```sh
+node --test tests/userscript-parity.test.js
+```
+
+That file checks the in-panel self-test (43/43), the export surface, status-URL
+parsing and author extraction against `core/url.js`, the Mix Pics rule, and the
+shuffle passes against `core/spread.js`. Two of the cases run in a fresh Node
+process to confirm the fallback is installed when `GM_*` is absent and that an
+existing global is never replaced. The shufflers use different random sources,
+so parity means the same contract (a permutation, the same grouping rule), not
+the same order.
+
+In a browser the fallback branch never runs: Tampermonkey provides the granted
+functions, and the DOM bootstrap runs as before. Requiring the file with no
+manager and no DOM gives in-memory storage only, which is what the tests want.
+
 ## Optional browser smoke tests
 
 The optional suite exercises the local harvest fixture with `core/url.js` and
@@ -92,9 +115,9 @@ smoke test is not evidence of live X, Tampermonkey or deployed behaviour.
 ## What these tests do not cover
 
 - Live X behaviour, rate limits or account-visible content.
-- The userscript runtime or Tampermonkey (the optional browser suite tests
-  only local fixtures and the static prototype).
-- The planned MV3 extension.
+- The userscript runtime under Tampermonkey. The parity suite imports the
+  shipped source, but no manager, DOM or live page is involved.
+- The installed MV3 extension; the extension tests use a fake `chrome.storage`.
 - Credentials, cookies, tokens or any real account data.
 
 Passing tests never prove live-X behaviour. They only prove that the pure

@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 209 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 222 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure; no tags or artifacts yet | Partial (#89) | #113, #119 |
 
@@ -232,7 +232,7 @@ confirmation panel.
 | Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
 | MV3 extension | Desktop shell with dashboard | Partial | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); packaging and manual load check pending |
 | Dashboard shell | Seven-workspace static prototype | Partial | `docs/prototype/` (#125); userscript integration pending |
-| Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); importable internals pending |
+| Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); userscript internals importable with parity tests (#88) |
 | Release hardening | Versioning, changelog, tags, migration | Planned | #89 |
 | Board and labels | Queuebird project, 29 labels, M0–M7 milestones | Shipped | Project #1 |
 

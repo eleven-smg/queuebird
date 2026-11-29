@@ -49,6 +49,10 @@ No release tags exist yet. Until the first tag is created with the procedure in
 - Content-script launcher on x.com and twitter.com: one accessible button that
   opens the dashboard, re-mounts after single-page navigation and never stacks
   (#104 phase 3).
+- Userscript internals importable under Node: a per-global in-memory `GM_*` fallback
+  and a guarded DOM bootstrap, with 13 parity tests against `core/url.js` and
+  `core/spread.js`, the in-panel 43/43 self-test, and a fresh-process check that
+  an existing global is never replaced (#88).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and

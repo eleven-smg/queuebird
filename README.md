@@ -51,6 +51,10 @@ npm run verify       # all of the above, as CI runs them
 No install step and no dependencies. CI runs `npm run verify` on every pull
 request.
 
+`src/x-bulk-scheduler.user.js` can be required under Node, so tests exercise the
+shipped userscript rather than a copy; see
+[`docs/TESTING.md`](docs/TESTING.md#userscript-parity).
+
 ### Core bundle
 
 `npm run build` writes `dist/queuebird-core.js`, a deterministic,

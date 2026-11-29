@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | contribution kit, integration, review | - | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js` | active |
+| **O** | OpenCode (this session) | #88 parity harness; integration, review | `feat/88-parity` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -50,7 +50,6 @@ Lane T is idle. No task is claimed.
 
 Candidates for the next terminal brief:
 - #91 phase 3: multi-tab event reconciliation and account-scoped migration
-- #88 phase 2: replace remaining ad-hoc checks with the node:test harness
 - #106: port the safeguard groups one PR at a time
 
 The maintainer pastes the chosen brief here before the lane starts.
@@ -103,3 +102,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
+| #88 | O | 2026-11-29 | `feat/88-parity` | importable internals + parity tests; touches `src/` |
