@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 328 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 352 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure; no tags or artifacts yet | Partial (#89) | #113, #119 |
 
@@ -198,6 +198,7 @@ showed duplicated composer text. Do not treat “scheduled” in dry run as deli
 | Persisted settings | Whitelisted fields survive reload; unknown fields preserved | Shipped | `SETTABLE`, `loadSettings()` |
 | Dry-run code gate | `CONFIG.dryRun` is not settable from the UI on purpose | Shipped | Deliberate safety choice |
 | Bounded log | 300 lines kept, last 40 shown, mirrored to console | Shipped | `log()` |
+| Structured audit log | Bounded entries with sequence, level, type and JSON data; query and export | Module ready | `core/log.js`, 24 tests (#147); adapter wiring pending |
 | Export / import | Manual JSON bridge between browsers and accounts | Shipped | `exportQueue()` / `importQueue()` |
 | Self-test | 43 pure checks for schedule math, shuffle, photos, URLs, parsing | Shipped | In-panel “Self-Test” |
 | Probe | Read-only checks for composer insert, schedule button/dialog and oEmbed | Shipped | Downloads `xbs-probe.json` |
