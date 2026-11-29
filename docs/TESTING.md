@@ -109,9 +109,9 @@ The adapter is not wired into the shipped script yet; see
 
 ## Optional browser smoke tests
 
-Two optional suites run against a real Chromium. Neither runs the userscript or
+Three optional suites run against a real Chromium. None runs the userscript or
 contacts X. The default `npm test` and `npm run verify` do not require Playwright
-or a browser; both suites skip when Playwright is missing.
+or a browser; every suite skips when its tools are missing.
 
 `browser-smoke/smoke.cjs` exercises the local harvest fixture with `core/url.js`
 and checks navigation in the static dashboard prototype.
@@ -126,14 +126,26 @@ dashboard and checks that:
   hydrates, without a reload or a storage change;
 - the console and page report no errors.
 
-Install Playwright locally without changing the project manifest or lockfile,
-then install its Chromium browser and run the suites explicitly:
+`browser-smoke/accessibility.cjs` is the recorded check for the #93 shell
+criteria that can be automated. It loads the generated dashboard from `file://`
+at 360 px and 1440 px and checks that:
+
+- axe-core reports no critical or serious WCAG 2 A/AA violations;
+- there is no horizontal overflow at either width;
+- the rail fits on screen and reaches all seven workspaces;
+- every workspace is reachable with Tab only and Enter moves focus to the
+  workspace heading;
+- the dashboard code contains no `prompt`, `alert` or `confirm` call.
+
+Install Playwright and axe-core locally without changing the project manifest or
+lockfile, then install Chromium and run the suites explicitly:
 
 ```sh
-npm install --no-save --no-package-lock playwright
+npm install --no-save --no-package-lock playwright axe-core
 npx playwright install chromium
 node --test browser-smoke/smoke.cjs
 node --test browser-smoke/extension.cjs
+node --test browser-smoke/accessibility.cjs
 ```
 
 Alternatively, point `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` at a compatible local
@@ -146,6 +158,10 @@ MV3 service worker in headless mode. If the browser cannot, the test skips with
 the reason instead of failing. It has been run successfully against Chromium
 1255 (Chrome Headless Shell 159) on Windows; that is the only configuration
 verified. Firefox and store packaging are not covered.
+
+An automated axe pass is not an accessibility audit: it cannot judge reading
+order, wording or whether a flow makes sense. It only proves the rules axe can
+evaluate did not fire.
 
 ## What these tests do not cover
 

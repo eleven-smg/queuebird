@@ -238,7 +238,7 @@ confirmation panel.
 | Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 21 tests (#150); adapters not rewired |
 | Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
 | MV3 extension | Desktop shell with dashboard | Partial | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); unpacked load verified in headless Chromium, Firefox and packaging pending |
-| Dashboard shell | Seven-workspace static prototype | Partial | `docs/prototype/` (#125); userscript integration pending |
+| Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); live userscript integration pending |
 | Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); userscript internals importable with parity tests (#88) |
 | Release hardening | Versioning, changelog, tags, migration | Planned | #89 |
 | Board and labels | Queuebird project, 29 labels, M0–M7 milestones | Shipped | Project #1 |
@@ -279,7 +279,7 @@ bans; the caps reduce risk, they do not remove it.
 | 5 | Multi-account isolation | Key scoping exists; real A→B→A untested (#5, #94) |
 | 6 | Cross-tab storage race | Revision checks are not atomic (#1, #8, #91) |
 | 7 | Stop responsiveness | No measured limit; late callbacks untested (#10, #47) |
-| 8 | Accessibility | No audit; several controls unlabelled (#16, #53) |
+| 8 | Accessibility | Automated axe (no critical/serious WCAG A/AA), keyboard and 360/1440 px checks pass on the shell; no manual audit, and the shipped panel is still unlabelled in places (#16, #53, #93) |
 | 9 | Installation paths | Tampermonkey, extension and phone untested (#17, #18, #54, #55) |
 | 10 | Unbookmark control | Menu not mapped; only previews (#20) |
 | 11 | Legacy scheduled markers | Cannot prove past delivery; preserved, not relabelled (#9 closed as review-only) |
