@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 301 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 328 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure; no tags or artifacts yet | Partial (#89) | #113, #119 |
 
@@ -53,7 +53,7 @@ copies keep auto-updating.
 | Profile model and identity guard | Validated profiles; blocks unknown or mismatched identity; scoped keys with no shared fallback | Module ready | `core/profiles.js`, 24 tests (#94); dashboard switcher and storage wiring pending |
 | Visible-account guard | Stops actions when the visible account cannot be confirmed; detects A→B→A | Experimental | `0.13.1-test.4+` |
 | Profile list / switch UI | Inspect and switch profiles from the dashboard | Planned | #94 |
-| Warm-up plan and guardrails | Per-day targets, allowance capped by profile limits, risk level, circuit breaker, CSV report | Module ready | `core/warmup.js`, 32 tests (#95); plan UI pending |
+| Warm-up plan and guardrails | Per-day targets, allowance capped by profile limits, risk level, CSV report | Module ready | `core/warmup.js`, 26 tests (#95); plan UI pending |
 | Account health | Risk level, remaining allowance, recent failures | Module ready (model) | `core/warmup.js`; health panel pending (#95) |
 
 **Gap:** settings, captions, the log and community collections are shared across
@@ -126,6 +126,7 @@ per-item edit UI. The pool is a JSON array behind a status line.
 | Drip spacing | `gapMinutes > 0` makes every post N minutes apart; sessions ignored | Shipped | #36 |
 | Days ahead | Builds N days per run | Shipped | #37 |
 | Daily cap | Hard ceiling, default 48/day | Shipped | #37 |
+| Rate limits | Safety-policy defaults, downward-only overrides, run/day caps, spacing, cooldown and breaker | Module ready | `core/ratelimit.js`, 33 tests (#144); not wired into the UI |
 | Build | Stamps `scheduledAt`, day, session and slot; idempotent | Shipped | `buildSchedule()` |
 | Photo parking | Photos excluded unless Mix Pics is on | Shipped | #33 |
 | Free shuffle | Fully random reorder of un-posted items | Shipped | #29 |
@@ -288,7 +289,7 @@ bans; the caps reduce risk, they do not remove it.
 |---|---|---|
 | M0 Foundation | Triage, CI, harness, naming, license | #88, #99, license decision |
 | M1 Core engine | Pure modules, storage v2, availability, build | #90, #91, #92, #103 |
-| M2 Accounts | Profiles, identity guard, warm-up, health | #94, #95 |
+| M2 Accounts | Profiles, identity guard, warm-up, health, rate limits | #94, #95, #144 |
 | M3 Dashboard | Shell, workspaces, accessibility, extension scaffold | #93, #104 |
 | M4 Sources & Library | Harvest reliability, provenance, tags, availability | #92, #57, #59, #60 |
 | M5 Plan & Publish | Calendar, composer, picker, idempotency, observability | #96, #11, #12, #49, #50 |

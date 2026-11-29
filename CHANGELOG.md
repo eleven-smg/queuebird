@@ -62,10 +62,13 @@ No release tags exist yet. Until the first tag is created with the procedure in
   normalisation, validated profiles, a guard that blocks unknown or mismatched
   identity instead of guessing, and per-handle key scoping with no shared
   fallback (#94).
-- Warm-up plan and guardrails (`core/warmup.js`) with 32 tests: per-day targets,
-  an allowance capped by the profile limits, a risk level, a cooldown-aware
-  circuit breaker, manual check-off that flags over-cap activity, and a
-  long-format CSV report (#95).
+- Warm-up plan and guardrails (`core/warmup.js`) with 26 tests: per-day targets,
+  an allowance capped by the profile limits, a risk level, manual check-off that
+  flags over-cap activity, and a long-format CSV report (#95).
+- Rate limits and the failure breaker (`core/ratelimit.js`) with 33 tests:
+  safety-policy defaults, downward-only overrides with a confirmed-raise path,
+  run/day/hard-ceiling checks, minimum spacing, cooldowns, and the breaker moved
+  out of the warm-up module so it has one owner (#144).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and

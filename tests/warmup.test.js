@@ -6,12 +6,10 @@ const assert = require('node:assert/strict');
 const {
   createWarmupPlan,
   dayStatus,
-  breakerState,
   recordAction,
   warmupCsv,
   ACTION_FIELDS,
   LEVELS,
-  BREAKER_STATES,
 } = require('../core/warmup.js');
 
 const PLAN = {
@@ -235,63 +233,6 @@ test('dayStatus fails closed on hostile input', () => {
   );
 });
 
-test('the breaker stays closed below the threshold', () => {
-  assert.deepEqual(breakerState({ failures: 2, threshold: 3 }), {
-    ok: true,
-    state: 'closed',
-    retryAt: null,
-    reason: 'ok',
-  });
-});
-
-test('the breaker opens until the cooldown passes', () => {
-  assert.deepEqual(
-    breakerState({ failures: 3, threshold: 3, cooldownUntil: 2000, now: 1000 }),
-    { ok: true, state: 'open', retryAt: 2000, reason: 'ok' }
-  );
-});
-
-test('the breaker stays open with no cooldown until it is reset', () => {
-  assert.deepEqual(breakerState({ failures: 5, threshold: 3, now: 1000 }), {
-    ok: true,
-    state: 'open',
-    retryAt: null,
-    reason: 'ok',
-  });
-});
-
-test('the breaker is half-open once the cooldown is reached', () => {
-  for (const now of [2000, 3000]) {
-    assert.deepEqual(
-      breakerState({ failures: 3, threshold: 3, cooldownUntil: 2000, now }),
-      { ok: true, state: 'half-open', retryAt: null, reason: 'ok' }
-    );
-  }
-});
-
-test('the breaker needs a clock only once it is open', () => {
-  assert.equal(breakerState({ failures: 0, threshold: 1 }).ok, true);
-  assert.equal(breakerState({ failures: 1, threshold: 1 }).reason, 'invalid-now');
-});
-
-test('the breaker rejects malformed inputs', () => {
-  const valid = { failures: 1, threshold: 1, now: 0 };
-
-  for (const failures of [-1, 1.5, '1', null]) {
-    assert.equal(breakerState({ ...valid, failures }).reason, 'invalid-failures');
-  }
-  for (const threshold of [0, -1, 1.5, '1', null]) {
-    assert.equal(breakerState({ ...valid, threshold }).reason, 'invalid-threshold');
-  }
-  for (const cooldownUntil of [-1, 1.5, '1', false]) {
-    assert.equal(breakerState({ ...valid, cooldownUntil }).reason, 'invalid-cooldown');
-  }
-  for (const now of [-1, 1.5, '1', null]) {
-    assert.equal(breakerState({ ...valid, now }).reason, 'invalid-now');
-  }
-  assert.equal(breakerState(null).reason, 'invalid-input');
-});
-
 test('recordAction adds to the usage without mutating the input', () => {
   const performed = { posts: 1, replies: 2 };
 
@@ -431,8 +372,6 @@ test('warmupCsv refuses bad input instead of writing a partial file', () => {
 test('the exported vocabularies are frozen and complete', () => {
   assert.deepEqual([...ACTION_FIELDS], ['posts', 'replies', 'follows']);
   assert.deepEqual([...LEVELS], ['ok', 'watch', 'high', 'over']);
-  assert.deepEqual([...BREAKER_STATES], ['closed', 'open', 'half-open']);
   assert.equal(Object.isFrozen(ACTION_FIELDS), true);
   assert.equal(Object.isFrozen(LEVELS), true);
-  assert.equal(Object.isFrozen(BREAKER_STATES), true);
 });
