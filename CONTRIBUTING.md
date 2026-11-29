@@ -62,7 +62,7 @@ The target architecture is one pure core with thin adapters:
 ```
 core/                 pure JavaScript: no DOM, no GM_*, no chrome.*, no network
 adapters/userscript/  Tampermonkey shell
-adapters/extension/   MV3 shell (planned)
+extension/            MV3 shell (manifest, worker, dashboard)
 tests/                Node tests
 src/x-bulk-scheduler.user.js   the installed single-file artifact
 ```
@@ -83,6 +83,11 @@ Module contracts are in [`core/README.md`](core/README.md).
   account data.
 - No test may require live X, credentials or a paid service.
 - For UI work, include a screenshot and the manual steps you ran.
+
+Optional browser suites live in `browser-smoke/` and are not part of
+`npm run verify`. They need Playwright and skip cleanly when it is missing. See
+[`docs/TESTING.md`](docs/TESTING.md). A passing browser smoke test is not
+evidence of live X behaviour.
 
 ## Pull requests
 
