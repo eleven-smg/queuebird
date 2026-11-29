@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 515 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 524 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; first tag `v0.14.0` pending |
 
@@ -152,7 +152,7 @@ experimental guards are not in `main`.
 | Capability | What it does | Status | Evidence / issue |
 |---|---|---|---|
 | Run loop | Sorts built items by time and processes them one at a time | Shipped | `runSchedule()` |
-| Dry run | Marks items locally without touching X; default on | Shipped | `CONFIG.dryRun`; `buildPublishPreview` returns the exact live payload |
+| Dry run | Marks items locally without touching X; default on. The dashboard builds the exact preview payload from caption, link and a profile-timezone wall clock, marks it stale on edit and refuses a bad link | Partial | `CONFIG.dryRun`; `buildPublishPreview`; `extension/dashboard/publish-model.js` (9 tests) + `browser-smoke/extension.cjs` (#96); live mode is disabled |
 | Composer insert | `execCommand('insertText')`, then InputEvent fallback; verifies text | Shipped, unverified | Duplicated text in an earlier live test (#11, #49); `core/composer.js` now decides insert/no-op/abort and verifies content |
 | Schedule picker | Finds six native selects, sets WAT wall clock, clicks Confirm | Shipped, unverified | #12, #50; `verifyScheduledInstant` compares the selected epoch with the intended one |
 | Submit check | Clicks Post, then treats “composer closed” as success | Shipped, unverified | No Unsent Posts check (#96) |
@@ -238,7 +238,7 @@ settings screen, no channel indicator and no accessible confirmation panel.
 | Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 21 tests (#150); adapters not rewired |
 | Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
 | MV3 extension | Desktop shell with dashboard | Partial | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); unpacked load verified in headless Chromium, Firefox and packaging pending |
-| Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts workspace wired to the profile book | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#94, #95); other workspaces still synthetic |
+| Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts workspace wired to the profile book | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#94, #95, #96); other workspaces still synthetic |
 | Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); userscript internals importable with parity tests (#88) |
 | Release hardening | Versioning, changelog, tags, migration | Planned | #89 |
 | Board and labels | Queuebird project, 29 labels, M0–M7 milestones | Shipped | Project #1 |

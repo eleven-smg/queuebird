@@ -131,6 +131,9 @@ dashboard and checks that:
   active profile;
 - a fresh install can add its first profile and save its first plan, with the
   missing records treated as empty rather than unreadable;
+- the Publish workspace builds a preview from the form, resolves the wall clock
+  in the profile timezone, marks an edited preview stale, names a bad link and
+  clears the card;
 - the console and page report no errors.
 
 `browser-smoke/accessibility.cjs` is the recorded check for the #93 shell

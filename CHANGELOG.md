@@ -23,6 +23,13 @@ not tagged yet; a released section is what users actually have.
   day, risk level and remaining allowance capped by the profile limits. The CSV
   report downloads as `queuebird-warmup-<handle>.csv`. A present but invalid
   plan is reported as corrupt and is not repaired (#95).
+- Publish preview in the Publish workspace
+  (`extension/dashboard/publish-model.js`): the caption, link and wall-clock
+  time build the exact payload `core/composer.js` would submit, with the time
+  resolved in the profile timezone rather than the browser's. The preview marks
+  itself stale when the draft changes, names a rejected link, and can be
+  cleared. It is preview-only: live mode stays disabled and nothing is posted
+  (#96).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel
