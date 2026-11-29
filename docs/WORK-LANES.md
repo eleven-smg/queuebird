@@ -103,4 +103,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #89 | O | 2026-11-29 | `feat/89-release` | v0.14.0, tag workflow, preview mirror, panel version |
+| #89 | O | 2026-11-29 | `test/89-userscript-panel` | browser check for the panel version readout |

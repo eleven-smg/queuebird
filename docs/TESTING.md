@@ -109,9 +109,9 @@ The adapter is not wired into the shipped script yet; see
 
 ## Optional browser smoke tests
 
-Three optional suites run against a real Chromium. None runs the userscript or
-contacts X. The default `npm test` and `npm run verify` do not require Playwright
-or a browser; every suite skips when its tools are missing.
+Four optional suites run against a real Chromium. None contacts X. The default
+`npm test` and `npm run verify` do not require Playwright or a browser; every
+suite skips when its tools are missing.
 
 `browser-smoke/smoke.cjs` exercises the local harvest fixture with `core/url.js`
 and checks navigation in the static dashboard prototype.
@@ -137,6 +137,13 @@ at 360 px and 1440 px and checks that:
   workspace heading;
 - the dashboard code contains no `prompt`, `alert` or `confirm` call.
 
+`browser-smoke/userscript-panel.cjs` loads the shipped
+`src/x-bulk-scheduler.user.js` into Chromium with the `GM_*` surface a manager
+provides and checks that the panel builds, the header shows the version the
+manager reports (`GM_info.script.version`) rather than a hardcoded copy, and the
+panel stays inside a 390 px viewport. It is a host-page harness, not
+Tampermonkey, and it performs no X request or account action.
+
 Install Playwright and axe-core locally without changing the project manifest or
 lockfile, then install Chromium and run the suites explicitly:
 
@@ -146,6 +153,7 @@ npx playwright install chromium
 node --test browser-smoke/smoke.cjs
 node --test browser-smoke/extension.cjs
 node --test browser-smoke/accessibility.cjs
+node --test browser-smoke/userscript-panel.cjs
 ```
 
 Alternatively, point `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` at a compatible local
