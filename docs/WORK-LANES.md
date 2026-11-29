@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | #104 unpacked-extension browser check | `test/104-extension-browser` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js`, `adapters/` | active |
+| **O** | OpenCode (this session) | #94 profile book persistence in the userscript adapter | `feat/94-profile-store` | `CONTRIBUTING.md`, `.github/`, `core/README.md`, `src/x-bulk-scheduler.user.js`, `adapters/` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -103,4 +103,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #104 | O | 2026-11-29 | `test/104-extension-browser` | optional Playwright unpacked-load check; Chromium only |
+| #94 | O | 2026-11-29 | `feat/94-profile-store` | storage wiring for the profile book; adapter + strict read |

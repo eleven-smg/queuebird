@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 425 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 453 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure; no tags or artifacts yet | Partial (#89) | #113, #119 |
 
@@ -50,7 +50,7 @@ copies keep auto-updating.
 | Per-account pool | Namespaces queue, posted IDs and last-harvest by `::handle` | Shipped, unverified | Real switching untested (#5, #94) |
 | Legacy pool migration | One-time move of the old shared pool into the first detected account | Shipped | `migrateLegacyPool()` |
 | Unknown identity fallback | Falls back to the shared key instead of guessing | Shipped, risky | Should block, not share (#4) |
-| Profile model and identity guard | Validated profiles; blocks unknown or mismatched identity; scoped keys with no shared fallback; ordered profile book with selection and export/import | Module ready | `core/profiles.js`, 49 tests (#94); dashboard switcher and storage wiring pending |
+| Profile model and identity guard | Validated profiles; blocks unknown or mismatched identity; scoped keys with no shared fallback; ordered profile book with selection and export/import | Module ready | `core/profiles.js`, 51 tests (#94); book persists through `adapters/userscript/profiles.js` (26 tests); dashboard switcher pending |
 | Visible-account guard | Stops actions when the visible account cannot be confirmed; detects A→B→A | Experimental | `0.13.1-test.4+` |
 | Profile list / switch UI | Inspect and switch profiles from the dashboard | Planned | #94 |
 | Warm-up plan and guardrails | Per-day targets, allowance capped by profile limits, risk level, CSV report | Module ready | `core/warmup.js`, 26 tests (#95); plan UI pending |

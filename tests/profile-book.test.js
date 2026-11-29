@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 
 const {
   createProfileBook,
+  readProfileBook,
   addProfile,
   removeProfile,
   selectProfile,
@@ -338,4 +339,26 @@ test('reading a malformed book fails closed', () => {
 
 test('the exported vocabulary is stable', () => {
   assert.equal(EXPORT_VERSION, 1);
+});
+
+test('readProfileBook hydrates a valid book and rejects everything else', () => {
+  const book = add(empty(), 'alice');
+
+  const read = readProfileBook(book);
+  assert.equal(Object.isFrozen(read), true);
+  assert.deepEqual(read.order, ['alice']);
+
+  for (const bad of [null, undefined, {}, [], 'alice', { profiles: {}, order: [] }]) {
+    assert.equal(readProfileBook(bad), null, JSON.stringify(bad));
+  }
+});
+
+test('readProfileBook does not apply defaults to a stored profile', () => {
+  const book = add(empty(), 'alice');
+  const profile = JSON.parse(JSON.stringify(book.profiles.alice));
+  delete profile.status;
+
+  const stored = { profiles: { alice: profile }, order: ['alice'], selected: null };
+
+  assert.equal(readProfileBook(stored), null);
 });

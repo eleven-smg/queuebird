@@ -5,7 +5,7 @@ resolves wrapper posts to the original status, keeps a per-account library, and
 drives X's native scheduler.
 
 > **Status: in restructuring.** `main` still ships a single-file userscript, but
-> the tested engine now lives in `core/` (13 modules, 425 Node tests) with
+> the tested engine now lives in `core/` (13 modules, 453 Node tests) with
 > userscript and MV3 adapters being wired to it. Read
 > [project status](docs/PROJECT-STATUS.md) and [roadmap](docs/ROADMAP.md) before
 > relying on it.

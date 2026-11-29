@@ -52,3 +52,34 @@ Wiring `createStore(adapter)` into `store.getQueue()` / `store.setQueue()` is a
 separate integration change, because it changes the storage format of the
 installed artifact. This module is the seam for that change and is covered by
 `tests/userscript-adapter.test.js`.
+
+## Profile book persistence
+
+`profiles.js` stores the `core/profiles.js` book through that same store:
+
+```js
+const profiles = QueuebirdUserScriptProfiles.createProfileStore({
+  store: QueuebirdCore.storage.createStore(adapter),
+  key: 'profiles',
+});
+
+const loaded = profiles.load();          // { ok, book, revision, reason }
+profiles.save(book, { expectedRevision: loaded.revision });
+```
+
+- The stored value is the book's internal shape
+  `{ profiles: { handle: profile }, order, selected }`, with exactly the seven
+  documented profile fields. It is hydrated with `readProfileBook`, which is
+  strict: a stored profile missing a field is `corrupt`, never defaulted. A
+  missing `status` must not silently become `active`.
+- A missing key is a fresh install: `load()` returns an empty book with reason
+  `empty` and writes nothing.
+- A malformed value, an export-shaped payload or a selection pointing at an
+  absent profile is `corrupt`; an unreadable adapter is `unreadable`. Neither is
+  overwritten.
+- `save` is compare-and-set when `expectedRevision` is given and reports
+  `conflict` on a stale revision. Without it the write is unconditional, except
+  that an existing malformed record is preserved unless `allowOverwrite: true`.
+- `save` refuses an invalid book before touching storage, and a failed write
+  reports `write-failed` without changing the stored value.
+- Covered by `tests/userscript-profiles.test.js` (26 tests).

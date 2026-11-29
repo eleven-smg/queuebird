@@ -406,6 +406,17 @@ function createProfileBook() {
   };
 }
 
+/**
+ * Strict read for storage hydration: the frozen book, or `null`.
+ *
+ * Unlike `importProfiles`, this applies no defaults. A stored profile missing a
+ * field is rejected, because defaulting a missing `status` to `active` could
+ * silently un-pause an account.
+ */
+function readProfileBook(value) {
+  return readBook(value);
+}
+
 /** Adds one profile from raw input. A duplicate handle is refused. */
 function addProfile(book, input) {
   const current = readBook(book);
@@ -656,6 +667,7 @@ module.exports = {
   identityGuard,
   profileKeys,
   createProfileBook,
+  readProfileBook,
   addProfile,
   removeProfile,
   selectProfile,
