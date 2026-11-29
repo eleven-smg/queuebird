@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 453 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 478 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure; no tags or artifacts yet | Partial (#89) | #113, #119 |
 
@@ -152,9 +152,9 @@ experimental guards are not in `main`.
 | Capability | What it does | Status | Evidence / issue |
 |---|---|---|---|
 | Run loop | Sorts built items by time and processes them one at a time | Shipped | `runSchedule()` |
-| Dry run | Marks items locally without touching X; default on | Shipped | `CONFIG.dryRun` |
-| Composer insert | `execCommand('insertText')`, then InputEvent fallback; verifies text | Shipped, unverified | Duplicated text in an earlier live test (#11, #49) |
-| Schedule picker | Finds six native selects, sets WAT wall clock, clicks Confirm | Shipped, unverified | #12, #50 |
+| Dry run | Marks items locally without touching X; default on | Shipped | `CONFIG.dryRun`; `buildPublishPreview` returns the exact live payload |
+| Composer insert | `execCommand('insertText')`, then InputEvent fallback; verifies text | Shipped, unverified | Duplicated text in an earlier live test (#11, #49); `core/composer.js` now decides insert/no-op/abort and verifies content |
+| Schedule picker | Finds six native selects, sets WAT wall clock, clicks Confirm | Shipped, unverified | #12, #50; `verifyScheduledInstant` compares the selected epoch with the intended one |
 | Submit check | Clicks Post, then treats “composer closed” as success | Shipped, unverified | No Unsent Posts check (#96) |
 | Stop / panic | Clears running flags; in-flight item is left as-is | Shipped, unverified | #10, #47 |
 | Dead-link precheck | Optional oEmbed 404 check before scheduling | Shipped, disabled | oEmbed returns 402; false positives (#59) |
@@ -162,7 +162,7 @@ experimental guards are not in `main`.
 | Community collections | Named collections of communities | Shipped | `getCollections()` |
 | Community plan | Allocates up to N queued links per community, skips already-done | Shipped | `planCommunityPosts()` |
 | Community post | One tap = one real post now; own dry/live switch; confirm once | Shipped, unverified | Community posts cannot be scheduled |
-| Idempotency key | One attempt per post, no duplicate on retry | Planned | #96 |
+| Idempotency key | One attempt per post, no duplicate on retry | Module ready | `core/composer.js` `createPublishGuard`; adapter wiring pending (#96) |
 | Delivery confirmation | Verify the post appears in Unsent Posts / scheduled list | Planned | #96 |
 | Run observability | Per-post outcome list with reason and elapsed time | Planned | #93, #96 |
 | Live composer/picker acceptance | Confirm one copy, draft preservation and the selected instant on X | Blocked | #11, #12, #49, #50 |
@@ -227,7 +227,7 @@ confirmation panel.
 | CI | Syntax check + `node:test` suite on every PR | Shipped | `.github/workflows/ci.yml` |
 | Contract tests | 5 tests for header, storage keys, panel wiring, dry-run default | Shipped | `tests/userscript-contract.test.js` |
 | Model tests | 2 tests for the legacy review model | Shipped | Not wired into the product |
-| Core extraction | Pure `core/` modules with no DOM or GM globals | Partial | 13 modules (#90); the shipped script still runs the legacy panel |
+| Core extraction | Pure `core/` modules with no DOM or GM globals | Partial | 14 modules (#90); the shipped script still runs the legacy panel |
 | Storage v2 | Revision-safe, multi-tab, multi-account writes | Module ready | `core/storage.js` (#112); multi-tab and multi-account pending |
 | Userscript storage adapter | `core/storage.js` over `GM_getValue`/`GM_setValue`, one-way legacy migration | Module ready | `adapters/userscript/storage.js`, 20 tests (#91); not wired into the shipped script yet |
 | Reconciliation | Missed, delayed, duplicated and reordered events; equal-revision conflicts | Module ready | `core/sync.js`, 12 tests (#8); storage-adapter integration pending |

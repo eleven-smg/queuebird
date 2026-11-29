@@ -391,6 +391,37 @@ cleanupAuditEntries(ledger) -> { ok, entries, reason }
 - Every operation returns a new frozen value; inputs are never mutated. Hostile
   getters, tampered plans and malformed ledgers fail closed.
 
+## `core/composer.js` - issue #96
+
+```js
+planComposerInsert({ draft, text }) -> { ok, action, text, reason }
+verifyComposerContent(actual, expected) -> { ok, reason, occurrences }
+verifyScheduledInstant({ selected, intended }) -> { ok, reason, deltaMs }
+createPublishGuard() -> { claim, resolve, status }
+buildPublishPreview({ text, link, at, handle, timezone, dryRun }) -> { ok, preview, reason }
+```
+
+- `planComposerInsert` never appends. An empty editor gets the text (`insert`),
+  an editor that already holds exactly the text is a no-op (`already-present`),
+  and any other non-empty draft aborts with `draft-present` and is returned
+  untouched. Text is capped at 10,000 characters and control characters are
+  rejected.
+- `verifyComposerContent` is the post-insert check: `match` only for an exact
+  match, `duplicated` when the expected text occurs more than once (the original
+  live bug), otherwise `mismatch`. Occurrences are counted non-overlapping.
+- `verifyScheduledInstant` compares the picker's selected epoch milliseconds with
+  the intended one and reports the signed `deltaMs`, so an hour-off error is
+  visible rather than a bare "wrong".
+- `createPublishGuard` is a one-shot latch. One claim at a time; a second claim
+  is `in-flight`, and any claim after `submitted` or `unknown` is `locked`.
+  Only `not-submitted` returns it to idle, because that is the only outcome where
+  a retry cannot double-post. A stale token is refused.
+- `buildPublishPreview` validates the payload and returns the exact object a live
+  run submits, with `action: 'preview'|'publish'`. `dryRun` defaults to `true`.
+  The link must be absolute `http(s)`; the handle is normalised like a profile.
+- Every function returns a new value and never mutates its input; hostile getters
+  and malformed input fail closed.
+
 ## Bundle
 
 `npm run build` writes `dist/queuebird-core.js`, a deterministic IIFE exposing

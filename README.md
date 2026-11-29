@@ -5,7 +5,7 @@ resolves wrapper posts to the original status, keeps a per-account library, and
 drives X's native scheduler.
 
 > **Status: in restructuring.** `main` still ships a single-file userscript, but
-> the tested engine now lives in `core/` (13 modules, 453 Node tests) with
+> the tested engine now lives in `core/` (14 modules, 478 Node tests) with
 > userscript and MV3 adapters being wired to it. Read
 > [project status](docs/PROJECT-STATUS.md) and [roadmap](docs/ROADMAP.md) before
 > relying on it.
@@ -67,11 +67,11 @@ of the engine until that lands.
 ### What is in `core/` today
 
 `availability`, `storage`, `queue`, `plan`, `spread`, `url`, `sync`, `profiles`,
-`warmup`, `ratelimit`, `log`, `selectors` and `cleanup`. Each module is
-self-contained, has no DOM, network, storage or clock access, and is documented
-in [`core/README.md`](core/README.md) with its contract and reasons. The adapters
-in `adapters/userscript/` and `extension/` are the only code that touches the
-browser.
+`warmup`, `ratelimit`, `log`, `selectors`, `cleanup` and `composer`. Each module
+is self-contained, has no DOM, network, storage or clock access, and is
+documented in [`core/README.md`](core/README.md) with its contract and reasons.
+The adapters in `adapters/userscript/` and `extension/` are the only code that
+touches the browser.
 
 ## Project
 
