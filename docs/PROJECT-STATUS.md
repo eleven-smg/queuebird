@@ -11,9 +11,9 @@ and the legacy issue queue remain as history, not as the current plan.
 
 | Area | State | Evidence |
 |---|---|---|
-| Product shape | Pure `core/` (11 modules) + userscript adapter + MV3 extension shell; the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
+| Product shape | Pure `core/` (12 modules) + userscript adapter + MV3 extension shell; the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
 | Build | Deterministic `dist/queuebird-core.js` and extension bundle; CI fails on drift | `npm run build`, `npm run build:check` |
-| Unit tests | 352 Node tests passing + 43 in-panel self-tests | `npm test` |
+| Unit tests | 373 Node tests passing + 43 in-panel self-tests | `npm test` |
 | Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
 | CI | `verify` required on `main`, about 10 s | `.github/workflows/ci.yml` |
 | Release | Changelog and release docs; no tag or artifact yet | #89 |
@@ -39,11 +39,11 @@ Grouped by capability, not by button:
 That is a real product. It is not a "bulk scheduler" any more.
 
 The rewrite keeps that behaviour but moves it out of the one file. `core/` now
-holds 11 tested modules (availability, storage, queue, plan, spread, url, sync,
-profiles, warmup, ratelimit, log); the userscript and MV3 extension are adapters
-over it. The shipped `src/x-bulk-scheduler.user.js` still runs the legacy panel
-until the adapter is wired in, so the list above is what users have, not what
-`core/` already replaces.
+holds 12 tested modules (availability, storage, queue, plan, spread, url, sync,
+profiles, warmup, ratelimit, log, selectors); the userscript and MV3 extension
+are adapters over it. The shipped `src/x-bulk-scheduler.user.js` still runs the
+legacy panel until the adapter is wired in, so the list above is what users have,
+not what `core/` already replaces.
 
 ## 3. What is verified vs. claimed
 
@@ -56,7 +56,7 @@ This distinction caused most of the existing backlog.
 | "Timezone is WAT" | Planning is tested in WAT; the actual X picker selection is unverified. |
 | "Multi-account safe" | Key scoping exists in source; real account switching is untested. |
 | "Accessible" | No audit. Several controls are unlabelled; the panel is not keyboard-complete. |
-| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 352 Node tests; nothing in it has run against live X. |
+| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 373 Node tests; nothing in it has run against live X. |
 
 **Rule going forward:** an item is only "done" with a reproducible command or a
 recorded manual check, linked from the issue. Documentation alone never closes
@@ -121,7 +121,7 @@ Consequences:
    userscript under stubbed globals (#88, #140).
 3. ~~Triage the legacy backlog and close the draft PRs~~ Done (#99,
    `docs/LEGACY-MAP.md`).
-4. Extract `core/` behind tests — in progress (#90, #91): 11 modules and 352
+4. Extract `core/` behind tests — in progress (#90, #91): 12 modules and 373
    tests. The remaining work is the adapters and wiring `core/` into the shipped
    userscript (#103, #91 phase 3b), which needs a browser check.
 5. Next: the dashboard shell (#93), multi-account storage (#94), warm-up wiring

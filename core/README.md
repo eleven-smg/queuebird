@@ -303,6 +303,32 @@ parseLog(value) -> { ok, log, reason }
 - Hostile getters, non-plain objects and a hostile entry array fail closed;
   nothing is thrown.
 
+## `core/selectors.js` - issue #150
+
+```js
+createSelectorSet({ version, overrides }) -> { ok, set, reason, path }
+probeSelectors(root, set) -> { ok, version, presenceOnly, checked, found, missing, requiredMissing, errors, reason }
+describeSelectors(set) -> { ok, version, entries, reason }
+```
+
+- The one place X DOM selectors live, grouped as `harvest`, `composer`, `picker`,
+  `account` and `cleanup`. `SELECTOR_VERSION` is bumped when a value changes.
+- `createSelectorSet` merges leaf overrides onto the frozen defaults and trims
+  them. An unknown group or name, an empty or multi-line value, a non-string, a
+  value over 300 characters and a hostile getter are refused with a `path` such
+  as `harvest.article`. Nothing is partially applied on failure.
+- `probeSelectors` takes an injected root with `querySelector`; there is no DOM
+  global, so it runs under Node. `ok` is true only when every `REQUIRED` selector
+  (`harvest.article`, `composer.composerBox`, `composer.tweetButton`,
+  `cleanup.likeButton`) matched and no lookup threw. The picker ids are optional
+  because the shipped script has a heuristic fallback.
+- `presenceOnly` is always true and means exactly that: a matched selector is not
+  proof it points at the right node. A green probe is a smoke test, not a
+  correctness claim.
+- `reason` is `ok`, `missing-required`, `probe-error`, `invalid-set`,
+  `invalid-root` and so on. A throwing root yields `errors` and never an
+  exception.
+
 ## Bundle
 
 `npm run build` writes `dist/queuebird-core.js`, a deterministic IIFE exposing
