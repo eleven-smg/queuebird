@@ -35,6 +35,10 @@ No release tags exist yet. Until the first tag is created with the procedure in
   or live-X access (#131).
 - Deterministic `core/` bundle (`npm run build`) and CI drift check, exposing
   `QueuebirdCore` without dependencies (#103).
+- MV3 extension scaffold (`extension/`): a manifest that requests only
+  `storage` and X host access, plus a synchronous storage adapter over
+  `chrome.storage.local` with 15 tests. Dashboard, content script and worker
+  are pending (#104).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and
