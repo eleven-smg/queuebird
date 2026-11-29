@@ -32,6 +32,8 @@ const SCRIPTS = [
 
 const SOURCES = [
   'dashboard/live.js',
+  'src/content.js',
+  'src/launcher.js',
   'src/messages.js',
   'src/dashboard-model.js',
   'src/router.js',

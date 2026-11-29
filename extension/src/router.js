@@ -80,6 +80,12 @@
         };
       }
 
+      // Opening the dashboard is a navigation request, not a storage read, so
+      // it must work while hydration is still running.
+      if (request.type === messages.TYPES.OPEN) {
+        return { ok: true, action: 'open-dashboard' };
+      }
+
       // Reads and writes before hydration would report empty storage as if it
       // were the truth. Refuse them and let the caller retry.
       if (!hydrated()) {

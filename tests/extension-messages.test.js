@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 const { TYPES, REASONS, normalizeRequest } = require('../extension/src/messages.js');
 
-test('ping and list need no payload', () => {
+test('ping, list and open need no payload', () => {
   assert.deepEqual(normalizeRequest({ type: TYPES.PING }), {
     ok: true,
     type: TYPES.PING,
@@ -13,6 +13,10 @@ test('ping and list need no payload', () => {
   assert.deepEqual(normalizeRequest({ type: TYPES.LIST }), {
     ok: true,
     type: TYPES.LIST,
+  });
+  assert.deepEqual(normalizeRequest({ type: TYPES.OPEN }), {
+    ok: true,
+    type: TYPES.OPEN,
   });
 });
 

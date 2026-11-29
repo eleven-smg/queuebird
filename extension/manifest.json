@@ -11,5 +11,12 @@
   },
   "action": {
     "default_title": "Open Queuebird"
-  }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://x.com/*", "https://twitter.com/*"],
+      "js": ["src/messages.js", "src/launcher.js", "src/content.js"],
+      "run_at": "document_idle"
+    }
+  ]
 }

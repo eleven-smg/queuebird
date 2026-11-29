@@ -1,8 +1,8 @@
 # Queuebird extension adapter
 
-The MV3 desktop shell. Phase 1 shipped the manifest and storage adapter; phase 2
-adds the worker, the message bus and the dashboard page. The content script and
-the packaging/install check are still open on #104.
+The MV3 desktop shell. Phase 1 shipped the manifest and storage adapter, phase 2
+the worker, message bus and dashboard, and phase 3 the content-script launcher.
+The manual unpacked-load check is still open on #104.
 
 ## What is here
 
@@ -13,6 +13,8 @@ extension/
   src/messages.js          message protocol and validation
   src/router.js            pure request router used by the worker
   src/dashboard-model.js   pure status view model
+  src/launcher.js          the single control added to an X page
+  src/content.js           content-script mount and re-mount
   src/worker.js            service worker: chrome APIs only
   dashboard/live.js        hand-written page glue
   dashboard/index.html     generated from docs/prototype/shell.html
@@ -77,12 +79,27 @@ under Node.
 | `queuebird:list` | none | `{ ok, keys }` |
 | `queuebird:read` | `key` | `{ ok, value, revision, reason }` |
 | `queuebird:write` | `key`, `value`, optional `expectedRevision` | `{ ok, revision, reason }` |
+| `queuebird:open` | none | `{ ok, action: 'open-dashboard' }` |
 
 - Unknown types, non-object messages, empty keys, `undefined` values and
   non-integer `expectedRevision` are rejected with a reason, never a throw.
 - `read`, `write` and `list` return `not-hydrated` until the mirror is loaded.
-  A ping always answers and reports `hydrated`.
+  A ping always answers and reports `hydrated`. `open` is answered even while
+  hydration is running.
 - The worker ignores messages from a sender whose extension id is not its own.
+
+## Content script
+
+`content.js` runs on x.com and twitter.com and adds exactly one control: a
+fixed "Queuebird" button in the bottom-right corner.
+
+- It is a real `<button>` with an `aria-label`, so Enter and Space work without
+  extra handlers. It has no access to the queue, the composer or the account.
+- Clicking sends `queuebird:open`; the worker opens the dashboard tab.
+- X is a single-page app, so a `MutationObserver` re-mounts the button if the
+  page replaces it, and `mountLauncher` never stacks a second copy.
+- No stylesheet is injected; the button is styled through inline properties, so
+  the page CSP is not involved.
 
 ## Dashboard
 
@@ -103,19 +120,20 @@ from the static prototype so there is one design source:
 node --test tests/extension-storage.test.js
 node --test tests/extension-messages.test.js
 node --test tests/extension-router.test.js
+node --test tests/extension-launcher.test.js
 node --test tests/extension-dashboard-model.test.js
 node --test tests/extension-manifest.test.js
 node --test tests/extension-build.test.js
 ```
 
-All six files are part of the default `npm test` run.
+All seven files are part of the default `npm test` run.
 
 ## Not verified yet
 
 - Loading the folder unpacked in Chrome or Firefox.
-- Any real `chrome.storage`, message passing or dashboard rendering in a
-  browser.
-- The content script on X and the packaging step.
+- Any real `chrome.storage`, message passing, content-script mount or dashboard
+  rendering in a browser.
+- Store packaging and the Firefox MV3 background path.
 
-Those are later #104 slices and need a manual browser check. This README does
-not claim them.
+Those need a manual browser check and are tracked on #104. This README does not
+claim them.

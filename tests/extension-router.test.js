@@ -50,6 +50,15 @@ test('ping answers before hydration and reports the version', () => {
   });
 });
 
+test('open asks for the dashboard even before hydration', () => {
+  const { router } = buildRouter({ hydrated: false });
+
+  assert.deepEqual(router.handle({ type: TYPES.OPEN }), {
+    ok: true,
+    action: 'open-dashboard',
+  });
+});
+
 test('list, read and write are refused until storage is hydrated', () => {
   const { router } = buildRouter({ hydrated: false });
 

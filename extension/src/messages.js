@@ -19,6 +19,7 @@
     LIST: 'queuebird:list',
     READ: 'queuebird:read',
     WRITE: 'queuebird:write',
+    OPEN: 'queuebird:open',
   });
 
   const REASONS = Object.freeze({
@@ -62,7 +63,7 @@
       return { ok: false, reason: REASONS.INVALID_MESSAGE };
     }
 
-    if (type === TYPES.PING || type === TYPES.LIST) {
+    if (type === TYPES.PING || type === TYPES.LIST || type === TYPES.OPEN) {
       return { ok: true, type };
     }
 
