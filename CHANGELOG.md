@@ -42,6 +42,10 @@ No release tags exist yet. Until the first tag is created with the procedure in
 - Cross-tab reconciliation model (`core/sync.js`) with 12 tests: newer
   revisions win, missed events are repaired by a later snapshot, equal-revision
   divergence is reported, account-scoped keys never mix (#8).
+- Extension worker, message bus and dashboard page: a pure router with 8 tests,
+  protocol validation with 7 tests, a status view model with 7 tests, and a
+  dashboard generated from the static prototype plus a vendored core bundle
+  (#104 phase 2).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and

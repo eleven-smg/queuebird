@@ -8,9 +8,9 @@
     "node": ">=20"
   },
   "scripts": {
-    "check": "node --check src/x-bulk-scheduler.user.js && node --check extension/src/storage-adapter.js",
-    "build": "node scripts/build.js",
-    "build:check": "node scripts/build.js --check",
+    "check": "node --check src/x-bulk-scheduler.user.js && node --check extension/src/storage-adapter.js && node --check extension/src/messages.js && node --check extension/src/router.js && node --check extension/src/dashboard-model.js && node --check extension/src/worker.js && node --check extension/dashboard/live.js",
+    "build": "node scripts/build.js && node scripts/build-extension.js",
+    "build:check": "node scripts/build.js --check && node scripts/build-extension.js --check",
     "test": "node --test",
     "verify": "npm run check && npm test && npm run build:check"
   }
