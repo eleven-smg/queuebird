@@ -202,6 +202,43 @@ profileKeys(handle, bases) -> { ok, handle, keys, reason }
 - Hostile getters and non-plain inputs fail closed with `ok: false`; nothing is
   thrown.
 
+## `core/warmup.js` - issue #95
+
+```js
+createWarmupPlan({ days, startDate }) -> { ok, plan, reason }
+dayStatus({ plan, day, performed, caps }) -> { ok, day, actions, level, reason }
+breakerState({ failures, threshold, cooldownUntil, now }) -> { ok, state, retryAt, reason }
+recordAction({ performed, action, count, caps }) -> { ok, performed, overCap, reason }
+warmupCsv({ profile, plan, performed, caps }) -> { ok, csv, reason }
+```
+
+- `createWarmupPlan` validates 1-365 day targets. The day number is the
+  position + 1, so a supplied `day` field is ignored. Each target is
+  `{ posts, replies, follows }`, a non-negative integer up to 10000; missing
+  fields become 0. `startDate` is an optional real `YYYY-MM-DD` date used only
+  for reporting. Unknown fields are dropped.
+- `dayStatus` returns the effective target per action as the lower of the plan
+  target and the profile cap, plus `{ target, used, remaining, over }` and the
+  worst level. A zero cap means "not configured" and does not block the plan.
+  Levels: `ok` below 60% used, `watch` from 60%, `high` from 90%, `over` above
+  the target. Thresholds use integer arithmetic, so they do not drift.
+- `breakerState` is `closed` below the threshold, `open` until `cooldownUntil`
+  and `half-open` once it has passed. With no cooldown it stays `open` until the
+  caller resets the failure count. `now` is required only once the breaker is
+  open; the module never reads a clock.
+- `recordAction` records manually performed activity and returns a new usage
+  object; the input is never mutated. An action past a configured cap is still
+  recorded with `overCap: true`, because refusing the record would make the
+  health panel lie. Enforcement happens before a new run, not in the log.
+- `warmupCsv` writes a long-format report (one row per day and action) with a
+  deterministic date per day when `startDate` is set, and quotes fields that
+  need it. Writing the file is the caller's job.
+- This module plans, paces and records activity the user performs. It does not
+  create accounts, follow, like or simulate a human. Minimum spacing and slot
+  selection belong to `core/plan.js`.
+- Hostile getters, non-plain objects and a hostile day array fail closed with
+  `ok: false`; nothing is thrown.
+
 ## Bundle
 
 `npm run build` writes `dist/queuebird-core.js`, a deterministic IIFE exposing
