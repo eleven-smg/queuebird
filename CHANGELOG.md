@@ -69,6 +69,10 @@ No release tags exist yet. Until the first tag is created with the procedure in
   safety-policy defaults, downward-only overrides with a confirmed-raise path,
   run/day/hard-ceiling checks, minimum spacing, cooldowns, and the breaker moved
   out of the warm-up module so it has one owner (#144).
+- Structured audit log (`core/log.js`) with 24 tests: bounded entries with a
+  sequence, level, type and JSON data; query by type, level and time window;
+  deterministic serialize/parse round-trip; oldest entries dropped and counted
+  (#147).
 - Synthetic fixtures for availability, queue and harvest parsing, a shared
   fixture loader and 33 fixture-driven tests (#117).
 - Userscript contract tests for the metadata block, update URLs, compilation and

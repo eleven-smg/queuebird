@@ -272,6 +272,37 @@ emptyUsage() -> { run, day }
 - Hostile getters, non-plain objects and a hostile override map fail closed;
   nothing is thrown.
 
+## `core/log.js` - issue #147
+
+```js
+createLog({ limit }) -> { ok, log, reason }
+appendEntry(log, entry) -> { ok, log, dropped, reason }
+queryEntries(log, filter) -> { ok, entries, reason }
+clearLog(log) -> { ok, log, reason }
+serializeLog(log) -> { ok, json, reason }
+parseLog(value) -> { ok, log, reason }
+```
+
+- Entry: `{ seq, at, type, level, message, data }`. `at` is a caller-supplied
+  timestamp and `seq` is assigned by the log, so the module never reads a clock.
+  `type` is `^[a-z][a-z0-9-]{0,31}$`, `level` is `debug`, `info`, `warn` or
+  `error`, `message` is trimmed and 1-500 characters, and `data` is optional
+  JSON (depth 5, 50 keys/items, 4096 serialized characters).
+- Bounded: the default limit is 300 and the maximum is 10000. Appending past the
+  limit drops the oldest entry and increments `dropped`; the sequence keeps
+  increasing, so a gap is visible rather than hidden.
+- Value semantics: every call returns a new log, entries and their `data` are
+  deep-frozen copies, and the input is never mutated. `appendEntry` refuses a
+  caller-supplied `seq`, because the log owns the trail.
+- `queryEntries` filters by `type`, `level`, `since` (inclusive) and `until`
+  (exclusive). `limit` keeps the newest N matches and still returns them
+  oldest-first.
+- `serializeLog` is deterministic; `parseLog` accepts that JSON or an equivalent
+  object and rejects duplicate, reordered or out-of-range sequence numbers. A
+  gap is accepted.
+- Hostile getters, non-plain objects and a hostile entry array fail closed;
+  nothing is thrown.
+
 ## Bundle
 
 `npm run build` writes `dist/queuebird-core.js`, a deterministic IIFE exposing
