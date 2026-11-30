@@ -648,3 +648,122 @@ test('the Cleanup workspace previews a pasted scan and blocks unverified saves',
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('the Plan workspace builds a preview from pasted status ids and timing', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-plan-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      acceptDownloads: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const book = {
+      profiles: {
+        alice: {
+          handle: 'alice',
+          displayName: 'Alice',
+          timezone: 'UTC',
+          createdAt: null,
+          warmupStage: 1,
+          limits: { posts: 6, replies: 0, follows: 0 },
+          status: 'active',
+        },
+      },
+      order: ['alice'],
+      selected: 'alice',
+    };
+    await worker.evaluate(
+      async ({ book }) => {
+        await chrome.storage.local.set({
+          'qb:profiles': { value: book, revision: 1 },
+        });
+      },
+      { book }
+    );
+
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.locator('a[href="#plan"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#plan').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // The zone follows the active profile.
+    assert.equal(await page.inputValue('[data-plan-timezone]'), 'UTC');
+
+    await page.fill(
+      '[data-plan-items]',
+      '1800000000000000001\n1800000000000000002,unavailable\n1800000000000000003'
+    );
+    await page.locator('[data-plan-build]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-plan-badge]').textContent === 'preview',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-plan="slots"]'), '2');
+    assert.equal(await page.textContent('[data-plan="skipped"]'), '1');
+    assert.equal(await page.textContent('[data-plan="conflicts"]'), '0');
+    assert.equal(await page.locator('[data-plan-rows] tr').count(), 2);
+    assert.match(await page.textContent('[data-plan-detail]'), /skipped as unavailable/);
+    assert.match(await page.textContent('#plan-note'), /Nothing was scheduled/);
+
+    // Changing timing marks the preview stale until it is rebuilt.
+    await page.locator('#plan details.advanced summary').click();
+    await page.fill('[data-plan-gap]', '60');
+    await page.waitForFunction(
+      () => document.querySelector('[data-plan-badge]').textContent === 'stale',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // A malformed line is refused with its number, not partially previewed.
+    await page.fill('[data-plan-items]', '1800000000000000001\nnot-an-id');
+    await page.locator('[data-plan-build]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-plan-badge]').textContent === 'invalid',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(await page.textContent('#plan-note'), /Line 2.*digits/);
+
+    await page.locator('[data-plan-clear]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-plan-badge]').textContent === 'not built',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});

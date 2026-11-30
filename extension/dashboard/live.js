@@ -17,6 +17,7 @@
   var warmupModel = globalThis.QueuebirdWarmupModel;
   var publishModel = globalThis.QueuebirdPublishModel;
   var cleanupModel = globalThis.QueuebirdCleanupModel;
+  var planModel = globalThis.QueuebirdPlanModel;
   if (!messages || !model) return;
 
   var HYDRATION_RETRY_MS = 250;
@@ -26,6 +27,7 @@
   var selectSignature = null;
   var warmupNoteUntil = 0;
   var publishProfile = null;
+  var planProfile = null;
 
   function send(message) {
     return new Promise(function (resolve) {
@@ -458,6 +460,235 @@
     if (clearButton) clearButton.addEventListener('click', onCleanupClear);
   }
 
+  function setPlanNote(text) {
+    var node = document.getElementById('plan-note');
+    if (node) node.textContent = text;
+  }
+
+  function planBadge(text, className) {
+    var node = document.querySelector('[data-plan-badge]');
+    if (!node) return;
+    node.textContent = text;
+    node.className = 'badge ' + className;
+  }
+
+  function setPlanStat(name, value) {
+    publishText('[data-plan="' + name + '"]', value);
+  }
+
+  function clearPlanRows(message) {
+    var body = document.querySelector('[data-plan-rows]');
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+    var row = document.createElement('tr');
+    var cell = document.createElement('td');
+    cell.colSpan = 3;
+    cell.textContent = message;
+    row.appendChild(cell);
+    body.appendChild(row);
+  }
+
+  function clearPlanPreview(message) {
+    planBadge('not built', 'badge-preview');
+    setPlanStat('slots', '-');
+    setPlanStat('days', '-');
+    setPlanStat('skipped', '-');
+    setPlanStat('conflicts', '-');
+    clearPlanRows('Build a preview to see the slots.');
+    publishText('[data-plan-detail]', 'Paste status ids to preview the schedule.');
+    if (message) setPlanNote(message);
+  }
+
+  function planReason(state) {
+    var line = state.line === null ? '' : 'Line ' + state.line + ': ';
+    var known = {
+      empty: 'Paste at least one status id.',
+      'invalid-line': 'use one status id per line, with an optional availability.',
+      'invalid-id': 'the status id must be digits only.',
+      'invalid-availability': 'the second value must be available or unavailable.',
+      'invalid-settings': 'check the timing fields.',
+      'invalid-now': 'the clock could not be read.',
+      'invalid-input': 'the items could not be read.',
+    };
+    var field = {
+      timezone: 'The timezone is not a valid IANA zone.',
+      dailyCap: 'The daily cap must be a whole number of at least 1.',
+      spacingMinutes: 'The gap must be a whole number of at least 1.',
+      windowStart: 'The window needs a start and an end, with the start before the end.',
+      windowEnd: 'The window needs a start and an end, with the start before the end.',
+      now: 'The clock could not be read.',
+    };
+    if (state.reason === 'invalid-settings' && field[state.field]) return field[state.field];
+    return line + (known[state.reason] || 'refused: ' + state.reason + '.');
+  }
+
+  function onPlanBuild() {
+    if (!planModel) return;
+    var items = document.querySelector('[data-plan-items]');
+    var start = document.querySelector('[data-plan-start]');
+    var end = document.querySelector('[data-plan-end]');
+    var gap = document.querySelector('[data-plan-gap]');
+    var cap = document.querySelector('[data-plan-cap]');
+    var timezone = document.querySelector('[data-plan-timezone]');
+
+    var state = planModel.buildPlanState({
+      text: items ? items.value : '',
+      now: Date.now(),
+      settings: {
+        timezone: timezone ? timezone.value : '',
+        dailyCap: cap ? Number(cap.value) : NaN,
+        spacingMinutes: gap ? Number(gap.value) : NaN,
+        windowStart: start ? start.value : '',
+        windowEnd: end ? end.value : '',
+      },
+      reservations: [],
+    });
+
+    if (!state.ok) {
+      planBadge('invalid', 'badge-unavailable');
+      setPlanStat('slots', '-');
+      setPlanStat('days', '-');
+      setPlanStat('skipped', '-');
+      setPlanStat('conflicts', '-');
+      clearPlanRows('No preview was built.');
+      publishText('[data-plan-detail]', 'The plan was refused.');
+      setPlanNote(planReason(state));
+      return;
+    }
+
+    var slots = state.slots;
+    var shown = slots.slice(0, 20);
+    var body = document.querySelector('[data-plan-rows]');
+    if (body) {
+      while (body.firstChild) body.removeChild(body.firstChild);
+      shown.forEach(function (slot) {
+        var row = document.createElement('tr');
+        [slot.day, slot.time, slot.statusId].forEach(function (value) {
+          var cell = document.createElement('td');
+          cell.textContent = value;
+          row.appendChild(cell);
+        });
+        body.appendChild(row);
+      });
+    }
+
+    var detail = [];
+    if (slots.length === 0) {
+      detail.push('No slot was available. Nothing was scheduled.');
+    } else {
+      detail.push(
+        'First slot ' + slots[0].day + ' at ' + slots[0].time + ' in ' + state.timezone + '.'
+      );
+      if (slots.length > shown.length) {
+        detail.push('Showing the first ' + shown.length + ' of ' + slots.length + '.');
+      }
+    }
+    if (state.skipped.length > 0) {
+      detail.push(state.skipped.length + ' skipped as unavailable.');
+    }
+    if (state.conflicts.length > 0) {
+      detail.push(
+        state.conflicts.length +
+          ' refused: ' +
+          state.conflicts
+            .slice(0, 5)
+            .map(function (entry) {
+              return (entry.statusId || 'unknown') + ' (' + entry.reason + ')';
+            })
+            .join(', ') +
+          (state.conflicts.length > 5 ? ' and more' : '') +
+          '.'
+      );
+    }
+
+    planBadge(slots.length > 0 ? 'preview' : 'empty', slots.length > 0 ? 'badge-preview' : 'badge-unknown');
+    setPlanStat('slots', String(state.summary.slots));
+    setPlanStat('days', String(state.summary.days));
+    setPlanStat('skipped', String(state.summary.skipped));
+    setPlanStat('conflicts', String(state.summary.conflicts));
+    publishText('[data-plan-detail]', detail.join(' '));
+    setPlanNote(
+      'Preview built: ' +
+        state.summary.slots +
+        ' slots across ' +
+        state.summary.days +
+        ' days. Nothing was scheduled.'
+    );
+  }
+
+  function onPlanClear() {
+    clearPlanPreview('Preview cleared.');
+  }
+
+  function renderPlan(accountsState) {
+    if (!planModel) return;
+
+    var active = accountsState && accountsState.active;
+    var handle = active ? active.handle : null;
+    var button = document.querySelector('[data-plan-build]');
+
+    if (button) button.disabled = !active;
+
+    if (handle !== planProfile) {
+      planProfile = handle;
+      var timezone = document.querySelector('[data-plan-timezone]');
+      if (timezone) timezone.value = active ? active.timezone : 'UTC';
+      clearPlanPreview(
+        active ? 'Ready to preview for @' + active.handle + '.' : 'Choose a profile first.'
+      );
+    }
+  }
+
+  function bindPlan() {
+    var form = document.querySelector('[data-plan-form]');
+    if (form) {
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        onPlanBuild();
+      });
+    }
+
+    var buildButton = document.querySelector('[data-plan-build]');
+    if (buildButton) buildButton.addEventListener('click', onPlanBuild);
+
+    var clearButton = document.querySelector('[data-plan-clear]');
+    if (clearButton) clearButton.addEventListener('click', onPlanClear);
+
+    var preset = document.querySelector('[data-plan-preset]');
+    if (preset) {
+      preset.addEventListener('change', function () {
+        var start = document.querySelector('[data-plan-start]');
+        var end = document.querySelector('[data-plan-end]');
+        if (preset.value === 'evening') {
+          if (start) start.value = '18:30';
+          if (end) end.value = '23:00';
+        } else if (preset.value === 'morning') {
+          if (start) start.value = '08:00';
+          if (end) end.value = '12:00';
+        }
+      });
+    }
+
+    function markStale() {
+      var badge = document.querySelector('[data-plan-badge]');
+      if (badge && badge.textContent === 'preview') {
+        badge.textContent = 'stale';
+        badge.className = 'badge badge-unknown';
+        setPlanNote('The settings changed. Rebuild the preview.');
+      }
+    }
+
+    ['[data-plan-items]', '[data-plan-start]', '[data-plan-end]', '[data-plan-gap]', '[data-plan-cap]', '[data-plan-timezone]', '[data-plan-preset]'].forEach(
+      function (selector) {
+        var node = document.querySelector(selector);
+        if (node) {
+          node.addEventListener('input', markStale);
+          node.addEventListener('change', markStale);
+        }
+      }
+    );
+  }
+
   function bindPublish() {
     var form = document.querySelector('[data-publish-form]');
     if (form) {
@@ -511,6 +742,7 @@
         var accountsState = renderAccounts(snapshot);
         renderWarmup(snapshot, accountsState);
         renderPublish(accountsState);
+        renderPlan(accountsState);
       })
       .catch(function () {
         render(model.buildDashboardState({ ping: null, entries: {} }));
@@ -794,6 +1026,7 @@
     bindAccounts();
     bindPublish();
     bindCleanup();
+    bindPlan();
     refresh();
     try {
       chrome.storage.onChanged.addListener(refresh);

@@ -271,79 +271,78 @@
         <p class="lead">A preview schedule, not a commitment. Every plan change invalidates the preview and says so.</p>
 
         <div class="primary-action">
-          <button class="button button-primary" type="button">Build preview</button>
+          <div class="button-row">
+            <button class="button button-primary" type="button" data-plan-build>Build preview</button>
+            <button class="button button-secondary" type="button" data-plan-clear>Clear preview</button>
+          </div>
           <p class="action-note">Primary action. Local only, no scheduling.</p>
         </div>
 
-        <div class="table-wrap">
-          <table class="data-table">
-            <caption>Preview schedule (synthetic)</caption>
-            <thead>
-              <tr>
-                <th scope="col">Day</th>
-                <th scope="col">Time</th>
-                <th scope="col">Post</th>
-                <th scope="col">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Today</td>
-                <td>18:30</td>
-                <td>status 1001</td>
-                <td><span class="badge badge-preview">previewed</span></td>
-              </tr>
-              <tr>
-                <td>Today</td>
-                <td>21:00</td>
-                <td>status 1003</td>
-                <td><span class="badge badge-preview">previewed</span></td>
-              </tr>
-              <tr>
-                <td>Tomorrow</td>
-                <td>09:15</td>
-                <td>status 1005</td>
-                <td><span class="badge badge-unknown">unknown</span></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <form class="publish-form" data-plan-form>
+          <label class="field">Status ids, one per line
+            <textarea data-plan-items rows="4" placeholder="1800000000000000000&#10;1800000000000000001,unavailable"></textarea>
+          </label>
+          <p class="action-note">One status id per line. Append <code>,unavailable</code> to a known-dead post; it is skipped, never scheduled.</p>
+        </form>
 
-        <p class="note">Changing any option below clears this preview until it is rebuilt.</p>
+        <p class="action-note" id="plan-note" role="status"></p>
+
+        <article class="preview-card" data-plan-card aria-labelledby="plan-preview-heading">
+          <div class="preview-head">
+            <h3 id="plan-preview-heading">Preview schedule</h3>
+            <span class="badge badge-preview" data-plan-badge>not built</span>
+          </div>
+          <ul class="stat-list" aria-label="Plan summary">
+            <li><span>Slots</span><strong data-plan="slots">-</strong></li>
+            <li><span>Days</span><strong data-plan="days">-</strong></li>
+            <li><span>Skipped</span><strong data-plan="skipped">-</strong></li>
+            <li><span>Conflicts</span><strong data-plan="conflicts">-</strong></li>
+          </ul>
+          <div class="table-wrap">
+            <table class="data-table">
+              <caption>Preview slots</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Day</th>
+                  <th scope="col">Time</th>
+                  <th scope="col">Post</th>
+                </tr>
+              </thead>
+              <tbody data-plan-rows>
+                <tr><td colspan="3">Build a preview to see the slots.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="preview-body" data-plan-detail>Paste status ids to preview the schedule.</p>
+        </article>
 
         <details class="advanced">
-          <summary>Advanced</summary>
+          <summary>Timing</summary>
           <div class="control-grid">
             <label class="field">Preset
-              <select>
-                <option>Evening</option>
-                <option>Morning</option>
-                <option>Custom</option>
+              <select data-plan-preset>
+                <option value="evening">Evening</option>
+                <option value="morning">Morning</option>
+                <option value="custom">Custom</option>
               </select>
             </label>
-            <label class="field">Start time
-              <input type="time" value="18:30">
+            <label class="field">Window start
+              <input type="time" data-plan-start value="18:30">
+            </label>
+            <label class="field">Window end
+              <input type="time" data-plan-end value="23:00">
             </label>
             <label class="field">Gap (minutes)
-              <input type="number" value="150" min="15" step="15">
+              <input type="number" data-plan-gap value="150" min="1" step="1">
             </label>
             <label class="field">Daily cap
-              <input type="number" value="48" min="1" max="48" step="1">
+              <input type="number" data-plan-cap value="48" min="1" step="1">
             </label>
             <label class="field">Timezone
-              <select>
-                <option>UTC</option>
-                <option>Local</option>
-              </select>
+              <input type="text" data-plan-timezone value="UTC" spellcheck="false">
             </label>
           </div>
-          <fieldset>
-            <legend>Shuffle</legend>
-            <div class="control-grid">
-              <label class="choice"><input type="radio" name="shuffle" checked> Free shuffle</label>
-              <label class="choice"><input type="radio" name="shuffle"> Spread shuffle</label>
-            </div>
-          </fieldset>
+          <p class="note">The zone comes from the active profile. Slots are resolved in that zone, so a DST change is handled by <code>core/plan.js</code>. Shuffle is applied by the queue, not this preview.</p>
         </details>
       </section>
 
@@ -523,6 +522,7 @@
   <script src="warmup-model.js"></script>
   <script src="publish-model.js"></script>
   <script src="cleanup-model.js"></script>
+  <script src="plan-model.js"></script>
   <script src="live.js"></script>
 </body>
 </html>
