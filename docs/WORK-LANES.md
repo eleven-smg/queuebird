@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | #93 remaining workspaces | `feat/93-workspaces` | `extension/`, `docs/prototype/`, `browser-smoke/` | active |
+| **O** | OpenCode (this session) | #93 Settings diagnostics | `feat/93-settings` | `extension/`, `docs/prototype/`, `browser-smoke/` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -104,4 +104,4 @@ PR merges or the claim is released.
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
 | #97 | O | 2026-11-30 | `feat/97-cleanup-preview` | Cleanup workspace dry-run preview from core/cleanup.js; merged 7accbfd (#166), execution still open |
-| #93 | O | 2026-11-30 | `feat/93-workspaces` | Plan workspace preview from core/plan.js; Sources, Library and Settings still synthetic |
+| #93 | O | 2026-11-30 | `feat/93-workspaces` | Plan workspace preview and Settings diagnostics; Sources and Library still need harvest |

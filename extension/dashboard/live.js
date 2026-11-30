@@ -18,6 +18,7 @@
   var publishModel = globalThis.QueuebirdPublishModel;
   var cleanupModel = globalThis.QueuebirdCleanupModel;
   var planModel = globalThis.QueuebirdPlanModel;
+  var settingsModel = globalThis.QueuebirdSettingsModel;
   if (!messages || !model) return;
 
   var HYDRATION_RETRY_MS = 250;
@@ -689,6 +690,73 @@
     );
   }
 
+  function setSettingsNote(text) {
+    var node = document.getElementById('settings-note');
+    if (node) node.textContent = text;
+  }
+
+  function renderSettings(snapshot, accountsState) {
+    if (!settingsModel) return;
+
+    var state = settingsModel.buildSettingsState({
+      ping: snapshot.ping,
+      entries: snapshot.entries,
+      accounts: accountsState,
+    });
+
+    setText('[data-settings="version"]', state.version);
+    setText('[data-settings="channel"]', state.channel);
+    setText('[data-settings="keys"]', String(state.keys));
+    setText('[data-settings="dry-run"]', state.dryRun);
+    setText('[data-settings="profile"]', state.profile);
+    setText('[data-settings="timezone"]', state.timezone);
+  }
+
+  function onSettingsDiagnostics() {
+    if (!settingsModel) return;
+
+    collect().then(function (snapshot) {
+      var accountsState = accounts ? accounts.buildAccountsState(snapshot) : null;
+      var active = accountsState && accountsState.active ? accountsState.active : null;
+      var state = settingsModel.buildSettingsState({
+        ping: snapshot.ping,
+        entries: snapshot.entries,
+        accounts: accountsState,
+      });
+
+      var result = settingsModel.buildDiagnostics({
+        now: Date.now(),
+        version: state.version,
+        connected: state.connected,
+        hydrated: state.hydrated,
+        keys: Object.keys(snapshot.entries),
+        profileCount: state.profileCount,
+        activeHandle: active ? active.handle : null,
+      });
+
+      if (!result.ok) {
+        setSettingsNote('Diagnostics could not be built.');
+        return;
+      }
+
+      download(
+        'queuebird-diagnostics.json',
+        JSON.stringify(result.bundle, null, 2),
+        'application/json'
+      );
+      setSettingsNote(
+        'Diagnostics downloaded for version ' +
+          state.version +
+          '. Stored values were not included.'
+      );
+    });
+  }
+
+  function bindSettings() {
+    var button = document.querySelector('[data-settings-diagnostics]');
+    if (button) button.addEventListener('click', onSettingsDiagnostics);
+  }
+
   function bindPublish() {
     var form = document.querySelector('[data-publish-form]');
     if (form) {
@@ -743,6 +811,7 @@
         renderWarmup(snapshot, accountsState);
         renderPublish(accountsState);
         renderPlan(accountsState);
+        renderSettings(snapshot, accountsState);
       })
       .catch(function () {
         render(model.buildDashboardState({ ping: null, entries: {} }));
@@ -1027,6 +1096,7 @@
     bindPublish();
     bindCleanup();
     bindPlan();
+    bindSettings();
     refresh();
     try {
       chrome.storage.onChanged.addListener(refresh);

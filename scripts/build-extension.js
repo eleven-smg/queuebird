@@ -33,6 +33,7 @@ const SCRIPTS = [
   '<script src="publish-model.js"></script>',
   '<script src="cleanup-model.js"></script>',
   '<script src="plan-model.js"></script>',
+  '<script src="settings-model.js"></script>',
   '<script src="live.js"></script>',
 ];
 
@@ -42,6 +43,7 @@ const SOURCES = [
   'dashboard/publish-model.js',
   'dashboard/cleanup-model.js',
   'dashboard/plan-model.js',
+  'dashboard/settings-model.js',
   'dashboard/live.js',
   'src/content.js',
   'src/launcher.js',
