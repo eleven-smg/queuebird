@@ -20,6 +20,7 @@
   var planModel = globalThis.QueuebirdPlanModel;
   var settingsModel = globalThis.QueuebirdSettingsModel;
   var guardrails = globalThis.QueuebirdGuardrailsModel;
+  var audit = globalThis.QueuebirdAuditModel;
   if (!messages || !model) return;
 
   var HYDRATION_RETRY_MS = 250;
@@ -235,7 +236,12 @@
         }
 
         writeProfiles(result.book, record.revision).then(function (saved) {
-          if (saved) setProfileEditNote('Saved @' + profile.handle + '.');
+          if (saved) {
+            setProfileEditNote('Saved @' + profile.handle + '.');
+            recordAudit('profile-edited', 'info', 'Edited @' + profile.handle, {
+              handle: profile.handle,
+            });
+          }
         });
       });
     });
@@ -270,6 +276,12 @@
         if (saved) {
           if (textarea) textarea.value = '';
           setProfileImportNote('Imported ' + result.added + ' profile(s).');
+          recordAudit(
+            'profile-imported',
+            'info',
+            'Imported ' + result.added + ' profile(s)',
+            { added: result.added }
+          );
         }
       });
     });
@@ -901,9 +913,84 @@
     });
   }
 
+  function renderAudit(snapshot) {
+    if (!audit) return;
+    var list = document.querySelector('[data-audit-list]');
+    var note = document.querySelector('[data-audit-note]');
+    if (!list) return;
+
+    var state = audit.buildAuditState(
+      snapshot && snapshot.entries ? snapshot.entries.log : null
+    );
+
+    while (list.firstChild) list.removeChild(list.firstChild);
+
+    if (!state.ok) {
+      var bad = document.createElement('li');
+      bad.textContent = 'Stored activity could not be read.';
+      list.appendChild(bad);
+      if (note) note.textContent = 'Stored activity could not be read; it was left untouched.';
+      return;
+    }
+
+    if (state.entries.length === 0) {
+      var empty = document.createElement('li');
+      empty.textContent = 'No activity yet.';
+      list.appendChild(empty);
+      if (note) note.textContent = '';
+      return;
+    }
+
+    state.entries.forEach(function (entry) {
+      var item = document.createElement('li');
+      var time = audit.formatAt(entry);
+      item.textContent = (time ? time + ' · ' : '') + entry.message;
+      list.appendChild(item);
+    });
+
+    if (note) {
+      note.textContent =
+        state.total +
+        (state.total === 1 ? ' entry' : ' entries') +
+        (state.dropped ? ', ' + state.dropped + ' dropped' : '') +
+        '.';
+    }
+  }
+
+  function onAuditClear() {
+    if (!audit) return;
+    send({ type: messages.TYPES.READ, key: 'log' }).then(function (record) {
+      var current = record && record.ok === true ? record.value : null;
+      var revision = record && record.ok === true ? record.revision : 0;
+      if (record && record.ok !== true && record.reason !== 'missing') {
+        var note = document.querySelector('[data-audit-note]');
+        if (note) note.textContent = 'Cannot clear: stored activity is unreadable.';
+        return;
+      }
+      var result = audit.clearAudit(current);
+      if (!result.ok) return;
+      send({
+        type: messages.TYPES.WRITE,
+        key: 'log',
+        value: result.log,
+        expectedRevision: revision,
+      }).then(function (written) {
+        var node = document.querySelector('[data-audit-note]');
+        if (node) {
+          node.textContent =
+            written && written.ok === true ? 'Activity cleared.' : 'Cannot clear right now.';
+        }
+        refresh();
+      });
+    });
+  }
+
   function bindSettings() {
     var button = document.querySelector('[data-settings-diagnostics]');
     if (button) button.addEventListener('click', onSettingsDiagnostics);
+
+    var clear = document.querySelector('[data-audit-clear]');
+    if (clear) clear.addEventListener('click', onAuditClear);
   }
 
   function bindPublish() {
@@ -963,9 +1050,40 @@
         renderPlan(accountsState);
         renderSettings(snapshot, accountsState);
         renderGuardrails();
+        renderAudit(snapshot);
       })
       .catch(function () {
         render(model.buildDashboardState({ ping: null, entries: {} }));
+      });
+  }
+
+  /**
+   * Best-effort local audit append. A failure is ignored so logging can never
+   * break the action the user asked for.
+   */
+  function recordAudit(type, level, message, data) {
+    if (!audit) return Promise.resolve();
+    return send({ type: messages.TYPES.READ, key: 'log' })
+      .then(function (record) {
+        var current = record && record.ok === true ? record.value : null;
+        var revision = record && record.ok === true ? record.revision : 0;
+        var result = audit.appendAudit(current, {
+          at: Date.now(),
+          type: type,
+          level: level,
+          message: message,
+          data: data,
+        });
+        if (!result.ok) return null;
+        return send({
+          type: messages.TYPES.WRITE,
+          key: 'log',
+          value: result.log,
+          expectedRevision: revision,
+        });
+      })
+      .catch(function () {
+        return null;
       });
   }
 
@@ -1034,6 +1152,9 @@
       }
       writeProfiles(result.book, record.revision).then(function (saved) {
         if (saved && input) input.value = '';
+        if (saved) {
+          recordAudit('profile-added', 'info', 'Added @' + handle, { handle: handle });
+        }
       });
     });
   }
@@ -1056,7 +1177,13 @@
         setNote('Cannot switch to @' + handle + ': ' + result.reason);
         return;
       }
-      writeProfiles(result.book, record.revision);
+      writeProfiles(result.book, record.revision).then(function (saved) {
+        if (saved) {
+          recordAudit('profile-selected', 'info', 'Selected @' + handle, {
+            handle: handle,
+          });
+        }
+      });
     });
   }
 
@@ -1170,6 +1297,12 @@
         }).then(function (written) {
           if (written && written.ok === true) {
             setWarmupNote('Saved ' + parsed.plan.days.length + ' day(s) for @' + profile.handle + '.');
+            recordAudit(
+              'warmup-saved',
+              'info',
+              'Saved warm-up plan for @' + profile.handle,
+              { days: parsed.plan.days.length }
+            );
             refresh();
           } else {
             setWarmupNote('Not saved: ' + ((written && written.reason) || 'unknown error'));
@@ -1256,6 +1389,12 @@
                   ? '. This is over the configured cap; nothing was blocked.'
                   : '.') +
                 ' Stored locally.'
+            );
+            recordAudit(
+              'activity-recorded',
+              result.overCap ? 'warn' : 'info',
+              'Recorded 1 ' + noun + ' for @' + profile.handle,
+              { action: action, overCap: result.overCap }
             );
             refresh();
           } else {

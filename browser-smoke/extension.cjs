@@ -226,6 +226,26 @@ test('the Accounts workspace renders, switches and adds from the stored profile 
     assert.equal(await page.locator('[data-profile-select]').inputValue(), 'alice');
     assert.equal(await page.locator('[data-profile-select] option').count(), 4);
 
+    // The add is written to the local audit log.
+    let addedLog = null;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      addedLog = await worker.evaluate(async () => {
+        const record = await chrome.storage.local.get('qb:log');
+        return record['qb:log'];
+      });
+      if (
+        addedLog &&
+        addedLog.value.entries.some((entry) => /Added @carol/.test(entry.message))
+      ) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.ok(
+      addedLog.value.entries.some((entry) => /Added @carol/.test(entry.message)),
+      'the audit log should record the added profile'
+    );
+
     // Profile settings edit the zone and caps of the active profile only.
     await page.locator('[data-profile-edit] summary').click();
     await page.fill('[data-profile-edit-timezone]', 'Europe/London');
@@ -1010,16 +1030,34 @@ test('the Settings workspace shows live facts and downloads value-free diagnosti
       selected: 'alice',
     };
     await worker.evaluate(
-      async ({ book }) => {
+      async ({ book, now }) => {
         await chrome.storage.local.set({
           'qb:profiles': { value: book, revision: 1 },
           'qb:warmup:alice': {
             value: { plan: { days: [{ posts: 1, replies: 0, follows: 0 }], startDate: '2026-11-30' }, performed: {} },
             revision: 1,
           },
+          'qb:log': {
+            value: {
+              limit: 300,
+              nextSeq: 2,
+              dropped: 0,
+              entries: [
+                {
+                  seq: 1,
+                  at: now,
+                  type: 'profile-added',
+                  level: 'info',
+                  message: 'Added @alice',
+                  data: null,
+                },
+              ],
+            },
+            revision: 1,
+          },
         });
       },
-      { book }
+      { book, now: Date.now() }
     );
 
     const page = await context.newPage();
@@ -1047,7 +1085,34 @@ test('the Settings workspace shows live facts and downloads value-free diagnosti
     assert.equal(await page.textContent('[data-settings="dry-run"]'), 'on (locked)');
     assert.equal(await page.textContent('[data-settings="profile"]'), '@alice');
     assert.equal(await page.textContent('[data-settings="timezone"]'), 'Africa/Lagos');
-    assert.equal(await page.textContent('[data-settings="keys"]'), '2');
+    assert.equal(await page.textContent('[data-settings="keys"]'), '3');
+
+    // The stored audit log is shown and can be cleared.
+    await page.locator('[data-audit] summary').click();
+    await page.waitForFunction(
+      () => /Added @alice/.test(document.querySelector('[data-audit-list]').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(await page.textContent('[data-audit-note]'), /1 entry/);
+    await page.locator('[data-audit-clear]').click();
+    await page.waitForFunction(
+      () => /No activity yet/.test(document.querySelector('[data-audit-list]').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    let clearedLog = null;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      clearedLog = await worker.evaluate(async () => {
+        const record = await chrome.storage.local.get('qb:log');
+        return record['qb:log'];
+      });
+      if (clearedLog && clearedLog.value.entries.length === 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(clearedLog.value.entries.length, 0);
+    assert.equal(clearedLog.value.nextSeq, 2);
 
     const [download] = await Promise.all([
       page.waitForEvent('download'),
@@ -1058,7 +1123,7 @@ test('the Settings workspace shows live facts and downloads value-free diagnosti
     assert.equal(bundle.schema, 1);
     assert.equal(bundle.version, version);
     assert.equal(bundle.dryRun, true);
-    assert.deepEqual(bundle.storage.keys, ['profiles', 'warmup:alice']);
+    assert.deepEqual(bundle.storage.keys, ['log', 'profiles', 'warmup:alice']);
     assert.equal(bundle.profiles.active, '@alice');
     assert.equal(JSON.stringify(bundle).includes('displayName'), false);
     assert.match(await page.textContent('#settings-note'), /Stored values were not included/);

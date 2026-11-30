@@ -1490,6 +1490,7 @@ function parseLog(value) {
 
 module.exports = {
   createLog,
+  readLog,
   appendEntry,
   queryEntries,
   clearLog,

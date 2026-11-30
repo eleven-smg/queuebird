@@ -584,12 +584,21 @@
 
         <p class="action-note" id="settings-note" role="status"></p>
 
+        <details class="advanced" data-audit>
+          <summary>Recent activity</summary>
+          <ul class="log-list" data-audit-list>
+            <li>No activity yet.</li>
+          </ul>
+          <p class="action-note" data-audit-note role="status"></p>
+          <div class="button-row">
+            <button class="button button-secondary" type="button" data-audit-clear>Clear activity</button>
+          </div>
+          <p class="action-note">A local audit of dashboard changes: profile add/select/edit/import and warm-up save/check-off. No captions, links or credentials are stored.</p>
+        </details>
+
         <details class="advanced">
           <summary>About this build</summary>
-          <p class="note">The extension is unpacked and dry-run only. Live posting, settings import/export and a stored log are not wired in this build.</p>
-          <ul class="log-list">
-            <li>No log is stored in this build.</li>
-          </ul>
+          <p class="note">The extension is unpacked and dry-run only. Live posting and settings import/export are not wired in this build. The activity log above is local to this browser profile.</p>
         </details>
       </section>
     </main>
