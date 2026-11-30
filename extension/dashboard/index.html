@@ -468,47 +468,30 @@
 
       <section class="workspace" id="settings" aria-labelledby="settings-heading">
         <h2 id="settings-heading" tabindex="-1">Settings</h2>
-        <p class="lead">Global preferences. Dry-run is the default and stays on until a person turns it off explicitly.</p>
+        <p class="lead">Global preferences and local diagnostics. Dry-run is locked on in this build; nothing here turns it off.</p>
 
         <div class="primary-action">
-          <button class="button button-primary" type="button">Toggle dry run</button>
-          <p class="action-note">Primary action. Currently on.</p>
+          <button class="button button-primary" type="button" data-settings-diagnostics>Download diagnostics</button>
+          <p class="action-note">Primary action. A local JSON file with key names and counts, never stored values.</p>
         </div>
 
         <ul class="stat-list">
-          <li><span>Version</span><strong>0.13.1</strong></li>
-          <li><span>Channel</span><strong>prototype</strong></li>
-          <li><span>Timezone</span><strong>UTC</strong></li>
-          <li><span>Self-test</span><strong class="badge badge-unknown">unknown</strong></li>
+          <li><span>Version</span><strong data-settings="version">-</strong></li>
+          <li><span>Channel</span><strong data-settings="channel">-</strong></li>
+          <li><span>Storage keys</span><strong data-settings="keys">-</strong></li>
+          <li><span>Dry run</span><strong data-settings="dry-run">-</strong></li>
+          <li><span>Active profile</span><strong data-settings="profile">-</strong></li>
+          <li><span>Timezone</span><strong data-settings="timezone">-</strong></li>
         </ul>
 
+        <p class="action-note" id="settings-note" role="status"></p>
+
         <details class="advanced">
-          <summary>Advanced</summary>
-          <div class="control-grid">
-            <label class="field">Timezone
-              <select>
-                <option>UTC</option>
-                <option>Local</option>
-              </select>
-            </label>
-          </div>
-          <div class="button-row">
-            <button class="button button-secondary" type="button">Import settings</button>
-            <button class="button button-secondary" type="button">Export settings</button>
-            <button class="button button-secondary" type="button">Run diagnostics</button>
-            <button class="button button-secondary" type="button">Run self-test</button>
-            <button class="button button-secondary" type="button">Probe environment</button>
-          </div>
-          <h3 class="subheading">Log viewer</h3>
+          <summary>About this build</summary>
+          <p class="note">The extension is unpacked and dry-run only. Live posting, settings import/export and a stored log are not wired in this build.</p>
           <ul class="log-list">
-            <li>12:04 dry run previewed 3 posts</li>
-            <li>12:02 harvest found 128 items</li>
-            <li>11:58 workspace shell loaded</li>
+            <li>No log is stored in this build.</li>
           </ul>
-          <div class="button-row">
-            <button class="button button-secondary" type="button">Copy log</button>
-            <button class="button button-secondary" type="button">Download log</button>
-          </div>
         </details>
       </section>
     </main>
@@ -523,6 +506,7 @@
   <script src="publish-model.js"></script>
   <script src="cleanup-model.js"></script>
   <script src="plan-model.js"></script>
+  <script src="settings-model.js"></script>
   <script src="live.js"></script>
 </body>
 </html>

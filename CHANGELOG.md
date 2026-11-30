@@ -43,6 +43,12 @@ not tagged yet; a released section is what users actually have.
   `,unavailable` item is skipped, a malformed line fails the whole parse with
   its line number, and changing any field marks the preview stale. Nothing is
   scheduled and no queue is written (#93).
+- Settings diagnostics in the Settings workspace
+  (`extension/dashboard/settings-model.js`): the workspace shows the live
+  version, channel, storage-key count, locked dry-run, active profile and zone.
+  The download is a local JSON bundle with version, hydration, sorted key names,
+  profile count and active handle; stored values are never included. Log,
+  selectors and environment probe remain unwired (#93).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel

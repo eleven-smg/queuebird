@@ -767,3 +767,106 @@ test('the Plan workspace builds a preview from pasted status ids and timing', { 
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('the Settings workspace shows live facts and downloads value-free diagnostics', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-settings-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      acceptDownloads: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const version = await worker.evaluate(() => chrome.runtime.getManifest().version);
+    const book = {
+      profiles: {
+        alice: {
+          handle: 'alice',
+          displayName: 'Alice',
+          timezone: 'Africa/Lagos',
+          createdAt: null,
+          warmupStage: 1,
+          limits: { posts: 6, replies: 0, follows: 0 },
+          status: 'active',
+        },
+      },
+      order: ['alice'],
+      selected: 'alice',
+    };
+    await worker.evaluate(
+      async ({ book }) => {
+        await chrome.storage.local.set({
+          'qb:profiles': { value: book, revision: 1 },
+          'qb:warmup:alice': {
+            value: { plan: { days: [{ posts: 1, replies: 0, follows: 0 }], startDate: '2026-11-30' }, performed: {} },
+            revision: 1,
+          },
+        });
+      },
+      { book }
+    );
+
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.locator('a[href="#settings"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#settings').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.waitForFunction(
+      (expected) => document.querySelector('[data-settings="version"]').textContent === expected,
+      version,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-settings="channel"]'), 'unpacked extension');
+    assert.equal(await page.textContent('[data-settings="dry-run"]'), 'on (locked)');
+    assert.equal(await page.textContent('[data-settings="profile"]'), '@alice');
+    assert.equal(await page.textContent('[data-settings="timezone"]'), 'Africa/Lagos');
+    assert.equal(await page.textContent('[data-settings="keys"]'), '2');
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('[data-settings-diagnostics]').click(),
+    ]);
+    const file = await download.path();
+    const bundle = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(bundle.schema, 1);
+    assert.equal(bundle.version, version);
+    assert.equal(bundle.dryRun, true);
+    assert.deepEqual(bundle.storage.keys, ['profiles', 'warmup:alice']);
+    assert.equal(bundle.profiles.active, '@alice');
+    assert.equal(JSON.stringify(bundle).includes('displayName'), false);
+    assert.match(await page.textContent('#settings-note'), /Stored values were not included/);
+
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});

@@ -140,6 +140,9 @@ dashboard and checks that:
 - the Plan workspace builds a schedule from pasted status ids and timing, skips
   an unavailable post, follows the profile zone, marks an edited preview stale
   and rejects a malformed line with its number;
+- the Settings workspace shows the manifest version, locked dry-run, active
+  profile and key count, then downloads a diagnostics bundle whose key list has
+  no stored values;
 - the console and page report no errors.
 
 `browser-smoke/accessibility.cjs` is the recorded check for the #93 shell

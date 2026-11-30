@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 550 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 558 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; first tag `v0.14.0` pending |
 
@@ -206,8 +206,8 @@ save, defaults to dry-run and records audit entries is ready in
 | Probe | Read-only checks for composer insert, schedule button/dialog and oEmbed | Shipped | Downloads `xbs-probe.json` |
 | Inspect | Read-only DOM dump for selector repair | Shipped | Downloads `xbs-inspect.json` |
 | Version | `@version` in the header and a panel readout from `GM_info.script.version` | Shipped | Channel still not shown in the panel |
-| Settings workspace | One place for dry-run, timezone, import/export, diagnostics | Planned | #93 |
-| Diagnostics bundle | One download with log, version, selectors and probe | Planned | #93 |
+| Settings workspace | The workspace shows the live version, channel, storage-key count, locked dry-run, active profile and zone | Partial | `extension/dashboard/settings-model.js` (8 tests) + `browser-smoke/extension.cjs` (#93); settings import/export and a stored log are not wired |
+| Diagnostics bundle | One download with log, version, selectors and probe | Partial | The Settings download carries version, hydration, key names, profile count and active handle, never stored values (#93); log, selectors and probe pending |
 | Release channel | Stable (`main`) and auto-mirrored `preview` branch, changelog, tagged releases | Partial | Workflows in `.github/workflows/`; first tag pending (#89) |
 | License | No `LICENSE` file | Blocked | Owner decision |
 
@@ -238,7 +238,7 @@ settings screen, no channel indicator and no accessible confirmation panel.
 | Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 21 tests (#150); adapters not rewired |
 | Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
 | MV3 extension | Desktop shell with dashboard | Partial | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); unpacked load verified in headless Chromium, Firefox and packaging pending |
-| Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts workspace wired to the profile book | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#93, #94, #95, #96, #97); Sources, Library and Settings still synthetic |
+| Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts workspace wired to the profile book | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#93, #94, #95, #96, #97); Sources and Library still synthetic |
 | Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); userscript internals importable with parity tests (#88) |
 | Release hardening | Versioning, changelog, tags, migration | Planned | #89 |
 | Board and labels | Queuebird project, 29 labels, M0–M7 milestones | Shipped | Project #1 |
