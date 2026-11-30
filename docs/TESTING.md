@@ -137,6 +137,9 @@ dashboard and checks that:
 - the Cleanup workspace previews a pasted scan, counts actionable and blocked
   items, names an unverified save, rejects a malformed line with its number and
   clears the card;
+- the Plan workspace builds a schedule from pasted status ids and timing, skips
+  an unavailable post, follows the profile zone, marks an edited preview stale
+  and rejects a malformed line with its number;
 - the console and page report no errors.
 
 `browser-smoke/accessibility.cjs` is the recorded check for the #93 shell

@@ -1,0 +1,173 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const model = require('../extension/dashboard/plan-model.js');
+
+const NOW = Date.UTC(2026, 10, 30, 9, 0, 30);
+
+function settings(overrides) {
+  return {
+    timezone: 'UTC',
+    dailyCap: 48,
+    spacingMinutes: 150,
+    windowStart: '18:30',
+    windowEnd: '23:00',
+    ...overrides,
+  };
+}
+
+function build(overrides) {
+  return model.buildPlanState({
+    text: '1001\n1002\n1003',
+    settings: settings(),
+    now: NOW,
+    reservations: [],
+    ...overrides,
+  });
+}
+
+test('parses one status id per line, with an optional availability', () => {
+  const parsed = model.parseItemText('1001\n\n 1002 , unavailable \n1003,available');
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.items, [
+    { statusId: '1001', availability: undefined },
+    { statusId: '1002', availability: 'unavailable' },
+    { statusId: '1003', availability: 'available' },
+  ]);
+  assert.equal(parsed.line, null);
+});
+
+test('blank input is empty, not invalid', () => {
+  const parsed = model.parseItemText(' \n\t\n');
+  assert.equal(parsed.ok, false);
+  assert.equal(parsed.reason, model.EMPTY);
+});
+
+test('a malformed line fails the whole parse and names its number', () => {
+  const parsed = model.parseItemText('1001\n1002,unavailable,extra\n1003');
+  assert.equal(parsed.ok, false);
+  assert.equal(parsed.reason, model.INVALID_LINE);
+  assert.equal(parsed.line, 2);
+  assert.deepEqual(parsed.items, []);
+});
+
+test('a non-numeric status id is rejected with its line', () => {
+  const parsed = model.parseItemText('1001\nnot-an-id');
+  assert.equal(parsed.ok, false);
+  assert.equal(parsed.reason, model.INVALID_ID);
+  assert.equal(parsed.line, 2);
+});
+
+test('an unknown availability word is rejected, not guessed', () => {
+  const parsed = model.parseItemText('1001,dead');
+  assert.equal(parsed.ok, false);
+  assert.equal(parsed.reason, model.INVALID_AVAILABILITY);
+  assert.equal(parsed.line, 1);
+});
+
+test('slots start inside the window and respect spacing across days', () => {
+  const state = build();
+  assert.equal(state.ok, true);
+  assert.equal(state.state, model.OK);
+  assert.equal(state.slots.length, 3);
+  assert.deepEqual(
+    state.slots.map((slot) => `${slot.day} ${slot.time}`),
+    ['Mon 30 Nov 18:30', 'Mon 30 Nov 21:00', 'Tue 01 Dec 18:30']
+  );
+  assert.equal(state.summary.slots, 3);
+  assert.equal(state.summary.days, 2);
+  assert.equal(state.first.statusId, '1001');
+  assert.equal(state.last.statusId, '1003');
+});
+
+test('an unavailable item is skipped, not scheduled', () => {
+  const state = build({ text: '1001\n1002,unavailable\n1003' });
+  assert.equal(state.ok, true);
+  assert.deepEqual(
+    state.slots.map((slot) => slot.statusId),
+    ['1001', '1003']
+  );
+  assert.deepEqual(state.skipped, [{ statusId: '1002', reason: 'unavailable' }]);
+  assert.equal(state.summary.skipped, 1);
+});
+
+test('the daily cap pushes later items to the next local day', () => {
+  const state = build({
+    text: '1001\n1002\n1003',
+    settings: settings({ dailyCap: 2 }),
+  });
+  assert.equal(state.slots.length, 3);
+  assert.deepEqual(
+    state.slots.map((slot) => slot.day),
+    ['Mon 30 Nov', 'Mon 30 Nov', 'Tue 01 Dec']
+  );
+});
+
+test('an invalid setting fails closed and names the field', () => {
+  const zeroCap = build({ settings: settings({ dailyCap: 0 }) });
+  assert.equal(zeroCap.ok, false);
+  assert.equal(zeroCap.state, model.INVALID);
+  assert.equal(zeroCap.reason, 'invalid-settings');
+  assert.equal(zeroCap.field, 'dailyCap');
+  assert.deepEqual(zeroCap.slots, []);
+
+  const badZone = build({ settings: settings({ timezone: 'Not/AZone' }) });
+  assert.equal(badZone.field, 'timezone');
+
+  const badWindow = build({
+    settings: settings({ windowStart: '23:00', windowEnd: '18:30' }),
+  });
+  assert.equal(badWindow.field, 'windowStart');
+});
+
+test('a missing or invalid now fails closed', () => {
+  const missing = build({ now: undefined });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.reason, 'invalid-now');
+  assert.equal(missing.field, 'now');
+
+  const stringNow = build({ now: '2026-11-30T09:00:00Z' });
+  assert.equal(stringNow.reason, 'invalid-now');
+});
+
+test('a malformed line in a preview reports the line and no slots', () => {
+  const state = build({ text: '1001\n1002,extra,more' });
+  assert.equal(state.ok, false);
+  assert.equal(state.reason, model.INVALID_LINE);
+  assert.equal(state.line, 2);
+  assert.equal(state.summary.slots, 0);
+  assert.equal(state.first, null);
+});
+
+test('slot labels are rendered in the profile zone, not the host zone', () => {
+  const state = build({
+    text: '1001',
+    settings: settings({ timezone: 'Africa/Lagos' }),
+  });
+  // 18:30 in Lagos is 17:30 UTC: the slot is resolved in the profile zone and
+  // labelled there, while the same instant reads differently in UTC.
+  assert.equal(state.slots[0].time, '18:30');
+  assert.equal(model.formatSlot(state.slots[0].at, 'UTC').time, '17:30');
+  assert.equal(state.timezone, 'Africa/Lagos');
+});
+
+test('formatSlot is stable for a known instant', () => {
+  assert.deepEqual(model.formatSlot(Date.UTC(2026, 10, 30, 18, 30), 'UTC'), {
+    day: 'Mon 30 Nov',
+    time: '18:30',
+  });
+});
+
+test('buildPlanState does not mutate its input', () => {
+  const source = {
+    text: '1001',
+    settings: settings(),
+    now: NOW,
+    reservations: [],
+  };
+  const before = JSON.stringify(source);
+  model.buildPlanState(source);
+  assert.equal(JSON.stringify(source), before);
+});

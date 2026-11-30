@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 536 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 550 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; first tag `v0.14.0` pending |
 
@@ -138,9 +138,9 @@ per-item edit UI. The pool is a JSON array behind a status line.
 | Legacy reservations | Reserves known old scheduled minutes without calling them delivered | Experimental | `0.13.1-test.5+` |
 | Whole-plan revalidation | Pauses when queue/settings/bindings disagree; preserves old plan | Experimental | `0.13.1-test.8` |
 | Stale-settings detection | Pauses when timing settings changed elsewhere; cancels stale jobs | Experimental | `0.13.1-test.7` |
-| Preview calendar | Day columns with per-slot time, link and status | Planned | #93, #96 |
-| Manual slot editing | Move/remove a slot before publishing | Planned | #93 |
-| Timezone selector | Choose a zone instead of assuming WAT | Planned | #96 |
+| Preview calendar | The Plan workspace previews the exact slots `core/plan.js` would build from pasted status ids and timing, labels them in the profile zone and marks the card stale when settings change | Partial | `extension/dashboard/plan-model.js` (14 tests) + `browser-smoke/extension.cjs` (#93); calendar view, manual editing and link/status columns pending |
+| Manual slot editing | Move/remove a slot before publishing | Planned | #93; preview only today |
+| Timezone selector | Choose a zone instead of assuming WAT | Partial | The Plan preview defaults to the profile zone and accepts an IANA zone (#93); the publish picker still needs live verification (#96) |
 
 **Gap:** `main` builds times from the browser clock and assumes WAT. The
 experimental guards are not in `main`.
@@ -238,7 +238,7 @@ settings screen, no channel indicator and no accessible confirmation panel.
 | Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 21 tests (#150); adapters not rewired |
 | Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
 | MV3 extension | Desktop shell with dashboard | Partial | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); unpacked load verified in headless Chromium, Firefox and packaging pending |
-| Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts workspace wired to the profile book | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#94, #95, #96, #97); other workspaces still synthetic |
+| Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts workspace wired to the profile book | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#93, #94, #95, #96, #97); Sources, Library and Settings still synthetic |
 | Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); userscript internals importable with parity tests (#88) |
 | Release hardening | Versioning, changelog, tags, migration | Planned | #89 |
 | Board and labels | Queuebird project, 29 labels, M0–M7 milestones | Shipped | Project #1 |

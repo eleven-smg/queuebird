@@ -37,6 +37,12 @@ not tagged yet; a released section is what users actually have.
   never actioned. A malformed row fails the whole parse with its line number, and
   the card shows the mode, actionable and blocked counts and the next item. No
   unlike, unbookmark or delete executes (#97).
+- Plan preview in the Plan workspace (`extension/dashboard/plan-model.js`): a
+  pasted status-id list and the timing fields build the exact slots
+  `core/plan.js` would schedule, labelled in the profile zone. An
+  `,unavailable` item is skipped, a malformed line fails the whole parse with
+  its line number, and changing any field marks the preview stale. Nothing is
+  scheduled and no queue is written (#93).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel
