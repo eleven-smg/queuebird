@@ -170,3 +170,46 @@ test('exportProfileData returns a portable payload', () => {
   );
   assert.equal(accounts.exportProfileData(null).ok, false);
 });
+
+test('updateProfile changes the zone and limits and preserves identity fields', () => {
+  const book = bookWith(['alice', 'bob']);
+  const before = profiles.getProfile(book, 'alice').profile;
+  const result = accounts.updateProfile(book, 'alice', {
+    timezone: 'Africa/Lagos',
+    limits: { posts: 6, replies: 3, follows: 1 },
+  });
+
+  assert.equal(result.ok, true, result.reason);
+  const after = profiles.getProfile(result.book, 'alice').profile;
+  assert.equal(after.timezone, 'Africa/Lagos');
+  assert.deepEqual(after.limits, { posts: 6, replies: 3, follows: 1 });
+  assert.equal(after.status, before.status);
+  assert.equal(after.createdAt, before.createdAt);
+  assert.equal(after.warmupStage, before.warmupStage);
+  assert.equal(after.displayName, before.displayName);
+  assert.equal(profiles.getProfile(result.book, 'bob').profile.timezone, 'UTC');
+});
+
+test('updateProfile refuses an unknown handle, a bad zone and bad limits', () => {
+  const book = bookWith(['alice']);
+
+  assert.equal(accounts.updateProfile(book, 'bob', {}).ok, false);
+  assert.equal(
+    accounts.updateProfile(book, 'alice', { timezone: 'Not/AZone' }).ok,
+    false
+  );
+  assert.equal(
+    accounts.updateProfile(book, 'alice', {
+      limits: { posts: -1, replies: 0, follows: 0 },
+    }).ok,
+    false
+  );
+  assert.equal(accounts.updateProfile(null, 'alice', {}).reason, 'corrupt');
+});
+
+test('updateProfile never mutates the stored book', () => {
+  const book = bookWith(['alice']);
+  const before = JSON.stringify(book);
+  accounts.updateProfile(book, 'alice', { timezone: 'Africa/Lagos' });
+  assert.equal(JSON.stringify(book), before);
+});
