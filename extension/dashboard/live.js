@@ -19,6 +19,7 @@
   var cleanupModel = globalThis.QueuebirdCleanupModel;
   var planModel = globalThis.QueuebirdPlanModel;
   var settingsModel = globalThis.QueuebirdSettingsModel;
+  var guardrails = globalThis.QueuebirdGuardrailsModel;
   if (!messages || !model) return;
 
   var HYDRATION_RETRY_MS = 250;
@@ -931,6 +932,7 @@
         renderPublish(accountsState);
         renderPlan(accountsState);
         renderSettings(snapshot, accountsState);
+        renderGuardrails();
       })
       .catch(function () {
         render(model.buildDashboardState({ ping: null, entries: {} }));
@@ -1234,6 +1236,113 @@
     });
   }
 
+  function setGuardrailsNote(text) {
+    var node = document.getElementById('guardrails-note');
+    if (node) node.textContent = text;
+  }
+
+  function setGuardrailsBreaker(breaker) {
+    var node = document.querySelector('[data-guardrails="breaker"]');
+    if (!node) return;
+    var text = breaker.state;
+    if (breaker.state === 'open' && breaker.retryAt) {
+      text += ' until ' + new Date(breaker.retryAt).toLocaleTimeString();
+    }
+    node.textContent = text;
+  }
+
+  function renderGuardrailRows(policy) {
+    var body = document.querySelector('[data-guardrails-rows]');
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+
+    policy.forEach(function (row) {
+      var tr = document.createElement('tr');
+      var values = [
+        row.action,
+        guardrails.formatLimit(row.perDay),
+        guardrails.formatLimit(row.perRun),
+        guardrails.formatLimit(row.hardCeiling),
+        guardrails.formatSpacing(row.minSpacingMs),
+      ];
+      values.forEach(function (value, index) {
+        var cell = document.createElement(index === 0 ? 'th' : 'td');
+        if (index === 0) cell.setAttribute('scope', 'row');
+        cell.textContent = value;
+        tr.appendChild(cell);
+      });
+      body.appendChild(tr);
+    });
+  }
+
+  function renderGuardrails() {
+    if (!guardrails) return;
+    var state = guardrails.buildGuardrailsState({});
+    if (!state.ok) {
+      setGuardrailsNote('Cannot read guardrails: ' + state.reason + '.');
+      return;
+    }
+    renderGuardrailRows(state.policy);
+    setGuardrailsBreaker(state.breaker);
+  }
+
+  function onGuardrailsCheck(event) {
+    event.preventDefault();
+    if (!guardrails) return;
+
+    var actionNode = document.querySelector('[data-guardrails-action]');
+    var dayNode = document.querySelector('[data-guardrails-day]');
+    var runNode = document.querySelector('[data-guardrails-run]');
+    var lastNode = document.querySelector('[data-guardrails-last]');
+    var failuresNode = document.querySelector('[data-guardrails-failures]');
+
+    var now = Date.now();
+    var lastText = lastNode ? lastNode.value.trim() : '';
+    var lastAt =
+      lastText === '' ? undefined : now - Number(lastText) * 60 * 1000;
+
+    var state = guardrails.buildGuardrailsState({
+      action: actionNode ? actionNode.value : 'posts',
+      usage: {
+        day: dayNode ? Number(dayNode.value) : 0,
+        run: runNode ? Number(runNode.value) : 0,
+      },
+      lastAt: lastAt,
+      failures: failuresNode ? Number(failuresNode.value) : 0,
+      now: now,
+    });
+
+    if (!state.ok) {
+      setGuardrailsNote('Cannot check: ' + state.reason + '.');
+      return;
+    }
+
+    renderGuardrailRows(state.policy);
+    setGuardrailsBreaker(state.breaker);
+
+    var check = state.check;
+    if (!check) {
+      setGuardrailsNote('Choose an action to check.');
+      return;
+    }
+    if (check.decision === 'allow') {
+      setGuardrailsNote(
+        'Allowed. Remaining today: ' +
+          guardrails.formatLimit(check.remaining.day) +
+          ', this run: ' +
+          guardrails.formatLimit(check.remaining.run) +
+          '.'
+      );
+      return;
+    }
+
+    var retry =
+      typeof check.retryAt === 'number'
+        ? ' Retry after ' + new Date(check.retryAt).toLocaleTimeString() + '.'
+        : '';
+    setGuardrailsNote('Denied: ' + check.reason + '.' + retry);
+  }
+
   function bindAccounts() {
     var addForm = document.querySelector('[data-profile-add]');
     if (addForm) addForm.addEventListener('submit', onAdd);
@@ -1265,6 +1374,9 @@
 
     var importForm = document.querySelector('[data-profile-import-form]');
     if (importForm) importForm.addEventListener('submit', onProfileImport);
+
+    var guardrailsForm = document.querySelector('[data-guardrails-check]');
+    if (guardrailsForm) guardrailsForm.addEventListener('submit', onGuardrailsCheck);
   }
 
   function mount() {

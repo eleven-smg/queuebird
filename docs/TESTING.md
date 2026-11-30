@@ -130,6 +130,9 @@ dashboard and checks that:
   record, and leaves other profiles alone, with no console errors;
 - the Accounts workspace imports a pasted profile export, selects the imported
   profile and refuses a duplicate handle without writing;
+- the Guardrails panel lists the effective policy, denies a day-cap and a
+  spacing violation, allows an action with remaining allowance, and opens the
+  breaker at the failure threshold;
 - the Warm-up plan editor renders the stored plan, saves a replacement through
   the worker while keeping recorded usage, exports a CSV named after the
   active profile, and records one post and one follow by hand, updating the

@@ -111,6 +111,54 @@
           <p class="action-note">Manual check-off for activity done outside the tool. Stored locally; nothing is posted or followed.</p>
         </details>
 
+        <details class="advanced" data-guardrails>
+          <summary>Guardrails</summary>
+          <div class="table-wrap">
+            <table class="data-table" aria-label="Rate-limit policy">
+              <thead>
+                <tr>
+                  <th scope="col">Action</th>
+                  <th scope="col">Per day</th>
+                  <th scope="col">Per run</th>
+                  <th scope="col">Hard ceiling</th>
+                  <th scope="col">Spacing</th>
+                </tr>
+              </thead>
+              <tbody data-guardrails-rows></tbody>
+            </table>
+          </div>
+          <p class="action-note">Circuit breaker: <strong data-guardrails="breaker">closed</strong></p>
+          <form class="publish-form" data-guardrails-check>
+            <div class="control-grid">
+              <label class="field">Action
+                <select data-guardrails-action>
+                  <option value="posts">posts</option>
+                  <option value="likes">likes</option>
+                  <option value="cleanup">cleanup</option>
+                  <option value="harvest">harvest</option>
+                </select>
+              </label>
+              <label class="field">Used today
+                <input type="number" data-guardrails-day min="0" step="1" value="0">
+              </label>
+              <label class="field">Used this run
+                <input type="number" data-guardrails-run min="0" step="1" value="0">
+              </label>
+              <label class="field">Last action (minutes ago)
+                <input type="number" data-guardrails-last min="0" step="1" placeholder="none">
+              </label>
+              <label class="field">Recent failures
+                <input type="number" data-guardrails-failures min="0" step="1" value="0">
+              </label>
+            </div>
+            <div class="button-row">
+              <button class="button button-secondary" type="submit">Check one more</button>
+            </div>
+            <p class="action-note">A preview of core/ratelimit.js. It records nothing, posts nothing and cannot raise a cap.</p>
+          </form>
+          <p class="action-note" id="guardrails-note" role="status"></p>
+        </details>
+
         <details class="advanced" data-profile-edit>
           <summary>Profile settings</summary>
           <form class="publish-form" data-profile-edit-form>

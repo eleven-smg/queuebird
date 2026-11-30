@@ -64,6 +64,11 @@ not tagged yet; a released section is what users actually have.
   unsupported version, an existing handle or an oversized payload refuses the
   whole import and leaves the stored book untouched; the count and the first
   bad entry are named (#94).
+- Guardrails in the Accounts workspace: the effective per-action policy from
+  `core/ratelimit.js` (per day, per run, hard ceiling, spacing), the
+  circuit-breaker state, and a "check one more" preview that reports allow or
+  deny with the reason and remaining allowance. It records nothing and cannot
+  raise a cap; automated enforcement is still unwired (#95).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel
