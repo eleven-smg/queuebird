@@ -31,6 +31,7 @@
   var publishProfile = null;
   var planProfile = null;
   var profileEditHandle = null;
+  var lastAccountsState = null;
 
   function send(message) {
     return new Promise(function (resolve) {
@@ -384,7 +385,36 @@
     if (node) node.textContent = text;
   }
 
+  function renderPublishIdentity(accountsState) {
+    var node = document.getElementById('publish-identity');
+    if (!node) return;
+
+    var input = document.querySelector('[data-publish-identity]');
+    var detected = input ? input.value.trim() : '';
+    var active = accountsState && accountsState.active;
+
+    if (!active) {
+      node.textContent = 'Identity: no active profile.';
+      return;
+    }
+    if (detected.length === 0) {
+      node.textContent =
+        'Identity: enter the handle shown on the X tab to check it.';
+      return;
+    }
+
+    var guard = accounts.checkIdentity(active, detected);
+    if (guard.ok) {
+      node.textContent = 'Identity: confirmed @' + active.handle + '.';
+      return;
+    }
+    node.textContent =
+      'Identity: blocked (' + guard.reason + '). Publishing would be refused.';
+  }
+
   function renderPublish(accountsState) {
+    lastAccountsState = accountsState || null;
+    renderPublishIdentity(accountsState);
     if (!publishModel) return;
 
     var active = accountsState && accountsState.active;
@@ -1377,6 +1407,13 @@
 
     var guardrailsForm = document.querySelector('[data-guardrails-check]');
     if (guardrailsForm) guardrailsForm.addEventListener('submit', onGuardrailsCheck);
+
+    var identityInput = document.querySelector('[data-publish-identity]');
+    if (identityInput) {
+      identityInput.addEventListener('input', function () {
+        renderPublishIdentity(lastAccountsState);
+      });
+    }
   }
 
   function mount() {

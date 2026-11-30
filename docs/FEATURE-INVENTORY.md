@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 575 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 578 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; first tag `v0.14.0` pending |
 
@@ -52,7 +52,7 @@ copies keep auto-updating.
 | Unknown identity fallback | Falls back to the shared key instead of guessing | Shipped, risky | Should block, not share (#4) |
 | Profile model and identity guard | Validated profiles; blocks unknown or mismatched identity; scoped keys with no shared fallback; ordered profile book with selection and export/import | Module ready | `core/profiles.js`, 51 tests (#94); book persists through `adapters/userscript/profiles.js` (26 tests); the dashboard switcher, profile editor and profile import are wired |
 | Visible-account guard | Stops actions when the visible account cannot be confirmed; detects A→B→A | Experimental | `0.13.1-test.4+` |
-| Profile list / switch UI | Dashboard Accounts workspace lists stored profiles, shows the active one in the status strip, and adds/switches through the worker with an expected revision | Partial | `extension/dashboard/accounts-model.js` (19 tests) + `browser-smoke/extension.cjs`; creation, switching, editing the zone/limits and importing a pasted export verified in headless Chromium (#94) |
+| Profile list / switch UI | Dashboard Accounts workspace lists stored profiles, shows the active one in the status strip, and adds/switches through the worker with an expected revision | Partial | `extension/dashboard/accounts-model.js` (22 tests) + `browser-smoke/extension.cjs`; creation, switching, editing the zone/limits, importing a pasted export and the identity check verified in headless Chromium (#94) |
 | Warm-up plan and guardrails | Per-day targets, allowance capped by profile limits, risk level, CSV report | Partial | `core/warmup.js`, 26 tests; `extension/dashboard/warmup-model.js` (17 tests); the Accounts plan editor saves/exports and the manual Record post/reply/follow check-off writes locally in `browser-smoke/extension.cjs` (#95); the Guardrails panel previews `core/ratelimit.js` decisions, but automated enforcement of caps is not wired |
 | Account health | Risk level, remaining allowance, rate-limit policy, circuit breaker | Partial | `core/warmup.js`; `extension/dashboard/guardrails-model.js` (8 tests); the dashboard shows risk level, remaining allowance, the effective per-action policy, breaker state and a deny/allow preview (#95); recent failures are not stored |
 
@@ -152,7 +152,7 @@ experimental guards are not in `main`.
 | Capability | What it does | Status | Evidence / issue |
 |---|---|---|---|
 | Run loop | Sorts built items by time and processes them one at a time | Shipped | `runSchedule()` |
-| Dry run | Marks items locally without touching X; default on. The dashboard builds the exact preview payload from caption, link and a profile-timezone wall clock, marks it stale on edit and refuses a bad link | Partial | `CONFIG.dryRun`; `buildPublishPreview`; `extension/dashboard/publish-model.js` (9 tests) + `browser-smoke/extension.cjs` (#96); live mode is disabled |
+| Dry run | Marks items locally without touching X; default on. The dashboard builds the exact preview payload from caption, link and a profile-timezone wall clock, marks it stale on edit and refuses a bad link | Partial | `CONFIG.dryRun`; `buildPublishPreview`; `extension/dashboard/publish-model.js` (9 tests) + `browser-smoke/extension.cjs` (#96); live mode is disabled; the Publish workspace checks the detected handle against the active profile and names a mismatch (#94) |
 | Composer insert | `execCommand('insertText')`, then InputEvent fallback; verifies text | Shipped, unverified | Duplicated text in an earlier live test (#11, #49); `core/composer.js` now decides insert/no-op/abort and verifies content |
 | Schedule picker | Finds six native selects, sets WAT wall clock, clicks Confirm | Shipped, unverified | #12, #50; `verifyScheduledInstant` compares the selected epoch with the intended one |
 | Submit check | Clicks Post, then treats “composer closed” as success | Shipped, unverified | No Unsent Posts check (#96) |

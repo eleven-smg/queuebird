@@ -243,11 +243,29 @@
     return profiles.importProfiles(book, payload);
   }
 
+  /**
+   * Checks the active profile against the handle detected on the X tab.
+   *
+   * This is `core/profiles.js` `identityGuard` with the dashboard's profile
+   * shape. A missing or mismatched handle blocks; the reason is passed through
+   * so the page can name it. It does not read X itself.
+   */
+  function checkIdentity(rawProfile, detectedHandle) {
+    if (!isRecord(rawProfile)) {
+      return { ok: false, decision: 'block', reason: 'no-profile' };
+    }
+    return profiles.identityGuard({
+      profile: rawProfile,
+      detectedHandle: detectedHandle,
+    });
+  }
+
   return {
     buildAccountsState,
     addProfile,
     selectProfile,
     updateProfile,
+    checkIdentity,
     toStorageValue,
     exportProfileData,
     importProfileData,
