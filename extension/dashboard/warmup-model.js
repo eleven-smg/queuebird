@@ -182,10 +182,39 @@
     return { plan: checked.plan, performed: usage };
   }
 
+  /**
+   * Records one manual action against a stored `{ plan, performed }` value.
+   *
+   * Returns the next value to persist, or a refusal when there is no readable
+   * plan. `overCap` is reported, not hidden: the record still moves past a
+   * configured cap so the health panel tells the truth.
+   */
+  function recordPerformed(value, action, count, caps) {
+    if (!isRecord(value) || !isRecord(value.plan)) {
+      return { ok: false, value: null, overCap: false, reason: 'no-plan' };
+    }
+    const checked = warmup.recordAction({
+      performed: value.performed,
+      action,
+      count,
+      caps,
+    });
+    if (!checked.ok) {
+      return { ok: false, value: null, overCap: false, reason: checked.reason };
+    }
+    return {
+      ok: true,
+      value: { plan: value.plan, performed: checked.performed },
+      overCap: checked.overCap,
+      reason: OK,
+    };
+  }
+
   return {
     parsePlanText,
     buildWarmupState,
     toStorageValue,
+    recordPerformed,
     planText,
     dayIndex,
     OK,

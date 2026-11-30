@@ -349,6 +349,35 @@ test('the Warm-up plan renders, saves and exports from the active profile', { sk
     assert.ok(download, 'a CSV download should start');
     assert.equal(download.suggestedFilename(), 'queuebird-warmup-alice.csv');
 
+    // Manual check-off records one action locally and updates the allowance.
+    assert.equal(await page.textContent('[data-warmup="follows"]'), '3');
+    await page.locator('[data-warmup-record="posts"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-warmup="posts"]').textContent === '1',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(await page.textContent('#warmup-note'), /Recorded 1 post for @alice/);
+
+    await page.locator('[data-warmup-record="follows"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-warmup="follows"]').textContent === '2',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    let recorded = null;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      recorded = await worker.evaluate(async () => {
+        const record = await chrome.storage.local.get('qb:warmup:alice');
+        return record['qb:warmup:alice'];
+      });
+      if (recorded && recorded.value.performed.follows === 1) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(recorded.value.performed.posts, 5);
+    assert.equal(recorded.value.performed.follows, 1);
+
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
