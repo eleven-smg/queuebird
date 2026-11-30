@@ -1129,6 +1129,40 @@ test('the Settings workspace shows live facts and downloads value-free diagnosti
     assert.equal(JSON.stringify(bundle).includes('displayName'), false);
     assert.match(await page.textContent('#settings-note'), /Stored values were not included/);
 
+    // A backup carries the values; restoring validates the whole file first.
+    await page.locator('[data-backup] summary').click();
+    const [backupDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('[data-backup-download]').click(),
+    ]);
+    const backupText = fs.readFileSync(await backupDownload.path(), 'utf8');
+    const backup = JSON.parse(backupText);
+    assert.equal(backup.kind, 'backup');
+    assert.deepEqual(
+      backup.entries.map((entry) => entry.key),
+      ['log', 'profiles', 'warmup:alice']
+    );
+    assert.match(await page.textContent('[data-backup-note]'), /3 record\(s\)/);
+
+    await page.fill('[data-backup-text]', backupText);
+    await page.locator('[data-backup-restore]').click();
+    await page.waitForFunction(
+      () => /Restored 3 record\(s\)/.test(document.querySelector('[data-backup-note]').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.fill(
+      '[data-backup-text]',
+      JSON.stringify({ product: 'queuebird', kind: 'backup', schema: 2, entries: [] })
+    );
+    await page.locator('[data-backup-restore]').click();
+    await page.waitForFunction(
+      () => /Not restored: empty-backup/.test(document.querySelector('[data-backup-note]').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

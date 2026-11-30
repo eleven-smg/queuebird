@@ -168,6 +168,127 @@ test('diagnostics omit the log when none is stored', () => {
   assert.equal(result.bundle.log, null);
 });
 
+test('buildBackup keeps the qb records, sorted, and copies their values', () => {
+  const entries = {
+    'warmup:alice': { value: { plan: { days: [] }, performed: {} }, revision: 2 },
+    profiles: { value: { profiles: {}, order: [], selected: null }, revision: 1 },
+    'other:thing': { value: { nope: true }, revision: 1 },
+    log: { value: { limit: 300, nextSeq: 1, dropped: 0, entries: [] }, revision: 1 },
+  };
+  const result = model.buildBackup({ now: NOW, entries });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.bundle.schema, model.BACKUP_SCHEMA);
+  assert.equal(result.bundle.kind, 'backup');
+  assert.deepEqual(
+    result.bundle.entries.map((entry) => entry.key),
+    ['log', 'profiles', 'warmup:alice']
+  );
+  assert.deepEqual(result.bundle.entries[2].value, { plan: { days: [] }, performed: {} });
+});
+
+test('buildBackup refuses an unreadable clock and skips malformed records', () => {
+  assert.equal(model.buildBackup({ entries: {} }).reason, 'invalid-now');
+
+  const result = model.buildBackup({
+    now: NOW,
+    entries: { profiles: { value: null, revision: 1 }, log: 'nope' },
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.bundle.entries, []);
+});
+
+test('parseBackup accepts a backup built by buildBackup', () => {
+  const bundle = model.buildBackup({
+    now: NOW,
+    entries: {
+      profiles: { value: { profiles: {}, order: [], selected: null }, revision: 1 },
+      'warmup:alice': { value: { plan: { days: [] }, performed: {} }, revision: 2 },
+    },
+  }).bundle;
+
+  const parsed = model.parseBackup(JSON.stringify(bundle));
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(
+    parsed.entries.map((entry) => entry.key),
+    ['profiles', 'warmup:alice']
+  );
+});
+
+test('parseBackup refuses a foreign, empty or unsupported backup', () => {
+  assert.equal(model.parseBackup(42).reason, 'invalid-input');
+  assert.equal(model.parseBackup('{').reason, 'invalid-json');
+  assert.equal(model.parseBackup('{}').reason, 'invalid-backup');
+  assert.equal(
+    model.parseBackup(
+      JSON.stringify({ product: 'queuebird', kind: 'backup', schema: 99, entries: [] })
+    ).reason,
+    'unsupported-schema'
+  );
+  assert.equal(
+    model.parseBackup(
+      JSON.stringify({ product: 'queuebird', kind: 'backup', schema: 2, entries: [] })
+    ).reason,
+    'empty-backup'
+  );
+});
+
+test('parseBackup names the first bad or duplicate entry', () => {
+  const base = { product: 'queuebird', kind: 'backup', schema: 2 };
+
+  const badKey = model.parseBackup(
+    JSON.stringify({ ...base, entries: [{ key: 'cookies', value: {} }] })
+  );
+  assert.equal(badKey.reason, 'invalid-entry');
+  assert.equal(badKey.index, 0);
+
+  const badValue = model.parseBackup(
+    JSON.stringify({ ...base, entries: [{ key: 'profiles', value: 'nope' }] })
+  );
+  assert.equal(badValue.reason, 'invalid-entry');
+
+  const duplicate = model.parseBackup(
+    JSON.stringify({
+      ...base,
+      entries: [
+        { key: 'profiles', value: {} },
+        { key: 'profiles', value: {} },
+      ],
+    })
+  );
+  assert.equal(duplicate.reason, 'duplicate-key');
+  assert.equal(duplicate.index, 1);
+});
+
+test('parseBackup refuses text over the size cap', () => {
+  assert.equal(
+    model.parseBackup('x'.repeat(model.MAX_BACKUP_TEXT + 1)).reason,
+    'too-large'
+  );
+});
+
+test('planRestore splits additions from revision-safe overwrites', () => {
+  const plan = model.planRestore(
+    { profiles: { value: {}, revision: 4 } },
+    [
+      { key: 'profiles', value: { a: 1 } },
+      { key: 'warmup:alice', value: { b: 2 } },
+    ]
+  );
+
+  assert.equal(plan.ok, true);
+  assert.deepEqual(plan.overwrites, [
+    { key: 'profiles', value: { a: 1 }, expectedRevision: 4 },
+  ]);
+  assert.deepEqual(plan.additions, [
+    { key: 'warmup:alice', value: { b: 2 }, expectedRevision: 0 },
+  ]);
+});
+
+test('planRestore refuses a malformed entry', () => {
+  assert.equal(model.planRestore({}, [null]).reason, 'invalid-entry');
+});
+
 test('buildSettingsState does not mutate its input', () => {
   const source = {
     ping: { ok: true, version: '0.14.0', hydrated: true },

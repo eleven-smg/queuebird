@@ -81,6 +81,12 @@ not tagged yet; a released section is what users actually have.
 - The Settings diagnostics download now includes a value-free summary of the
   local activity log: entry and drop counts plus counts by level and type, never
   messages or data (#93).
+- Settings backup and restore: **Download backup** writes the stored profile
+  book, warm-up plans and activity log to a private local JSON file. Restoring
+  validates the whole file first (schema, product, keys, values, duplicates),
+  then replaces matching keys with their current revision. A bad file writes
+  nothing; a mid-way write failure names the key and how many records were
+  restored. Unlike diagnostics, a backup contains the values (#93).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel

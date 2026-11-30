@@ -596,9 +596,26 @@
           <p class="action-note">A local audit of dashboard changes: profile add/select/edit/import and warm-up save/check-off. No captions, links or credentials are stored.</p>
         </details>
 
+        <details class="advanced" data-backup>
+          <summary>Backup and restore</summary>
+          <div class="button-row">
+            <button class="button button-secondary" type="button" data-backup-download>Download backup</button>
+          </div>
+          <p class="action-note">A local JSON file with the stored profile book, warm-up plans and activity log. Unlike diagnostics, a backup contains the values, so keep it private.</p>
+          <label class="field">
+            <span>Paste a backup to restore</span>
+            <textarea rows="4" data-backup-text placeholder="Paste the backup JSON here"></textarea>
+          </label>
+          <div class="button-row">
+            <button class="button button-secondary" type="button" data-backup-restore>Restore backup</button>
+          </div>
+          <p class="action-note" data-backup-note role="status"></p>
+          <p class="action-note">Restoring validates the whole file before writing and replaces matching keys with their current revision. A bad file writes nothing.</p>
+        </details>
+
         <details class="advanced">
           <summary>About this build</summary>
-          <p class="note">The extension is unpacked and dry-run only. Live posting and settings import/export are not wired in this build. The activity log above is local to this browser profile.</p>
+          <p class="note">The extension is unpacked and dry-run only. Live posting is not wired in this build. The activity log and backup are local to this browser profile.</p>
         </details>
       </section>
     </main>

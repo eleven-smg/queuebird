@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 589 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 597 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; first tag `v0.14.0` pending |
 
@@ -206,8 +206,8 @@ save, defaults to dry-run and records audit entries is ready in
 | Probe | Read-only checks for composer insert, schedule button/dialog and oEmbed | Shipped | Downloads `xbs-probe.json` |
 | Inspect | Read-only DOM dump for selector repair | Shipped | Downloads `xbs-inspect.json` |
 | Version | `@version` in the header and a panel readout from `GM_info.script.version` | Shipped | Channel still not shown in the panel |
-| Settings workspace | The workspace shows the live version, channel, storage-key count, locked dry-run, active profile and zone, plus a local activity log that can be cleared | Partial | `extension/dashboard/settings-model.js` (8 tests), `extension/dashboard/audit-model.js` (7 tests) + `browser-smoke/extension.cjs` (#93); settings import/export is not wired |
-| Diagnostics bundle | One download with log, version, selectors and probe | Partial | The Settings download carries version, hydration, key names, profile count, active handle and a value-free log summary (counts by level and type), never stored values or messages (#93); selectors and probe pending |
+| Settings workspace | The workspace shows the live version, channel, storage-key count, locked dry-run, active profile and zone, plus a local activity log that can be cleared | Partial | `extension/dashboard/settings-model.js` (20 tests), `extension/dashboard/audit-model.js` (7 tests) + `browser-smoke/extension.cjs` (#93); backup export/restore is wired, selectors and probe are not |
+| Diagnostics bundle | One download with log, version, selectors and probe | Partial | The Settings download carries version, hydration, key names, profile count, active handle and a value-free log summary (counts by level and type), never stored values or messages (#93); a separate user-initiated backup carries the stored values, and selectors/probe are pending |
 | Release channel | Stable (`main`) and auto-mirrored `preview` branch, changelog, tagged releases | Partial | Workflows in `.github/workflows/`; first tag pending (#89) |
 | License | No `LICENSE` file | Blocked | Owner decision |
 
