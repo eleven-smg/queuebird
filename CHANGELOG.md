@@ -69,6 +69,10 @@ not tagged yet; a released section is what users actually have.
   circuit-breaker state, and a "check one more" preview that reports allow or
   deny with the reason and remaining allowance. It records nothing and cannot
   raise a cap; automated enforcement is still unwired (#95).
+- Identity check in the Publish workspace: the handle shown on the X tab is
+  compared with the active profile through `core/profiles.js` `identityGuard`.
+  A missing, mismatched or unknown identity is named and says publishing would
+  be refused; a match reads `confirmed`. It does not read X itself (#94).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel

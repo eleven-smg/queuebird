@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | #95 guardrails panel | `feat/95-guardrails` | `extension/`, `docs/prototype/`, `browser-smoke/` | active |
+| **O** | OpenCode (this session) | #94 identity check in Publish | `feat/94-identity` | `extension/`, `docs/prototype/`, `browser-smoke/` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -108,3 +108,4 @@ PR merges or the claim is released.
 | #95 | O | 2026-11-30 | `feat/95-checkoff` | Manual warm-up check-off through core/warmup.js recordAction; merged 19de11a (#169) |
 | #95 | O | 2026-11-30 | `feat/95-guardrails` | Guardrails panel: policy, breaker and checkAction preview |
 | #94 | O | 2026-11-30 | `feat/94-profile-settings` | Accounts profile settings editor (zone/limits) and all-or-nothing import of a pasted export |
+| #94 | O | 2026-11-30 | `feat/94-identity` | Publish identity check against the active profile through core/profiles.js |

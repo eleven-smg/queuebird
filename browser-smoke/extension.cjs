@@ -737,6 +737,26 @@ test('the Publish workspace builds, invalidates and clears a preview', { skip },
     );
     assert.equal(await page.textContent('[data-publish-body]'), 'Build a preview to see the exact payload.');
 
+    // The identity line checks the detected handle against the active profile.
+    await page.fill('[data-publish-identity]', 'alice');
+    await page.waitForFunction(
+      () => /confirmed @alice/.test(document.getElementById('publish-identity').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.fill('[data-publish-identity]', 'bob');
+    await page.waitForFunction(
+      () => /blocked \(identity-mismatch\)/.test(document.getElementById('publish-identity').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.fill('[data-publish-identity]', '');
+    await page.waitForFunction(
+      () => /enter the handle/.test(document.getElementById('publish-identity').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

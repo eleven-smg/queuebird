@@ -140,8 +140,8 @@ dashboard and checks that:
 - a fresh install can add its first profile and save its first plan, with the
   missing records treated as empty rather than unreadable;
 - the Publish workspace builds a preview from the form, resolves the wall clock
-  in the profile timezone, marks an edited preview stale, names a bad link and
-  clears the card;
+  in the profile timezone, marks an edited preview stale, names a bad link,
+  clears the card, and checks the detected handle against the active profile;
 - the Cleanup workspace previews a pasted scan, counts actionable and blocked
   items, names an unverified save, rejects a malformed line with its number and
   clears the card;

@@ -462,9 +462,14 @@
             <label class="field">When
               <input type="datetime-local" data-publish-at>
             </label>
+            <label class="field">Detected handle on this X tab
+              <input type="text" data-publish-identity maxlength="16" autocomplete="off" spellcheck="false" placeholder="handle">
+            </label>
           </div>
           <p class="action-note">Preview only. The link must be an absolute http(s) URL; nothing is posted.</p>
         </form>
+
+        <p class="action-note" id="publish-identity" role="status"></p>
 
         <p class="action-note" id="publish-note" role="status"></p>
 

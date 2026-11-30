@@ -279,3 +279,34 @@ test('importProfileData refuses a corrupt book, non-text and oversize text', () 
     'too-large'
   );
 });
+
+test('checkIdentity allows the matching detected handle', () => {
+  const profile = profiles.getProfile(bookWith(['alice']), 'alice').profile;
+
+  assert.deepEqual(accounts.checkIdentity(profile, 'alice'), {
+    ok: true,
+    decision: 'allow',
+    reason: 'ok',
+  });
+  assert.equal(accounts.checkIdentity(profile, '@Alice').ok, true);
+});
+
+test('checkIdentity blocks a missing, mismatched or unknown profile', () => {
+  const profile = profiles.getProfile(bookWith(['alice']), 'alice').profile;
+
+  assert.equal(accounts.checkIdentity(profile, '').reason, 'identity-unconfirmed');
+  assert.equal(accounts.checkIdentity(profile, 'bob').reason, 'identity-mismatch');
+  assert.equal(
+    accounts.checkIdentity({ ...profile, status: 'unknown' }, 'alice').reason,
+    'profile-unknown'
+  );
+  assert.equal(accounts.checkIdentity(null, 'alice').reason, 'no-profile');
+});
+
+test('checkIdentity lets a paused profile through but still needs the handle', () => {
+  const profile = profiles.getProfile(bookWith(['alice']), 'alice').profile;
+  const paused = { ...profile, status: 'paused' };
+
+  assert.equal(accounts.checkIdentity(paused, 'alice').ok, true);
+  assert.equal(accounts.checkIdentity(paused, 'bob').reason, 'identity-mismatch');
+});
