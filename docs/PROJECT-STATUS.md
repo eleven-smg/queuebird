@@ -16,7 +16,7 @@ and the legacy issue queue remain as history, not as the current plan.
 | Unit tests | 597 Node tests passing + 43 in-panel self-tests | `npm test` |
 | Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
 | CI | `verify` required on `main`, about 10 s | `.github/workflows/ci.yml` |
-| Release | Tag-triggered release workflow, changelog and a panel version readout; first tag `v0.14.0` is created after this snapshot | #89 |
+| Release | Tag-triggered release workflow, changelog and a panel version readout; `v0.14.0` and `v0.15.0` published | #89 |
 | License | MIT | `LICENSE` (#113) |
 | Backlog | 13 trackers + #30; 59 legacy issues closed as superseded (#99) | `docs/LEGACY-MAP.md` |
 | Board | *Queuebird* (project #1) with milestones M0–M7 | GitHub Projects |
@@ -127,10 +127,11 @@ Consequences:
    userscript (#103, #91 phase 3b), which needs a browser check.
 5. Done: the dashboard shell and Accounts workspace (#93, #94), the warm-up
    plan editor (#95), the publish preview (#96), the cleanup preview (#97), the
-   Plan workspace preview and Settings diagnostics (#93) and the release
-   workflow and first tag (#89, `v0.14.0`). Next: the Sources and Library
-   workspaces (#93), rate-limit wiring (#95), scan persistence and execution
-   (#97) and the userscript integration (#103).
+   Plan workspace preview, Settings diagnostics, backup/restore and the local
+   activity log (#93) and the release workflow with tags `v0.14.0` and `v0.15.0`
+   (#89). Next: the Sources and Library workspaces (#93), rate-limit wiring
+   (#95), scan persistence and execution (#97) and the userscript integration
+   (#103).
 
 Nothing in `core/` has been exercised against live X yet. Composer, picker
 timezone and multi-account switching stay unverified until the owner runs them.
