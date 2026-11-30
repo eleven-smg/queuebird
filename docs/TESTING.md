@@ -153,6 +153,8 @@ dashboard and checks that:
   no stored values and whose log summary carries counts but no messages;
 - the Settings workspace shows a seeded activity entry, clears it, and the
   stored log keeps its sequence with no entries;
+- the Settings workspace downloads a backup with the stored values, restores it,
+  and refuses an empty backup without writing;
 - the console and page report no errors.
 
 `browser-smoke/accessibility.cjs` is the recorded check for the #93 shell

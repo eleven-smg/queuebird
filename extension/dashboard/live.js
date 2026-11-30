@@ -915,6 +915,109 @@
     });
   }
 
+  function setBackupNote(text) {
+    var node = document.querySelector('[data-backup-note]');
+    if (node) node.textContent = text;
+  }
+
+  function onSettingsBackup() {
+    if (!settingsModel) return;
+
+    collect().then(function (snapshot) {
+      var result = settingsModel.buildBackup({
+        now: Date.now(),
+        entries: snapshot.entries,
+      });
+      if (!result.ok) {
+        setBackupNote('Backup could not be built.');
+        return;
+      }
+
+      download(
+        'queuebird-backup.json',
+        JSON.stringify(result.bundle, null, 2),
+        'application/json'
+      );
+      setBackupNote(
+        'Backup downloaded with ' +
+          result.bundle.entries.length +
+          ' record(s). Keep it private; it contains stored values.'
+      );
+    });
+  }
+
+  function onSettingsRestore() {
+    if (!settingsModel) return;
+
+    var textarea = document.querySelector('[data-backup-text]');
+    var parsed = settingsModel.parseBackup(textarea ? textarea.value : '');
+    if (!parsed.ok) {
+      setBackupNote(
+        'Not restored: ' +
+          parsed.reason +
+          (parsed.index === null || parsed.index === undefined
+            ? ''
+            : ' at entry ' + parsed.index) +
+          '.'
+      );
+      return;
+    }
+
+    collect().then(function (snapshot) {
+      var plan = settingsModel.planRestore(snapshot.entries, parsed.entries);
+      if (!plan.ok) {
+        setBackupNote('Not restored: ' + plan.reason + '.');
+        return;
+      }
+
+      var writes = plan.additions.concat(plan.overwrites);
+      var done = 0;
+      var failed = null;
+      var chain = Promise.resolve();
+
+      writes.forEach(function (entry) {
+        chain = chain.then(function () {
+          if (failed) return;
+          return send({
+            type: messages.TYPES.WRITE,
+            key: entry.key,
+            value: entry.value,
+            expectedRevision: entry.expectedRevision,
+          }).then(function (written) {
+            if (written && written.ok === true) {
+              done += 1;
+            } else {
+              failed =
+                entry.key + ' (' + ((written && written.reason) || 'unknown error') + ')';
+            }
+          });
+        });
+      });
+
+      return chain.then(function () {
+        if (failed) {
+          setBackupNote(
+            'Restored ' +
+              done +
+              ' of ' +
+              writes.length +
+              ' record(s); stopped at ' +
+              failed +
+              '.'
+          );
+          refresh();
+          return;
+        }
+        if (textarea) textarea.value = '';
+        setBackupNote('Restored ' + done + ' record(s).');
+        recordAudit('backup-restored', 'info', 'Restored ' + done + ' record(s)', {
+          count: done,
+        });
+        refresh();
+      });
+    });
+  }
+
   function renderAudit(snapshot) {
     if (!audit) return;
     var list = document.querySelector('[data-audit-list]');
@@ -993,6 +1096,12 @@
 
     var clear = document.querySelector('[data-audit-clear]');
     if (clear) clear.addEventListener('click', onAuditClear);
+
+    var backup = document.querySelector('[data-backup-download]');
+    if (backup) backup.addEventListener('click', onSettingsBackup);
+
+    var restore = document.querySelector('[data-backup-restore]');
+    if (restore) restore.addEventListener('click', onSettingsRestore);
   }
 
   function bindPublish() {
