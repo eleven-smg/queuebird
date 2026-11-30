@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 564 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 567 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; first tag `v0.14.0` pending |
 
@@ -50,9 +50,9 @@ copies keep auto-updating.
 | Per-account pool | Namespaces queue, posted IDs and last-harvest by `::handle` | Shipped, unverified | Real switching untested (#5, #94) |
 | Legacy pool migration | One-time move of the old shared pool into the first detected account | Shipped | `migrateLegacyPool()` |
 | Unknown identity fallback | Falls back to the shared key instead of guessing | Shipped, risky | Should block, not share (#4) |
-| Profile model and identity guard | Validated profiles; blocks unknown or mismatched identity; scoped keys with no shared fallback; ordered profile book with selection and export/import | Module ready | `core/profiles.js`, 51 tests (#94); book persists through `adapters/userscript/profiles.js` (26 tests); the dashboard switcher and profile editor are wired |
+| Profile model and identity guard | Validated profiles; blocks unknown or mismatched identity; scoped keys with no shared fallback; ordered profile book with selection and export/import | Module ready | `core/profiles.js`, 51 tests (#94); book persists through `adapters/userscript/profiles.js` (26 tests); the dashboard switcher, profile editor and profile import are wired |
 | Visible-account guard | Stops actions when the visible account cannot be confirmed; detects A→B→A | Experimental | `0.13.1-test.4+` |
-| Profile list / switch UI | Dashboard Accounts workspace lists stored profiles, shows the active one in the status strip, and adds/switches through the worker with an expected revision | Partial | `extension/dashboard/accounts-model.js` (16 tests) + `browser-smoke/extension.cjs`; creation, switching and editing the zone/limits verified in headless Chromium (#94) |
+| Profile list / switch UI | Dashboard Accounts workspace lists stored profiles, shows the active one in the status strip, and adds/switches through the worker with an expected revision | Partial | `extension/dashboard/accounts-model.js` (19 tests) + `browser-smoke/extension.cjs`; creation, switching, editing the zone/limits and importing a pasted export verified in headless Chromium (#94) |
 | Warm-up plan and guardrails | Per-day targets, allowance capped by profile limits, risk level, CSV report | Partial | `core/warmup.js`, 26 tests; `extension/dashboard/warmup-model.js` (17 tests); the Accounts plan editor saves/exports and the manual Record post/reply/follow check-off writes locally in `browser-smoke/extension.cjs` (#95); automated enforcement of caps is not wired |
 | Account health | Risk level, remaining allowance, recent failures | Partial | `core/warmup.js`; the dashboard shows risk level and remaining allowance, recent failures are not surfaced (#95) |
 

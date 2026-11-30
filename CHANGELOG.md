@@ -59,6 +59,11 @@ not tagged yet; a released section is what users actually have.
   worker with `expectedRevision`. Everything else (handle, name, creation time,
   stage, status) is carried through unchanged, and a bad zone or limit is
   refused instead of normalised (#94).
+- Profile import in the Accounts workspace: a pasted export is parsed and
+  merged all-or-nothing through `core/profiles.js`. A malformed entry, an
+  unsupported version, an existing handle or an oversized payload refuses the
+  whole import and leaves the stored book untouched; the count and the first
+  bad entry are named (#94).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel

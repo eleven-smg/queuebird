@@ -128,6 +128,8 @@ dashboard and checks that:
   profile, adds a profile and keeps the selection, edits the active profile's
   timezone and daily limits, refuses a bad zone without touching the stored
   record, and leaves other profiles alone, with no console errors;
+- the Accounts workspace imports a pasted profile export, selects the imported
+  profile and refuses a duplicate handle without writing;
 - the Warm-up plan editor renders the stored plan, saves a replacement through
   the worker while keeping recorded usage, exports a CSV named after the
   active profile, and records one post and one follow by hand, updating the
