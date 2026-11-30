@@ -29,6 +29,7 @@
   var warmupNoteUntil = 0;
   var publishProfile = null;
   var planProfile = null;
+  var profileEditHandle = null;
 
   function send(message) {
     return new Promise(function (resolve) {
@@ -158,6 +159,84 @@
     }
 
     return state;
+  }
+
+  function setProfileEditNote(text) {
+    var node = document.getElementById('profile-edit-note');
+    if (node) node.textContent = text;
+  }
+
+  function renderProfileEdit(accountsState) {
+    var form = document.querySelector('[data-profile-edit-form]');
+    if (!form) return;
+
+    var active = accountsState && accountsState.active;
+    var blocked = !accountsState || accountsState.state === accounts.CORRUPT;
+    var fields = form.querySelectorAll('input');
+    Array.prototype.forEach.call(fields, function (field) {
+      field.disabled = blocked || !active;
+    });
+
+    if (!active) {
+      profileEditHandle = null;
+      setProfileEditNote(
+        blocked ? 'Stored profiles could not be read.' : 'Choose a profile to edit.'
+      );
+      return;
+    }
+
+    if (profileEditHandle === active.handle) return;
+    profileEditHandle = active.handle;
+
+    var timezone = document.querySelector('[data-profile-edit-timezone]');
+    var posts = document.querySelector('[data-profile-edit-posts]');
+    var replies = document.querySelector('[data-profile-edit-replies]');
+    var follows = document.querySelector('[data-profile-edit-follows]');
+    if (timezone) timezone.value = active.timezone;
+    if (posts) posts.value = String(active.limits.posts);
+    if (replies) replies.value = String(active.limits.replies);
+    if (follows) follows.value = String(active.limits.follows);
+    setProfileEditNote('Editing @' + active.handle + '.');
+  }
+
+  function onProfileSave(event) {
+    event.preventDefault();
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setProfileEditNote('Choose a profile first.');
+        return;
+      }
+
+      readProfiles().then(function (record) {
+        if (!record.ok || record.missing) {
+          setProfileEditNote('Cannot save: stored profiles are unreadable.');
+          return;
+        }
+
+        var timezone = document.querySelector('[data-profile-edit-timezone]');
+        var posts = document.querySelector('[data-profile-edit-posts]');
+        var replies = document.querySelector('[data-profile-edit-replies]');
+        var follows = document.querySelector('[data-profile-edit-follows]');
+
+        var result = accounts.updateProfile(record.value, profile.handle, {
+          timezone: timezone ? timezone.value : '',
+          limits: {
+            posts: posts ? Number(posts.value) : NaN,
+            replies: replies ? Number(replies.value) : NaN,
+            follows: follows ? Number(follows.value) : NaN,
+          },
+        });
+
+        if (!result.ok) {
+          setProfileEditNote('Not saved: ' + result.reason + '.');
+          return;
+        }
+
+        writeProfiles(result.book, record.revision).then(function (saved) {
+          if (saved) setProfileEditNote('Saved @' + profile.handle + '.');
+        });
+      });
+    });
   }
 
   function renderWarmup(snapshot, accountsState) {
@@ -813,6 +892,7 @@
       .then(function (snapshot) {
         render(model.buildDashboardState(snapshot));
         var accountsState = renderAccounts(snapshot);
+        renderProfileEdit(accountsState);
         renderWarmup(snapshot, accountsState);
         renderPublish(accountsState);
         renderPlan(accountsState);
@@ -1145,6 +1225,9 @@
         onWarmupRecord(button.getAttribute('data-warmup-record'));
       });
     });
+
+    var editForm = document.querySelector('[data-profile-edit-form]');
+    if (editForm) editForm.addEventListener('submit', onProfileSave);
   }
 
   function mount() {

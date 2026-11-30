@@ -111,6 +111,31 @@
           <p class="action-note">Manual check-off for activity done outside the tool. Stored locally; nothing is posted or followed.</p>
         </details>
 
+        <details class="advanced" data-profile-edit>
+          <summary>Profile settings</summary>
+          <form class="publish-form" data-profile-edit-form>
+            <div class="control-grid">
+              <label class="field">Timezone
+                <input type="text" name="timezone" data-profile-edit-timezone spellcheck="false" placeholder="Africa/Lagos">
+              </label>
+              <label class="field">Posts per day
+                <input type="number" name="posts" data-profile-edit-posts min="0" step="1">
+              </label>
+              <label class="field">Replies per day
+                <input type="number" name="replies" data-profile-edit-replies min="0" step="1">
+              </label>
+              <label class="field">Follows per day
+                <input type="number" name="follows" data-profile-edit-follows min="0" step="1">
+              </label>
+            </div>
+            <div class="button-row">
+              <button class="button button-secondary" type="submit">Save profile</button>
+            </div>
+            <p class="action-note">0 means not configured. Stored locally; changing limits does not touch X.</p>
+          </form>
+          <p class="action-note" id="profile-edit-note" role="status"></p>
+        </details>
+
         <details class="advanced">
           <summary>Advanced</summary>
           <div class="button-row">

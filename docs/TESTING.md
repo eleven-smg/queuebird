@@ -125,7 +125,9 @@ dashboard and checks that:
 - the status line leaves "Loading storage" on its own once the storage mirror
   hydrates, without a reload or a storage change;
 - the Accounts workspace renders a seeded profile book, switches the active
-  profile, adds a profile and keeps the selection, with no console errors;
+  profile, adds a profile and keeps the selection, edits the active profile's
+  timezone and daily limits, refuses a bad zone without touching the stored
+  record, and leaves other profiles alone, with no console errors;
 - the Warm-up plan editor renders the stored plan, saves a replacement through
   the worker while keeping recorded usage, exports a CSV named after the
   active profile, and records one post and one follow by hand, updating the

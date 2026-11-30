@@ -145,6 +145,51 @@
   }
 
   /**
+   * Updates the editable fields of one profile: timezone and daily limits.
+   *
+   * Everything else (handle, display name, creation time, stage, status) is
+   * carried through unchanged, so this cannot silently un-pause an account.
+   * `core/profiles.js` validates the zone and the limits; a bad value is
+   * refused instead of normalised.
+   */
+  function updateProfile(rawBook, handle, changes) {
+    const current = profiles.readProfileBook(rawBook);
+    if (current === null) {
+      return { ok: false, book: null, reason: CORRUPT };
+    }
+
+    const found = profiles.getProfile(current, handle);
+    if (!found.ok) {
+      return { ok: false, book: null, reason: found.reason };
+    }
+
+    const source = isRecord(changes) ? changes : {};
+    const built = profiles.createProfile({
+      handle: found.profile.handle,
+      displayName: found.profile.displayName,
+      timezone:
+        source.timezone === undefined ? found.profile.timezone : source.timezone,
+      createdAt: found.profile.createdAt,
+      warmupStage: found.profile.warmupStage,
+      limits: source.limits === undefined ? found.profile.limits : source.limits,
+      status: found.profile.status,
+    });
+    if (!built.ok) {
+      return { ok: false, book: null, reason: built.reason };
+    }
+
+    return {
+      ok: true,
+      book: {
+        profiles: { ...current.profiles, [built.profile.handle]: built.profile },
+        order: current.order.slice(),
+        selected: current.selected,
+      },
+      reason: OK,
+    };
+  }
+
+  /**
    * The JSON-safe value to persist. The internal book shape is what
    * `readProfileBook` accepts, so hydration can stay strict.
    */
@@ -169,6 +214,7 @@
     buildAccountsState,
     addProfile,
     selectProfile,
+    updateProfile,
     toStorageValue,
     exportProfileData,
     emptyBook,

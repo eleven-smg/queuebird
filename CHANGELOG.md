@@ -54,6 +54,11 @@ not tagged yet; a released section is what users actually have.
   `core/warmup.js`, with `expectedRevision`. The allowance updates, and going
   over a configured cap is reported rather than blocked, so the health panel
   stays truthful. Nothing is posted or followed (#95).
+- Profile settings in the Accounts workspace: the active profile's IANA zone
+  and daily posts/replies/follows limits are editable and saved through the
+  worker with `expectedRevision`. Everything else (handle, name, creation time,
+  stage, status) is carried through unchanged, and a bad zone or limit is
+  refused instead of normalised (#94).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel

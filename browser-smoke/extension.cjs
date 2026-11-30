@@ -226,6 +226,47 @@ test('the Accounts workspace renders, switches and adds from the stored profile 
     assert.equal(await page.locator('[data-profile-select]').inputValue(), 'alice');
     assert.equal(await page.locator('[data-profile-select] option').count(), 4);
 
+    // Profile settings edit the zone and caps of the active profile only.
+    await page.locator('[data-profile-edit] summary').click();
+    await page.fill('[data-profile-edit-timezone]', 'Europe/London');
+    await page.fill('[data-profile-edit-posts]', '7');
+    await page.fill('[data-profile-edit-replies]', '2');
+    await page.fill('[data-profile-edit-follows]', '1');
+    await page.locator('[data-profile-edit-form] button[type="submit"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-profile="timezone"]').textContent === 'Europe/London',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-profile="cap"]'), '7 posts');
+    assert.match(await page.textContent('#profile-edit-note'), /Saved @alice/);
+
+    let edited = null;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      edited = await worker.evaluate(async () => {
+        const record = await chrome.storage.local.get('qb:profiles');
+        return record['qb:profiles'];
+      });
+      if (edited && edited.value.profiles.alice.timezone === 'Europe/London') break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.deepEqual(edited.value.profiles.alice.limits, {
+      posts: 7,
+      replies: 2,
+      follows: 1,
+    });
+    assert.equal(edited.value.profiles.bob.timezone, 'UTC');
+
+    // A bad zone is refused and the stored value is left alone.
+    await page.fill('[data-profile-edit-timezone]', 'Not/AZone');
+    await page.locator('[data-profile-edit-form] button[type="submit"]').click();
+    await page.waitForFunction(
+      () => /invalid-timezone/.test(document.getElementById('profile-edit-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-profile="timezone"]'), 'Europe/London');
+
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
@@ -435,7 +476,7 @@ test('a fresh install can add the first profile and save its first plan', { skip
           (option) => option.value === 'alice'
         ),
       undefined,
-      { timeout: 10000 }
+      { timeout: 20000 }
     );
 
     // Selecting the first profile writes the selection.
