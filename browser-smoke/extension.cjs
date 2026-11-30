@@ -326,6 +326,56 @@ test('the Accounts workspace renders, switches and adds from the stored profile 
     );
     assert.equal(await page.locator('[data-profile-select]').inputValue(), 'dave');
 
+    // Guardrails show the effective policy and preview a decision.
+    await page.locator('[data-guardrails] summary').click();
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-guardrails-rows] tr').length === 4,
+      undefined,
+      { timeout: 10000 }
+    );
+    const firstRow = await page.locator('[data-guardrails-rows] tr').first().textContent();
+    assert.match(firstRow, /posts/);
+    assert.match(firstRow, /48/);
+    assert.match(firstRow, /uncapped/);
+
+    await page.selectOption('[data-guardrails-action]', 'posts');
+    await page.fill('[data-guardrails-day]', '40');
+    await page.fill('[data-guardrails-run]', '0');
+    await page.locator('[data-guardrails-check] button[type="submit"]').click();
+    await page.waitForFunction(
+      () => /Allowed\. Remaining today: 8/.test(document.getElementById('guardrails-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.fill('[data-guardrails-day]', '48');
+    await page.locator('[data-guardrails-check] button[type="submit"]').click();
+    await page.waitForFunction(
+      () => /Denied: day-cap/.test(document.getElementById('guardrails-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.selectOption('[data-guardrails-action]', 'likes');
+    await page.fill('[data-guardrails-day]', '0');
+    await page.fill('[data-guardrails-last]', '0');
+    await page.locator('[data-guardrails-check] button[type="submit"]').click();
+    await page.waitForFunction(
+      () => /Denied: spacing/.test(document.getElementById('guardrails-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.fill('[data-guardrails-last]', '');
+    await page.fill('[data-guardrails-failures]', '3');
+    await page.selectOption('[data-guardrails-action]', 'posts');
+    await page.locator('[data-guardrails-check] button[type="submit"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-guardrails="breaker"]').textContent === 'open',
+      undefined,
+      { timeout: 10000 }
+    );
+
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

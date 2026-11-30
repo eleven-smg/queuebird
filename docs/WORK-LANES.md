@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | #94 profile settings editor | `feat/94-profile-settings` | `extension/`, `docs/prototype/`, `browser-smoke/` | active |
+| **O** | OpenCode (this session) | #95 guardrails panel | `feat/95-guardrails` | `extension/`, `docs/prototype/`, `browser-smoke/` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -105,5 +105,6 @@ PR merges or the claim is released.
 |---|---|---|---|---|
 | #97 | O | 2026-11-30 | `feat/97-cleanup-preview` | Cleanup workspace dry-run preview from core/cleanup.js; merged 7accbfd (#166), execution still open |
 | #93 | O | 2026-11-30 | `feat/93-workspaces` | Plan workspace preview and Settings diagnostics; merged 9fb56c1/f4371dd, Sources and Library still need harvest |
-| #95 | O | 2026-11-30 | `feat/95-checkoff` | Manual warm-up check-off through core/warmup.js recordAction |
+| #95 | O | 2026-11-30 | `feat/95-checkoff` | Manual warm-up check-off through core/warmup.js recordAction; merged 19de11a (#169) |
+| #95 | O | 2026-11-30 | `feat/95-guardrails` | Guardrails panel: policy, breaker and checkAction preview |
 | #94 | O | 2026-11-30 | `feat/94-profile-settings` | Accounts profile settings editor (zone/limits) and all-or-nothing import of a pasted export |
