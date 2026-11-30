@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Queuebird",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Plan and publish X posts with the native scheduler.",
   "minimum_chrome_version": "102",
   "permissions": ["storage"],

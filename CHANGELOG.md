@@ -9,6 +9,10 @@ not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
+No unreleased changes yet.
+
+## [0.15.0] - 2026-11-30
+
 ### Added
 
 - Accounts workspace wired to the stored profile book

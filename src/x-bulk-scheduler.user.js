@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Queuebird
 // @namespace    x-bulk-scheduler
-// @version      0.14.0
+// @version      0.15.0
 // @description  Collect video links from X bookmarks and Likes, keep a per-account library, and drive X's native scheduler. Mobile-friendly (Firefox Android + Tampermonkey).
 // @updateURL    https://raw.githubusercontent.com/eleven-smg/queuebird/main/src/x-bulk-scheduler.user.js
 // @downloadURL  https://raw.githubusercontent.com/eleven-smg/queuebird/main/src/x-bulk-scheduler.user.js
@@ -17,7 +17,7 @@
 // ==/UserScript==
 
 /*
- * STATUS: v0.14.0 (Queuebird) — dry-run harvest confirmed on-device (11 links exported).
+ * STATUS: v0.15.0 (Queuebird) — dry-run harvest confirmed on-device (11 links exported).
  * This build fixes what that run exposed:
  *  - Bookmarks/Likes moved to the unified History page (x.com/i/history[/likes]).
  *  - Wrapper links: a bookmarked/liked post that only EMBEDS another post's video
