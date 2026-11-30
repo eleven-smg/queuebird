@@ -78,6 +78,9 @@ not tagged yet; a released section is what users actually have.
   The Settings workspace lists the newest entries, reports the count and dropped
   entries, and can clear the list while keeping the sequence. No captions, links
   or credentials are stored (#93).
+- The Settings diagnostics download now includes a value-free summary of the
+  local activity log: entry and drop counts plus counts by level and type, never
+  messages or data (#93).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel

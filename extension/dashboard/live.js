@@ -885,6 +885,7 @@
         accounts: accountsState,
       });
 
+      var logEntry = snapshot.entries ? snapshot.entries.log : null;
       var result = settingsModel.buildDiagnostics({
         now: Date.now(),
         version: state.version,
@@ -893,6 +894,7 @@
         keys: Object.keys(snapshot.entries),
         profileCount: state.profileCount,
         activeHandle: active ? active.handle : null,
+        log: logEntry && logEntry.value ? logEntry.value : null,
       });
 
       if (!result.ok) {

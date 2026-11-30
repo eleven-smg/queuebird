@@ -58,6 +58,33 @@
    * `now` is epoch milliseconds. Key names are sorted for a stable diff; the
    * values behind them are never read.
    */
+  /**
+   * Counts entries by level and type without copying messages or data.
+   * The diagnostics bundle can say how much is logged, never what was said.
+   */
+  function summarizeLog(value) {
+    if (!isRecord(value) || !Array.isArray(value.entries)) return null;
+
+    const levels = {};
+    const types = {};
+    for (const entry of value.entries) {
+      if (!isRecord(entry)) continue;
+      if (typeof entry.level === 'string' && entry.level.length > 0) {
+        levels[entry.level] = (levels[entry.level] || 0) + 1;
+      }
+      if (typeof entry.type === 'string' && entry.type.length > 0) {
+        types[entry.type] = (types[entry.type] || 0) + 1;
+      }
+    }
+
+    return {
+      entries: Number.isInteger(value.total) ? value.total : value.entries.length,
+      dropped: Number.isInteger(value.dropped) ? value.dropped : 0,
+      levels,
+      types,
+    };
+  }
+
   function buildDiagnostics(source) {
     if (!isRecord(source)) return { ok: false, reason: INVALID, bundle: null };
     if (typeof source.now !== 'number' || !Number.isFinite(source.now)) {
@@ -90,9 +117,10 @@
           count: Number.isInteger(source.profileCount) ? source.profileCount : 0,
           active: readString(source.activeHandle) ? '@' + source.activeHandle : null,
         },
+        log: summarizeLog(source.log),
       },
     };
   }
 
-  return { buildSettingsState, buildDiagnostics, OK, INVALID, UNKNOWN };
+  return { buildSettingsState, buildDiagnostics, summarizeLog, OK, INVALID, UNKNOWN };
 });
