@@ -136,6 +136,20 @@
           <p class="action-note" id="profile-edit-note" role="status"></p>
         </details>
 
+        <details class="advanced" data-profile-import>
+          <summary>Import profiles</summary>
+          <form class="publish-form" data-profile-import-form>
+            <label class="field">Paste a Queuebird profile export
+              <textarea name="payload" data-profile-import-text rows="5" spellcheck="false" placeholder="{ &quot;version&quot;: 1, &quot;profiles&quot;: [ ... ] }"></textarea>
+            </label>
+            <div class="button-row">
+              <button class="button button-secondary" type="submit">Import</button>
+            </div>
+            <p class="action-note">All-or-nothing: a bad entry or an existing handle refuses the whole import. Stored locally; nothing is sent to X.</p>
+          </form>
+          <p class="action-note" id="profile-import-note" role="status"></p>
+        </details>
+
         <details class="advanced">
           <summary>Advanced</summary>
           <div class="button-row">

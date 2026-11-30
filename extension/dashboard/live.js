@@ -239,6 +239,40 @@
     });
   }
 
+  function setProfileImportNote(text) {
+    var node = document.getElementById('profile-import-note');
+    if (node) node.textContent = text;
+  }
+
+  function onProfileImport(event) {
+    event.preventDefault();
+    var textarea = document.querySelector('[data-profile-import-text]');
+    var text = textarea ? textarea.value : '';
+
+    readProfiles().then(function (record) {
+      if (!record.ok) {
+        setProfileImportNote('Cannot import: stored profiles are unreadable.');
+        return;
+      }
+
+      var book = record.missing ? accounts.emptyBook() : record.value;
+      var result = accounts.importProfileData(book, text);
+      if (!result.ok) {
+        var where =
+          typeof result.index === 'number' ? ' at entry ' + (result.index + 1) : '';
+        setProfileImportNote('Not imported' + where + ': ' + result.reason + '.');
+        return;
+      }
+
+      writeProfiles(result.book, record.revision).then(function (saved) {
+        if (saved) {
+          if (textarea) textarea.value = '';
+          setProfileImportNote('Imported ' + result.added + ' profile(s).');
+        }
+      });
+    });
+  }
+
   function renderWarmup(snapshot, accountsState) {
     if (!warmupModel) return;
 
@@ -1228,6 +1262,9 @@
 
     var editForm = document.querySelector('[data-profile-edit-form]');
     if (editForm) editForm.addEventListener('submit', onProfileSave);
+
+    var importForm = document.querySelector('[data-profile-import-form]');
+    if (importForm) importForm.addEventListener('submit', onProfileImport);
   }
 
   function mount() {

@@ -267,6 +267,65 @@ test('the Accounts workspace renders, switches and adds from the stored profile 
     );
     assert.equal(await page.textContent('[data-profile="timezone"]'), 'Europe/London');
 
+    // Import merges a pasted export into the book, all-or-nothing.
+    await page.locator('[data-profile-import] summary').click();
+    const importPayload = JSON.stringify({
+      version: 1,
+      selected: 'dave',
+      profiles: [
+        {
+          handle: 'dave',
+          displayName: 'Dave',
+          timezone: 'America/New_York',
+          createdAt: null,
+          warmupStage: 0,
+          limits: { posts: 3, replies: 1, follows: 1 },
+          status: 'active',
+        },
+      ],
+    });
+    await page.fill('[data-profile-import-text]', importPayload);
+    await page.locator('[data-profile-import-form] button[type="submit"]').click();
+    await page.waitForFunction(
+      () =>
+        Array.from(document.querySelectorAll('[data-profile-select] option')).some(
+          (option) => option.value === 'dave'
+        ),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(await page.textContent('#profile-import-note'), /Imported 1 profile/);
+    assert.equal(await page.locator('[data-profile-select]').inputValue(), 'dave');
+
+    let imported = null;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      imported = await worker.evaluate(async () => {
+        const record = await chrome.storage.local.get('qb:profiles');
+        return record['qb:profiles'];
+      });
+      if (imported && imported.value.profiles.dave) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.deepEqual(imported.value.profiles.dave.limits, {
+      posts: 3,
+      replies: 1,
+      follows: 1,
+    });
+
+    // Re-importing an existing handle is refused and writes nothing.
+    await page.fill(
+      '[data-profile-import-text]',
+      JSON.stringify({ version: 1, profiles: [{ handle: 'alice' }] })
+    );
+    await page.locator('[data-profile-import-form] button[type="submit"]').click();
+    await page.waitForFunction(
+      () =>
+        /duplicate-import/.test(document.getElementById('profile-import-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.locator('[data-profile-select]').inputValue(), 'dave');
+
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

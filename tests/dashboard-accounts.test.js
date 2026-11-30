@@ -213,3 +213,69 @@ test('updateProfile never mutates the stored book', () => {
   accounts.updateProfile(book, 'alice', { timezone: 'Africa/Lagos' });
   assert.equal(JSON.stringify(book), before);
 });
+
+test('importProfileData merges a portable export into the book', () => {
+  const book = bookWith(['alice']);
+  const payload = {
+    version: 1,
+    selected: 'bob',
+    profiles: [
+      {
+        handle: 'bob',
+        displayName: 'Bob',
+        timezone: 'Europe/London',
+        warmupStage: 2,
+        limits: { posts: 4, replies: 2, follows: 1 },
+        status: 'active',
+      },
+    ],
+  };
+
+  const result = accounts.importProfileData(book, JSON.stringify(payload));
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.added, 1);
+  assert.equal(result.book.selected, 'bob');
+  assert.deepEqual(result.book.order, ['alice', 'bob']);
+  assert.equal(result.book.profiles.bob.timezone, 'Europe/London');
+  assert.deepEqual(result.book.profiles.bob.limits, {
+    posts: 4,
+    replies: 2,
+    follows: 1,
+  });
+});
+
+test('importProfileData refuses duplicates and malformed payloads whole', () => {
+  const book = bookWith(['alice']);
+  const before = JSON.stringify(book);
+
+  const duplicate = accounts.importProfileData(
+    book,
+    JSON.stringify({ version: 1, profiles: [{ handle: 'alice' }] })
+  );
+  assert.equal(duplicate.ok, false);
+  assert.equal(duplicate.reason, 'duplicate-import');
+
+  const malformed = accounts.importProfileData(book, '{"version":1,');
+  assert.equal(malformed.reason, 'invalid-json');
+
+  const badEntry = accounts.importProfileData(
+    book,
+    JSON.stringify({ version: 1, profiles: [{ handle: 'not a handle' }] })
+  );
+  assert.equal(badEntry.ok, false);
+  assert.equal(badEntry.reason, 'invalid-profile');
+  assert.equal(badEntry.index, 0);
+
+  assert.equal(JSON.stringify(book), before);
+});
+
+test('importProfileData refuses a corrupt book, non-text and oversize text', () => {
+  const book = bookWith(['alice']);
+
+  assert.equal(accounts.importProfileData(null, '{}').reason, 'corrupt');
+  assert.equal(accounts.importProfileData(book, 42).reason, 'invalid-input');
+  assert.equal(
+    accounts.importProfileData(book, 'x'.repeat(512 * 1024 + 1)).reason,
+    'too-large'
+  );
+});

@@ -23,6 +23,9 @@
   const EMPTY = 'empty';
   const CORRUPT = 'corrupt';
   const INVALID_INPUT = 'invalid-input';
+  const INVALID_JSON = 'invalid-json';
+  const TOO_LARGE = 'too-large';
+  const MAX_IMPORT_TEXT = 512 * 1024;
 
   function isRecord(value) {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -210,6 +213,36 @@
     return profiles.exportProfiles(book);
   }
 
+  /**
+   * Imports a pasted profile-book export into an existing book.
+   *
+   * The payload is parsed here, then validated all-or-nothing by
+   * `core/profiles.js`: a malformed entry or a handle that already exists
+   * refuses the whole import rather than writing a partial book. The returned
+   * book is new; the input is never mutated.
+   */
+  function importProfileData(rawBook, text) {
+    const book = profiles.readProfileBook(rawBook);
+    if (book === null) {
+      return { ok: false, book: null, added: 0, reason: CORRUPT, index: null };
+    }
+    if (typeof text !== 'string') {
+      return { ok: false, book: null, added: 0, reason: INVALID_INPUT, index: null };
+    }
+    if (text.length > MAX_IMPORT_TEXT) {
+      return { ok: false, book: null, added: 0, reason: TOO_LARGE, index: null };
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(text);
+    } catch (_) {
+      return { ok: false, book: null, added: 0, reason: INVALID_JSON, index: null };
+    }
+
+    return profiles.importProfiles(book, payload);
+  }
+
   return {
     buildAccountsState,
     addProfile,
@@ -217,9 +250,12 @@
     updateProfile,
     toStorageValue,
     exportProfileData,
+    importProfileData,
     emptyBook,
     EMPTY,
     CORRUPT,
     INVALID_INPUT,
+    INVALID_JSON,
+    TOO_LARGE,
   };
 });
