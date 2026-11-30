@@ -1124,6 +1124,7 @@ test('the Settings workspace shows live facts and downloads value-free diagnosti
     assert.equal(bundle.version, version);
     assert.equal(bundle.dryRun, true);
     assert.deepEqual(bundle.storage.keys, ['log', 'profiles', 'warmup:alice']);
+    assert.deepEqual(bundle.log, { entries: 0, dropped: 0, levels: {}, types: {} });
     assert.equal(bundle.profiles.active, '@alice');
     assert.equal(JSON.stringify(bundle).includes('displayName'), false);
     assert.match(await page.textContent('#settings-note'), /Stored values were not included/);

@@ -107,6 +107,67 @@ test('diagnostics default to an unknown version and no active profile', () => {
   assert.equal(result.bundle.connected, false);
 });
 
+test('summarizeLog counts levels and types without copying messages', () => {
+  const summary = model.summarizeLog({
+    total: 3,
+    dropped: 1,
+    entries: [
+      { level: 'info', type: 'profile-added', message: 'Added @alice' },
+      { level: 'info', type: 'profile-selected', message: 'Selected @alice' },
+      { level: 'warn', type: 'activity-recorded', message: 'Over cap' },
+    ],
+  });
+
+  assert.deepEqual(summary, {
+    entries: 3,
+    dropped: 1,
+    levels: { info: 2, warn: 1 },
+    types: {
+      'profile-added': 1,
+      'profile-selected': 1,
+      'activity-recorded': 1,
+    },
+  });
+  const text = JSON.stringify(summary);
+  assert.equal(text.includes('Added @alice'), false);
+  assert.equal(text.includes('Over cap'), false);
+});
+
+test('summarizeLog is null for a missing or malformed log', () => {
+  assert.equal(model.summarizeLog(null), null);
+  assert.equal(model.summarizeLog({ entries: 'nope' }), null);
+});
+
+test('diagnostics include a value-free log summary when a log is stored', () => {
+  const result = model.buildDiagnostics({
+    now: NOW,
+    keys: ['log'],
+    log: {
+      total: 1,
+      dropped: 0,
+      entries: [
+        { level: 'info', type: 'profile-added', message: 'Added @alice', data: { handle: 'alice' } },
+      ],
+    },
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.bundle.log, {
+    entries: 1,
+    dropped: 0,
+    levels: { info: 1 },
+    types: { 'profile-added': 1 },
+  });
+  const text = JSON.stringify(result.bundle);
+  assert.equal(text.includes('Added @alice'), false);
+  assert.equal(text.includes('handle'), false);
+});
+
+test('diagnostics omit the log when none is stored', () => {
+  const result = model.buildDiagnostics({ now: NOW, keys: [] });
+  assert.equal(result.bundle.log, null);
+});
+
 test('buildSettingsState does not mutate its input', () => {
   const source = {
     ping: { ok: true, version: '0.14.0', hydrated: true },
