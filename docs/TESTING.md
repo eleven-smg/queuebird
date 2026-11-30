@@ -151,6 +151,8 @@ dashboard and checks that:
 - the Settings workspace shows the manifest version, locked dry-run, active
   profile and key count, then downloads a diagnostics bundle whose key list has
   no stored values;
+- the Settings workspace shows a seeded activity entry, clears it, and the
+  stored log keeps its sequence with no entries;
 - the console and page report no errors.
 
 `browser-smoke/accessibility.cjs` is the recorded check for the #93 shell

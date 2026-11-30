@@ -73,6 +73,11 @@ not tagged yet; a released section is what users actually have.
   compared with the active profile through `core/profiles.js` `identityGuard`.
   A missing, mismatched or unknown identity is named and says publishing would
   be refused; a match reads `confirmed`. It does not read X itself (#94).
+- Local activity log: profile add/select/edit/import and warm-up save/check-off
+  append to a bounded audit log through `core/log.js` (stored under `qb:log`).
+  The Settings workspace lists the newest entries, reports the count and dropped
+  entries, and can clear the list while keeping the sequence. No captions, links
+  or credentials are stored (#93).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel
