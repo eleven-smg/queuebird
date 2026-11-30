@@ -411,16 +411,40 @@
         <p class="lead">Scan first, preview affected items, then confirm. Unknown items are never removed automatically.</p>
 
         <div class="primary-action">
-          <button class="button button-primary" type="button">Scan (dry run)</button>
-          <p class="action-note">Primary action. No deletions.</p>
+          <div class="button-row">
+            <button class="button button-primary" type="button" data-cleanup-preview>Preview affected items</button>
+            <button class="button button-secondary" type="button" data-cleanup-clear>Clear preview</button>
+          </div>
+          <p class="action-note">Primary action. Dry run only; nothing is removed.</p>
         </div>
 
-        <p class="note">This prototype has no destructive action wired. The rules below are static examples.</p>
+        <form class="publish-form" data-cleanup-form>
+          <label class="field">Scan result
+            <textarea data-cleanup-text rows="4" placeholder="1001,unlike,2026-11-20&#10;1002,unbookmark,&#10;1003,delete,"></textarea>
+          </label>
+          <p class="action-note">One item per line: id,kind,proof-date. <code>kind</code> is unlike, unbookmark or delete. Leave the proof date empty when the save is unverified; that item is blocked, never actioned.</p>
+        </form>
+
+        <p class="action-note" id="cleanup-note" role="status"></p>
+
+        <article class="preview-card" data-cleanup-card aria-labelledby="cleanup-preview-heading">
+          <div class="preview-head">
+            <h3 id="cleanup-preview-heading">Cleanup preview</h3>
+            <span class="badge badge-preview" data-cleanup-badge>not built</span>
+          </div>
+          <ul class="stat-list" aria-label="Cleanup summary">
+            <li><span>Mode</span><strong data-cleanup="mode">-</strong></li>
+            <li><span>Actionable</span><strong data-cleanup="actions">-</strong></li>
+            <li><span>Blocked</span><strong data-cleanup="blocked">-</strong></li>
+            <li><span>Next item</span><strong data-cleanup="next">-</strong></li>
+          </ul>
+          <p class="preview-body" data-cleanup-detail>Paste a scan result to preview it.</p>
+        </article>
 
         <details class="advanced">
-          <summary>Advanced</summary>
+          <summary>Rules</summary>
           <fieldset>
-            <legend>Rules</legend>
+            <legend>Retention</legend>
             <div class="control-grid">
               <label class="choice"><input type="radio" name="cleanup-rule" checked> All collected</label>
               <label class="choice"><input type="radio" name="cleanup-rule"> First 25</label>
@@ -435,10 +459,10 @@
             </label>
           </div>
           <div class="button-row">
-            <button class="button button-secondary" type="button">Preview affected items</button>
-            <button class="button button-secondary" type="button">Unlike</button>
-            <button class="button button-secondary" type="button">Unbookmark</button>
+            <button class="button button-secondary" type="button" disabled>Unlike</button>
+            <button class="button button-secondary" type="button" disabled>Unbookmark</button>
           </div>
+          <p class="note">Execution is not wired. The buttons stay disabled until the adapter can prove each save and the owner makes the live decision.</p>
         </details>
       </section>
 

@@ -30,6 +30,13 @@ not tagged yet; a released section is what users actually have.
   itself stale when the draft changes, names a rejected link, and can be
   cleared. It is preview-only: live mode stays disabled and nothing is posted
   (#96).
+- Cleanup preview in the Cleanup workspace
+  (`extension/dashboard/cleanup-model.js`): a pasted scan result
+  (`id,kind,proof-date`, one item per line) becomes a dry-run plan. Items with a
+  verified proof date are actionable; an item with an empty date is blocked and
+  never actioned. A malformed row fails the whole parse with its line number, and
+  the card shows the mode, actionable and blocked counts and the next item. No
+  unlike, unbookmark or delete executes (#97).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel
