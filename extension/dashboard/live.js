@@ -173,6 +173,7 @@
       setWarmupText('[data-warmup="level"]', '-');
       setWarmupText('[data-warmup="posts"]', '-');
       setWarmupText('[data-warmup="replies"]', '-');
+      setWarmupText('[data-warmup="follows"]', '-');
       if (editor && editor.value === '') editor.value = '';
       if (saveButton) saveButton.disabled = true;
       if (csvButton) csvButton.disabled = true;
@@ -200,6 +201,7 @@
       setWarmupText('[data-warmup="level"]', 'unreadable');
       setWarmupText('[data-warmup="posts"]', '-');
       setWarmupText('[data-warmup="replies"]', '-');
+      setWarmupText('[data-warmup="follows"]', '-');
       showWarmupNote('Stored plan could not be read. It was left untouched.');
       return;
     }
@@ -209,6 +211,7 @@
       setWarmupText('[data-warmup="level"]', '-');
       setWarmupText('[data-warmup="posts"]', '-');
       setWarmupText('[data-warmup="replies"]', '-');
+      setWarmupText('[data-warmup="follows"]', '-');
       showWarmupNote('No plan yet. Add one line per day and save.');
       return;
     }
@@ -218,6 +221,7 @@
       setWarmupText('[data-warmup="level"]', '-');
       setWarmupText('[data-warmup="posts"]', '-');
       setWarmupText('[data-warmup="replies"]', '-');
+      setWarmupText('[data-warmup="follows"]', '-');
       showWarmupNote('Today is outside the plan window.');
       return;
     }
@@ -227,6 +231,7 @@
     setWarmupText('[data-warmup="level"]', state.status ? state.status.level : '-');
     setWarmupText('[data-warmup="posts"]', actions ? String(actions.posts.remaining) : '-');
     setWarmupText('[data-warmup="replies"]', actions ? String(actions.replies.remaining) : '-');
+    setWarmupText('[data-warmup="follows"]', actions ? String(actions.follows.remaining) : '-');
     if (state.status) {
       showWarmupNote(
         'Risk level ' + state.status.level + ' for @' + active.handle + '. Stored locally only.'
@@ -1062,6 +1067,59 @@
     });
   }
 
+  function onWarmupRecord(action) {
+    if (!warmupModel) return;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setWarmupNote('Choose a profile first.');
+        return;
+      }
+      var key = 'warmup:' + profile.handle;
+      send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+        if (!record || record.reason === 'missing') {
+          setWarmupNote('Save a plan before recording activity.');
+          return;
+        }
+        if (record.ok !== true) {
+          setWarmupNote('Cannot record: stored plan is unreadable.');
+          return;
+        }
+        var result = warmupModel.recordPerformed(record.value, action, 1, profile.limits);
+        if (!result.ok) {
+          setWarmupNote(
+            result.reason === 'no-plan'
+              ? 'Save a plan before recording activity.'
+              : 'Not recorded: ' + result.reason
+          );
+          return;
+        }
+        send({
+          type: messages.TYPES.WRITE,
+          key: key,
+          value: result.value,
+          expectedRevision: record.revision,
+        }).then(function (written) {
+          if (written && written.ok === true) {
+            var noun = action === 'replies' ? 'reply' : action === 'follows' ? 'follow' : 'post';
+            setWarmupNote(
+              'Recorded 1 ' +
+                noun +
+                ' for @' +
+                profile.handle +
+                (result.overCap
+                  ? '. This is over the configured cap; nothing was blocked.'
+                  : '.') +
+                ' Stored locally.'
+            );
+            refresh();
+          } else {
+            setWarmupNote('Not recorded: ' + ((written && written.reason) || 'unknown error'));
+          }
+        });
+      });
+    });
+  }
+
   function bindAccounts() {
     var addForm = document.querySelector('[data-profile-add]');
     if (addForm) addForm.addEventListener('submit', onAdd);
@@ -1080,6 +1138,13 @@
 
     var warmupCsv = document.querySelector('[data-warmup-csv]');
     if (warmupCsv) warmupCsv.addEventListener('click', onWarmupCsv);
+
+    var recordButtons = document.querySelectorAll('[data-warmup-record]');
+    Array.prototype.forEach.call(recordButtons, function (button) {
+      button.addEventListener('click', function () {
+        onWarmupRecord(button.getAttribute('data-warmup-record'));
+      });
+    });
   }
 
   function mount() {

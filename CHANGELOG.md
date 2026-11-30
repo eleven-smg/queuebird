@@ -49,6 +49,11 @@ not tagged yet; a released section is what users actually have.
   The download is a local JSON bundle with version, hydration, sorted key names,
   profile count and active handle; stored values are never included. Log,
   selectors and environment probe remain unwired (#93).
+- Manual warm-up check-off in the Accounts workspace: Record post, reply and
+  follow add one action to the stored `performed` record through
+  `core/warmup.js`, with `expectedRevision`. The allowance updates, and going
+  over a configured cap is reported rather than blocked, so the health panel
+  stays truthful. Nothing is posted or followed (#95).
 - Optional browser check for the shipped userscript panel
   (`browser-smoke/userscript-panel.cjs`): loads the real script with a manager
   `GM_*` surface, asserts the header shows `GM_info.script.version` and the panel

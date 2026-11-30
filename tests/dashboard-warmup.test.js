@@ -195,3 +195,34 @@ test('planText rebuilds the editor text', () => {
   assert.equal(model.planText(plan), '5,3,1\n8,5,2');
   assert.equal(model.planText(null), '');
 });
+
+test('recordPerformed adds one action and keeps the plan', () => {
+  const plan = model.parsePlanText('5,3,1', START).plan;
+  const value = model.toStorageValue(plan, { posts: 1 });
+  const result = model.recordPerformed(value, 'posts', 1, { posts: 5 });
+  assert.equal(result.ok, true);
+  assert.equal(result.overCap, false);
+  assert.deepEqual(result.value.performed, { posts: 2, replies: 0, follows: 0 });
+  assert.deepEqual(result.value.plan, plan);
+});
+
+test('recordPerformed reports overCap without hiding the record', () => {
+  const plan = model.parsePlanText('2,0,0', START).plan;
+  const value = model.toStorageValue(plan, { posts: 2 });
+  const result = model.recordPerformed(value, 'posts', 1, { posts: 2 });
+  assert.equal(result.ok, true);
+  assert.equal(result.overCap, true);
+  assert.equal(result.value.performed.posts, 3);
+});
+
+test('recordPerformed refuses a missing plan or bad action', () => {
+  const plan = model.parsePlanText('5,3,1', START).plan;
+  assert.equal(model.recordPerformed(null, 'posts', 1).reason, 'no-plan');
+  assert.equal(
+    model.recordPerformed({ performed: {} }, 'posts', 1).reason,
+    'no-plan'
+  );
+  const value = model.toStorageValue(plan, {});
+  assert.equal(model.recordPerformed(value, 'nope', 1).ok, false);
+  assert.equal(model.recordPerformed(value, 'posts', 0).ok, false);
+});
