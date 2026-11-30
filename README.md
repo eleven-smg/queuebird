@@ -5,8 +5,10 @@ resolves wrapper posts to the original status, keeps a per-account library, and
 drives X's native scheduler.
 
 > **Status: in restructuring.** `main` still ships a single-file userscript, but
-> the tested engine now lives in `core/` (14 modules, 488 Node tests) with
-> userscript and MV3 adapters being wired to it. Read
+> the tested engine now lives in `core/` (14 modules, 561 Node tests) with
+> userscript and MV3 adapters. An unpacked Chrome extension shell previews
+> accounts, warm-up, plan, publish, cleanup and diagnostics; live X behaviour is
+> still unverified. Read
 > [project status](docs/PROJECT-STATUS.md) and [roadmap](docs/ROADMAP.md) before
 > relying on it.
 
@@ -32,6 +34,18 @@ Open the raw link in a browser with Tampermonkey installed:
 
 Tampermonkey will offer to install it and will auto-update from the same URL.
 `main` is the auto-update source, so merging code affects installed users.
+
+### Extension shell (preview)
+
+`extension/` is an unpacked Chrome MV3 dashboard. It is not in the Chrome Web
+Store and it does not post anything: live mode stays disabled. To try it, load
+`extension/` as an unpacked extension in Chrome and open the dashboard from the
+toolbar action.
+
+The shell can preview accounts from the stored profile book, a warm-up plan and
+manual check-off, a publish payload, a pasted cleanup scan, a plan schedule and
+a value-free diagnostics bundle. Sources and Library still need the harvest
+pipeline. Firefox is not verified.
 
 ### Upgrading from X Bulk Scheduler
 
