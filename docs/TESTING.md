@@ -134,6 +134,9 @@ dashboard and checks that:
 - the Publish workspace builds a preview from the form, resolves the wall clock
   in the profile timezone, marks an edited preview stale, names a bad link and
   clears the card;
+- the Cleanup workspace previews a pasted scan, counts actionable and blocked
+  items, names an unverified save, rejects a malformed line with its number and
+  clears the card;
 - the console and page report no errors.
 
 `browser-smoke/accessibility.cjs` is the recorded check for the #93 shell

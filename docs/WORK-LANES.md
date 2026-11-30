@@ -24,7 +24,7 @@ anyone can claim any `status: ready` issue.
 
 | Lane | Who | Issue | Branch | Files owned | State |
 |---|---|---|---|---|---|
-| **O** | OpenCode (this session) | #96 publish preview | `feat/96-publish-preview` | `extension/`, `docs/prototype/`, `browser-smoke/` | active |
+| **O** | OpenCode (this session) | #97 cleanup preview | `feat/97-cleanup-preview` | `extension/`, `docs/prototype/`, `browser-smoke/` | active |
 | **T** | Terminal OpenCode, DeepSeek free | - (idle) | - | `core/`, `tests/` | idle |
 | **B** | Browser AI | — (idle) | — | `core/`, `tests/` | idle |
 | **X** | External contributors | #106 group | per issue | per issue | open |
@@ -103,4 +103,4 @@ PR merges or the claim is released.
 
 | Issue | Lane | Claimed | Branch / PR | Notes |
 |---|---|---|---|---|
-| #96 | O | 2026-11-29 | `feat/96-publish-preview` | Publish workspace preview from core/composer.js |
+| #97 | O | 2026-11-30 | `feat/97-cleanup-preview` | Cleanup workspace dry-run preview from core/cleanup.js |

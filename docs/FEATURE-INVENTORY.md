@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 524 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 536 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; first tag `v0.14.0` pending |
 
@@ -178,11 +178,11 @@ showed duplicated composer text. Do not treat “scheduled” in dry run as deli
 |---|---|---|---|
 | Delete scan | Dry-run scan of your own profile with 5 rules: `all`, `firstN`, `pastWeek`, `linkDeadEmbed`, `liveMedia` | Shipped | `deleteScan()` |
 | Candidate storage | Saves matching IDs, rule, handle and timestamp | Shipped | `xbs_delete_candidates` |
-| Candidate preview | Logs the first 8 matches | Shipped | `deleteScan()` |
+| Candidate preview | The dashboard previews a pasted scan result, splits actionable items from blocked unverified saves, names the line on a malformed row and never actions anything | Partial | `deleteScan()`; `extension/dashboard/cleanup-model.js` (12 tests) + `browser-smoke/extension.cjs` (#97); scan-to-storage wiring pending |
 | Like cleanup | Remove selected Likes after collection | Planned | #19, #21 |
 | Bookmark cleanup | Remove selected bookmarks after collection | Planned | #20, #22 |
-| Durable-save proof | Prove links are saved before removing the source | Module ready | `core/cleanup.js`, 27 tests (#97); adapter wiring pending |
-| Dedupe after cleanup | Re-collect without losing saved items or duplicating | Module ready | `core/cleanup.js` `cleanupSummary` splits removed/retained (#97) |
+| Durable-save proof | Prove links are saved before removing the source | Partial | `core/cleanup.js`, 27 tests; the dashboard blocks an item without a proof date (#97); adapter wiring pending |
+| Dedupe after cleanup | Re-collect without losing saved items or duplicating | Module ready | `core/cleanup.js` `cleanupSummary` splits removed/retained (#97); the preview creates a fresh ledger |
 | Confirmed-dead cleanup | Remove only confirmed-dead items, never unknowns | Planned | #59, #62 |
 | Retention window | Age-based cleanup policy | Planned | #97 |
 | Actual delete | Execute a delete after confirmation | Not planned | Safety policy keeps this a scan |
@@ -238,7 +238,7 @@ settings screen, no channel indicator and no accessible confirmation panel.
 | Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 21 tests (#150); adapters not rewired |
 | Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
 | MV3 extension | Desktop shell with dashboard | Partial | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); unpacked load verified in headless Chromium, Firefox and packaging pending |
-| Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts workspace wired to the profile book | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#94, #95, #96); other workspaces still synthetic |
+| Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts workspace wired to the profile book | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#94, #95, #96, #97); other workspaces still synthetic |
 | Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); userscript internals importable with parity tests (#88) |
 | Release hardening | Versioning, changelog, tags, migration | Planned | #89 |
 | Board and labels | Queuebird project, 29 labels, M0–M7 milestones | Shipped | Project #1 |

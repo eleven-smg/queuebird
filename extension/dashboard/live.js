@@ -16,6 +16,7 @@
   var accounts = globalThis.QueuebirdAccountsModel;
   var warmupModel = globalThis.QueuebirdWarmupModel;
   var publishModel = globalThis.QueuebirdPublishModel;
+  var cleanupModel = globalThis.QueuebirdCleanupModel;
   if (!messages || !model) return;
 
   var HYDRATION_RETRY_MS = 250;
@@ -346,6 +347,115 @@
       badge.className = 'badge badge-unknown';
       setPublishNote('The draft changed. Rebuild the preview.');
     }
+  }
+
+  function setCleanupNote(text) {
+    var node = document.getElementById('cleanup-note');
+    if (node) node.textContent = text;
+  }
+
+  function cleanupBadge(text, className) {
+    var node = document.querySelector('[data-cleanup-badge]');
+    if (!node) return;
+    node.textContent = text;
+    node.className = 'badge ' + className;
+  }
+
+  function setCleanupStat(name, value) {
+    publishText('[data-cleanup="' + name + '"]', value);
+  }
+
+  function clearCleanupPreview(message) {
+    cleanupBadge('not built', 'badge-preview');
+    setCleanupStat('mode', '-');
+    setCleanupStat('actions', '-');
+    setCleanupStat('blocked', '-');
+    setCleanupStat('next', '-');
+    publishText('[data-cleanup-detail]', 'Paste a scan result to preview it.');
+    if (message) setCleanupNote(message);
+  }
+
+  function cleanupReason(preview) {
+    var line = preview.line === null ? '' : 'Line ' + preview.line + ': ';
+    var known = {
+      empty: 'Paste a scan result first.',
+      'invalid-line': 'needs id,kind,proof-date.',
+      'invalid-proof': 'the proof date is unreadable.',
+      'invalid-kind': 'kind must be unlike, unbookmark or delete.',
+      'invalid-id': 'the id is not valid.',
+      'duplicate-id': 'the id appears twice.',
+      'invalid-items': 'the plan has too many items (max 500).',
+      'invalid-plan': 'the plan is not valid.',
+      'invalid-input': 'the scan result could not be read.',
+    };
+    return line + (known[preview.reason] || 'refused: ' + preview.reason + '.');
+  }
+
+  function onCleanupPreview() {
+    if (!cleanupModel) return;
+    var editor = document.querySelector('[data-cleanup-text]');
+    var preview = cleanupModel.previewScanText(editor ? editor.value : '');
+
+    if (!preview.ok) {
+      cleanupBadge('invalid', 'badge-unavailable');
+      setCleanupStat('mode', '-');
+      setCleanupStat('actions', '-');
+      setCleanupStat('blocked', '-');
+      setCleanupStat('next', '-');
+      publishText('[data-cleanup-detail]', 'No preview was built.');
+      setCleanupNote(cleanupReason(preview));
+      return;
+    }
+
+    var blocked = preview.blocked
+      .slice(0, 10)
+      .map(function (item) {
+        return item.id + ' (' + item.reason + ')';
+      })
+      .join(', ');
+    var more = preview.blocked.length > 10 ? ' and ' + (preview.blocked.length - 10) + ' more' : '';
+
+    cleanupBadge('dry run', 'badge-preview');
+    setCleanupStat('mode', preview.mode);
+    setCleanupStat('actions', String(preview.actions.length));
+    setCleanupStat('blocked', String(preview.blocked.length));
+    setCleanupStat(
+      'next',
+      preview.next ? preview.next.id + ' (' + preview.next.kind + ')' : 'none'
+    );
+    publishText(
+      '[data-cleanup-detail]',
+      preview.blocked.length > 0
+        ? 'Blocked: ' + blocked + more + '. These are never actioned.'
+        : 'No blocked items. Every item has a verified save proof.'
+    );
+    setCleanupNote(
+      'Preview built: ' +
+        preview.actions.length +
+        ' actionable, ' +
+        preview.blocked.length +
+        ' blocked. Nothing was removed.'
+    );
+  }
+
+  function onCleanupClear() {
+    clearCleanupPreview('Preview cleared.');
+  }
+
+  function bindCleanup() {
+    var form = document.querySelector('[data-cleanup-form]');
+    if (form) {
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        onCleanupPreview();
+      });
+    }
+
+    var previewButton = document.querySelector('[data-cleanup-preview]');
+    if (previewButton) previewButton.addEventListener('click', onCleanupPreview);
+
+    var clearButton = document.querySelector('[data-cleanup-clear]');
+    if (clearButton) clearButton.addEventListener('click', onCleanupClear);
   }
 
   function bindPublish() {
@@ -683,6 +793,7 @@
     }
     bindAccounts();
     bindPublish();
+    bindCleanup();
     refresh();
     try {
       chrome.storage.onChanged.addListener(refresh);

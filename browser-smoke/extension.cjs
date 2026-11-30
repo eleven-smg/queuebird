@@ -564,3 +564,87 @@ test('the Publish workspace builds, invalidates and clears a preview', { skip },
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('the Cleanup workspace previews a pasted scan and blocks unverified saves', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-cleanup-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      acceptDownloads: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.locator('a[href="#cleanup"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#cleanup').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.fill(
+      '[data-cleanup-text]',
+      '1001,unlike,2026-11-20\n1002,unbookmark,\n1003,delete,1763683200000'
+    );
+    await page.locator('[data-cleanup-preview]').click();
+
+    await page.waitForFunction(
+      () => document.querySelector('[data-cleanup-badge]').textContent === 'dry run',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-cleanup="mode"]'), 'dry-run');
+    assert.equal(await page.textContent('[data-cleanup="actions"]'), '2');
+    assert.equal(await page.textContent('[data-cleanup="blocked"]'), '1');
+    assert.equal(await page.textContent('[data-cleanup="next"]'), '1001 (unlike)');
+    assert.match(await page.textContent('[data-cleanup-detail]'), /1002 \(unverified-save\)/);
+    assert.match(await page.textContent('#cleanup-note'), /Nothing was removed/);
+
+    // A malformed line names the line and does not preview a partial plan.
+    await page.fill('[data-cleanup-text]', '1001,unlike');
+    await page.locator('[data-cleanup-preview]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-cleanup-badge]').textContent === 'invalid',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(await page.textContent('#cleanup-note'), /Line 1.*id,kind,proof-date/);
+
+    await page.locator('[data-cleanup-clear]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-cleanup-badge]').textContent === 'not built',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
