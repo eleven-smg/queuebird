@@ -13,7 +13,7 @@ and the legacy issue queue remain as history, not as the current plan.
 |---|---|---|
 | Product shape | Pure `core/` (15 modules) + userscript adapter + MV3 extension; the extension is the primary target, the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
 | Build | Deterministic `dist/queuebird-core.js` and extension bundle; CI fails on drift | `npm run build`, `npm run build:check` |
-| Unit tests | 627 Node tests passing + 43 in-panel self-tests | `npm test` |
+| Unit tests | 628 Node tests passing + 43 in-panel self-tests | `npm test` |
 | Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
 | CI | `verify` required on `main`, about 10 s | `.github/workflows/ci.yml` |
 | Release | Tag-triggered release workflow, changelog and a panel version readout; `v0.14.0`, `v0.15.0` and `v0.16.0` published | #89 |
@@ -28,7 +28,7 @@ Grouped by capability, not by button:
 
 - **Harvest** — bookmarks, likes, search pages; dedupe; photo suffix option.
 - **Resolve** — wrapper/quoted post → original status via syndication and oEmbed.
-- **Availability** — text-based tombstone detection; oEmbed disabled (402 paywall).
+- **Availability** — unknown unless media proves otherwise; article text is not evidence and oEmbed is disabled (402 paywall).
 - **Library** — per-account pool, parked photo pool, captions, general cross-account queue.
 - **Plan** — presets, WAT start time, daily cap, free shuffle, spread shuffle.
 - **Publish** — native composer insertion and native schedule picker automation, dry-run default.
@@ -39,8 +39,8 @@ Grouped by capability, not by button:
 That is a real product. It is not a "bulk scheduler" any more.
 
 The rewrite keeps that behaviour but moves it out of the one file. `core/` now
-holds 14 tested modules (availability, storage, queue, plan, spread, url, sync,
-profiles, warmup, ratelimit, log, selectors, cleanup, composer); the userscript
+holds 15 tested modules (availability, storage, queue, plan, spread, url, sync,
+profiles, warmup, ratelimit, log, selectors, cleanup, composer, harvest); the userscript
 and MV3 extension are adapters over it. The profile book now persists through the
 userscript storage adapter, but the shipped `src/x-bulk-scheduler.user.js` still
 runs the legacy panel until the adapter is wired in, so the list above is what
@@ -53,11 +53,11 @@ This distinction caused most of the existing backlog.
 | Claim | Reality |
 |---|---|
 | "Live posting works" | Composer previously duplicated text in a live test. Unverified since. |
-| "Dead links are pruned" | Text matching only; a false positive was reproduced in a synthetic test. |
+| "Dead links are pruned" | No confirmed-dead classifier. Article text is no longer treated as evidence, and a failed lookup does not establish deletion. |
 | "Timezone is WAT" | Planning is tested in WAT; the actual X picker selection is unverified. |
 | "Multi-account safe" | Key scoping exists in source; the dashboard adds and switches stored profiles, but real X account switching is untested. |
 | "Accessible" | No manual audit. The generated shell passes automated axe (no critical/serious WCAG A/AA), keyboard-only and 360/1440 px checks; the shipped panel is still not keyboard-complete. |
-| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 627 Node tests; only `core/selectors.js` has been checked against live X (a read-only probe on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, checks the detected handle against the active profile, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan; they do not prove it harvests or publishes against live X. |
+| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 628 Node tests; only `core/selectors.js` has been checked against live X (a read-only probe on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, checks the detected handle against the active profile, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. |
 
 **Rule going forward:** an item is only "done" with a reproducible command or a
 recorded manual check, linked from the issue. Documentation alone never closes

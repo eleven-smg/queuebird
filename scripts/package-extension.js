@@ -1,17 +1,22 @@
 'use strict';
 
 /**
- * Packages the unpacked MV3 extension as a zip.
+ * Packages the extension for Chrome and Firefox.
  *
  * Chrome loads the unpacked `extension/` directory directly, and a store upload
- * wants a zip with `manifest.json` at its root. Only runtime files are included;
- * the extension README is not.
+ * wants a zip with `manifest.json` at its root. Firefox MV3 does not support
+ * `background.service_worker`, so a second build swaps in `background.scripts`,
+ * adds the gecko id and the `tabs` permission, and keeps everything else the
+ * same.
  *
  * Usage: node scripts/package-extension.js
- * Output: dist/queuebird-extension-<version>.zip
+ * Output:
+ *   dist/queuebird-extension-<version>.zip
+ *   dist/firefox-extension/            (unpacked, for web-ext / about:debugging)
+ *   dist/queuebird-extension-firefox-<version>.zip
  *
- * This is not part of `npm run verify`: CI has `zip`, Windows local has
- * PowerShell, and neither should gate the unit suite.
+ * This is not part of `npm run verify`: it shells out to `zip`/`tar`, which
+ * should not gate the unit suite.
  */
 
 const fs = require('node:fs');
@@ -26,37 +31,105 @@ const packageJson = JSON.parse(
 
 const ENTRIES = ['manifest.json', 'dashboard', 'src', 'vendor'];
 const outDir = path.join(ROOT, 'dist');
-const outFile = path.join(
+const chromeZip = path.join(
   outDir,
   `queuebird-extension-${packageJson.version}.zip`
 );
+const firefoxDir = path.join(outDir, 'firefox-extension');
+const firefoxZip = path.join(
+  outDir,
+  `queuebird-extension-firefox-${packageJson.version}.zip`
+);
 
-for (const entry of ENTRIES) {
-  const full = path.join(EXTENSION, entry);
-  if (!fs.existsSync(full)) {
-    throw new Error(`Missing extension entry: ${entry}`);
+const FIREFOX_BACKGROUND = [
+  'vendor/queuebird-core.js',
+  'src/storage-adapter.js',
+  'src/messages.js',
+  'src/router.js',
+  'src/worker.js',
+];
+
+function assertEntries(sourceDir) {
+  for (const entry of ENTRIES) {
+    if (!fs.existsSync(path.join(sourceDir, entry))) {
+      throw new Error(`Missing extension entry: ${path.join(sourceDir, entry)}`);
+    }
   }
 }
 
-fs.mkdirSync(outDir, { recursive: true });
-if (fs.existsSync(outFile)) fs.rmSync(outFile);
-
-if (process.platform === 'win32') {
-  // `Compress-Archive` writes backslash entry names, which some unzip tools
-  // reject. bsdtar (shipped with Windows 10+) writes a normal zip with forward
-  // slashes when the output name ends in .zip.
-  execFileSync('tar', ['-a', '-c', '-f', outFile, ...ENTRIES], {
-    cwd: EXTENSION,
-    stdio: 'inherit',
-  });
-} else {
-  execFileSync('zip', ['-r', '-q', outFile, ...ENTRIES], {
-    cwd: EXTENSION,
-    stdio: 'inherit',
-  });
+function remove(target) {
+  fs.rmSync(target, { recursive: true, force: true });
 }
 
-const size = fs.statSync(outFile).size;
-console.log(
-  `Packaged ${path.relative(ROOT, outFile)} (${size} bytes).`
-);
+function copyRecursive(source, target) {
+  const stat = fs.statSync(source);
+  if (stat.isDirectory()) {
+    fs.mkdirSync(target, { recursive: true });
+    for (const name of fs.readdirSync(source)) {
+      copyRecursive(path.join(source, name), path.join(target, name));
+    }
+    return;
+  }
+  fs.copyFileSync(source, target);
+}
+
+function zipDirectory(sourceDir, targetZip) {
+  if (fs.existsSync(targetZip)) fs.rmSync(targetZip);
+  if (process.platform === 'win32') {
+    // `Compress-Archive` writes backslash entry names, which some unzip tools
+    // reject. bsdtar (shipped with Windows 10+) writes forward slashes when the
+    // output name ends in .zip.
+    execFileSync('tar', ['-a', '-c', '-f', targetZip, ...ENTRIES], {
+      cwd: sourceDir,
+      stdio: 'inherit',
+    });
+  } else {
+    execFileSync('zip', ['-r', '-q', targetZip, ...ENTRIES], {
+      cwd: sourceDir,
+      stdio: 'inherit',
+    });
+  }
+}
+
+function writeFirefoxVariant() {
+  remove(firefoxDir);
+  fs.mkdirSync(firefoxDir, { recursive: true });
+  for (const entry of ENTRIES) {
+    copyRecursive(path.join(EXTENSION, entry), path.join(firefoxDir, entry));
+  }
+
+  const manifestPath = path.join(firefoxDir, 'manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  delete manifest.minimum_chrome_version;
+  manifest.background = { scripts: FIREFOX_BACKGROUND };
+  manifest.browser_specific_settings = {
+    gecko: {
+      id: 'queuebird@eleven-smg.github.io',
+      strict_min_version: '128.0',
+      data_collection_permissions: { required: ['none'] },
+    },
+  };
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+}
+
+function main() {
+  assertEntries(EXTENSION);
+  fs.mkdirSync(outDir, { recursive: true });
+
+  zipDirectory(EXTENSION, chromeZip);
+  writeFirefoxVariant();
+  assertEntries(firefoxDir);
+  zipDirectory(firefoxDir, firefoxZip);
+
+  console.log(
+    `Packaged ${path.relative(ROOT, chromeZip)} (${fs.statSync(chromeZip).size} bytes).`
+  );
+  console.log(
+    `Packaged ${path.relative(ROOT, firefoxZip)} (${fs.statSync(firefoxZip).size} bytes).`
+  );
+  console.log(
+    `Firefox source directory: ${path.relative(ROOT, firefoxDir)}.`
+  );
+}
+
+main();

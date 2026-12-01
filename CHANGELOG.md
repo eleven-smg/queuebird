@@ -11,8 +11,16 @@ not tagged yet; a released section is what users actually have.
 
 ### Added
 
-- `npm run package:extension` writes a zip with `manifest.json` at the root for a
-  store-style upload, and the release workflow attaches it to the GitHub release.
+- `npm run package:extension` writes a Chrome zip and a generated Firefox
+  variant, each with `manifest.json` at the root, and the release workflow
+  attaches both to the GitHub release.
+- Firefox MV3 support: the generated variant uses background scripts and a gecko
+  id, because Firefox does not support `background.service_worker`. It is
+  unsigned, so it loads as a temporary add-on. The worker tolerates a
+  background-page load without `importScripts`.
+- `browser-smoke/firefox-runtime.cjs` installs the variant in real Firefox and
+  checks the launcher, the worker, storage round-trips and the harvest. It skips
+  when Firefox, geckodriver or selenium-webdriver is missing.
 
 ### Changed
 

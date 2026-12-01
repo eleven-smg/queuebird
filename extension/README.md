@@ -3,7 +3,8 @@
 The MV3 desktop shell is the primary maintained target. Phase 1 shipped the
 manifest and storage adapter, phase 2 the worker, message bus and dashboard,
 phase 3 the content-script launcher, and phase 4 the read-only harvest and
-Library. The manual Firefox unpacked-load check is still open on #104.
+Library. Chrome loads it unpacked and Firefox loads the generated variant as a
+temporary add-on; both are exercised by the optional browser checks (#104).
 
 ## What is here
 
@@ -38,7 +39,9 @@ they are stale.
 
 Nothing else is requested: no `tabs`, no `scripting`, no `webRequest`, no
 `cookies`, no `identity`, no remote code. `alarms` is deliberately absent until
-the scheduler worker exists; an unused permission is not worth asking for.
+the scheduler worker exists; an unused permission is not worth asking for. The
+generated Firefox variant keeps the same permissions and only swaps the
+background shape.
 
 ## Storage adapter
 
@@ -126,13 +129,25 @@ from the static prototype so there is one design source:
 
 ## Packaging
 
-`npm run package:extension` writes
-`dist/queuebird-extension-<version>.zip` with `manifest.json` at the root and
-only the runtime folders (`dashboard/`, `src/`, `vendor/`). The release workflow
-builds it and attaches it to the GitHub release next to the userscript.
+`npm run package:extension` writes two zips, each with `manifest.json` at the
+root and only the runtime folders (`dashboard/`, `src/`, `vendor/`):
+
+- `dist/queuebird-extension-<version>.zip` for Chrome.
+- `dist/queuebird-extension-firefox-<version>.zip` for Firefox, generated from
+  the same files with `background.scripts` instead of a service worker, the
+  gecko id and a `strict_min_version` of 128. Firefox MV3 does not support
+  `background.service_worker` and requires an explicit extension id.
+- `dist/firefox-extension/` holds the unpacked Firefox variant.
+
+The release workflow builds both and attaches them to the GitHub release next to
+the userscript.
 
 Chrome loads `extension/` directly with **Load unpacked**; a store upload takes
-the zip. The zip is a build artifact and is not committed.
+the Chrome zip. Firefox loads `dist/firefox-extension/` through
+`about:debugging#/runtime/this-firefox` → **Load Temporary Add-on**, or through
+`web-ext run`. The Firefox build is unsigned, so it is a temporary add-on until
+it is signed for distribution. The zips and the unpacked variant are build
+artifacts and are not committed.
 
 ## Running the tests
 
@@ -150,13 +165,15 @@ All seven files are part of the default `npm test` run.
 
 ## Not verified yet
 
-- Firefox: loading the folder unpacked and the MV3 background path.
 - The content-script launcher and harvest on a real X page; the dashboard is
   tested with a seeded library and a DOM fixture, not live X.
+- Firefox without WebDriver's privileged-context restriction: the dashboard DOM
+  is exercised in Chromium, while Firefox is verified through the worker,
+  storage and harvest paths.
 - Store submission, a real user profile and anything account-visible.
 
-Those need a manual browser check and are tracked on #104. This README does not
-claim them.
+Firefox was checked against a real temporary add-on in Firefox 161 and its
+manifest passes `web-ext lint`; see below. This README does not claim more.
 
 ## Browser check (Chromium)
 
@@ -171,7 +188,30 @@ npx playwright install chromium
 node --test browser-smoke/extension.cjs
 ```
 
-It passes on Chromium 1255 (Chrome Headless Shell 159) on Windows. That is the
-only configuration verified: Firefox, a real profile and store packaging are
-still unchecked, and the suite skips rather than fails when the browser cannot
-load extensions.
+It passes on Chromium 1255 (Chrome Headless Shell 159) on Windows. The suite
+skips rather than fails when the browser cannot load extensions.
+
+## Browser check (Firefox)
+
+`browser-smoke/firefox-runtime.cjs` installs the packaged Firefox variant as a
+temporary add-on in real Firefox, opens the local harvest fixture, checks that
+the launcher mounts, clicks it to prove the background scripts open the
+dashboard, and then asks the worker for a ping, a storage write/read/list and a
+harvest. It skips when Firefox, geckodriver or selenium-webdriver is missing.
+
+```sh
+npm run package:extension
+npm install --no-save --no-package-lock --prefix %TEMP%\qb-ff-test geckodriver selenium-webdriver
+node browser-smoke/firefox-runtime.cjs
+```
+
+Verified on Firefox 161 with geckodriver 0.36.0 on Windows: the add-on installs,
+the launcher mounts once, the worker opens
+`moz-extension://<id>/dashboard/index.html`, ping reports hydration and the
+package version, storage write/read/list round-trips, and the harvest returns 3
+observations with selector version `2026-12-01.1`.
+
+WebDriver cannot script `moz-extension:` pages because Firefox loads them in a
+privileged context, so the check uses a test-only content-script bridge in a
+temporary copy of the variant. The shipped manifest has no bridge and keeps its
+x.com-only matches. The dashboard DOM itself is covered by the Chromium suite.

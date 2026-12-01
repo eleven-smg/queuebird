@@ -38,7 +38,18 @@ store-style upload.
 
 It reads the open X tab read-only, stores a per-profile Library, and previews
 accounts, warm-up, plan, publish, cleanup and diagnostics. It does not post or
-delete anything: live mode stays disabled. Firefox is not verified.
+delete anything: live mode stays disabled.
+
+### Firefox
+
+A Firefox variant is generated from the same files by
+`npm run package:extension` and attached to each release. Firefox MV3 does not
+support `background.service_worker`, so the variant uses background scripts and
+a gecko id. Load `dist/firefox-extension/` through
+`about:debugging#/runtime/this-firefox` → **Load Temporary Add-on**, or run
+`web-ext run --source-dir dist/firefox-extension`. It is unsigned, so it stays a
+temporary add-on. Firefox 161 install, worker, storage and harvest are verified
+by the optional check in `browser-smoke/firefox-runtime.cjs`.
 
 ### Userscript (legacy)
 
