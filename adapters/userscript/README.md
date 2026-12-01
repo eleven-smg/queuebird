@@ -76,11 +76,30 @@ skipped and preserved. `tests/userscript-pool.test.js` covers the adapter in
 isolation and `tests/userscript-storage.test.js` seeds an installed copy's
 legacy values and requires the real artifact.
 
-## Not wired yet
+## Panel, DOM and schedule helpers (#192)
 
-Storage (#190), queue dedupe and spread ordering (#193) are on `core/`. The
-remaining #90 work is the panel/DOM/network split in #192: `main.js` still owns
-the panel markup, harvest scanning and the schedule picker.
+Three small modules keep `main.js` to wiring:
+
+- `panel.js` exports the static panel markup and its container style. `main.js`
+  still owns the element ids and the action map, so behaviour is unchanged.
+- `dom.js` holds the harvest/scan helpers (`articleOwnId`, `mediaKind`,
+  `resolveEmbeddedStatus`, `classifyForDelete`, account detection) and derives
+  its selectors from `core/selectors.js`. The one adapter override keeps the
+  shipped harvest scope (`article[data-testid="tweet"]`) so existing pools and
+  counts do not change. Every helper takes an injected root, so it runs under
+  Node with a fake.
+- `schedule.js` owns the day/session/slot arithmetic and returns stamped slots;
+  `main.js` only filters the queue and persists the result.
+
+`tests/userscript-dom.test.js` and `tests/userscript-schedule.test.js` pin the
+extracted behaviour, and the in-panel self-test remains the end-to-end net.
+
+## Source layout
+
+Storage (#190), queue dedupe and spread ordering (#193), the panel markup, the
+harvest/scan DOM helpers and the schedule slot math (#192) all live outside
+`main.js`. What remains in `main.js` is panel wiring, the content-script-style
+DOM actions, network harvest and the disabled legacy schedule picker.
 
 ## Profile book persistence
 
