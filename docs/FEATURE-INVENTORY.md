@@ -35,7 +35,7 @@ Documentation alone never closes a behaviour issue.
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
 | Test suite | 598 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
-| Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; tags `v0.14.0` and `v0.15.0` |
+| Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; tags `v0.14.0`, `v0.15.0` and `v0.16.0` |
 
 The userscript filename and `@namespace` are intentionally unchanged so installed
 copies keep auto-updating.
