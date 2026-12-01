@@ -11,6 +11,11 @@ not tagged yet; a released section is what users actually have.
 
 ### Changed
 
+- Queue dedupe and spread shuffle now use `core/queue.js` and `core/spread.js`.
+  Harvest, import, General merge and Fix Links collapse duplicate ids and
+  wrapper/original aliases while keeping malformed records. Spread logs the seed
+  it used, and the same seed repeats the same order (#193).
+
 - The userscript queue and posted-id set now read and write through
   `core/storage.js` under revisioned `qb:` keys. On first load after the
   update, the legacy `xbs_queue` / `xbs_posted_ids` arrays are copied once and
