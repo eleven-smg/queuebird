@@ -158,9 +158,9 @@ experimental guards are not in `main`.
 |---|---|---|---|
 | Run loop | Sorts built items by time and processes them one at a time | Shipped | `runSchedule()` |
 | Dry run | Marks items locally without touching X; default on. The dashboard builds the exact preview payload from caption, link and a profile-timezone wall clock, marks it stale on edit and refuses a bad link | Partial | `CONFIG.dryRun`; `buildPublishPreview`; `extension/dashboard/publish-model.js` (9 tests) + `browser-smoke/extension.cjs` (#96); live mode is disabled; the Publish workspace checks the detected handle against the active profile and names a mismatch (#94) |
-| Composer insert | `execCommand('insertText')`, then InputEvent fallback; verifies text | Shipped, unverified | Duplicated text in an earlier live test (#11, #49); `core/composer.js` now decides insert/no-op/abort and verifies content |
+| Composer insert | Reads the live `textarea`, refuses a non-empty different draft, uses `execCommand('insertText')` and verifies the value | Changed, live-checked | One scheduled post on 2026-12-01 held the text once; the old Draft.js selector produced false negatives and could append. `core/composer.js` decides insert/no-op/abort. See `docs/LIVE-PUBLISH-CHECK-2026-12-01.md` (#96) |
 | Schedule picker | Finds six native selects, sets WAT wall clock, clicks Confirm | Shipped, unverified | #12, #50; `verifyScheduledInstant` compares the selected epoch with the intended one |
-| Submit check | Clicks Post, then treats “composer closed” as success | Shipped, unverified | No Unsent Posts check (#96) |
+| Submit check | Clicks Post/Schedule, then treats "composer closed" as success | Shipped, live-checked once | One scheduled entry appeared in Unsent Posts on 2026-12-01 and was deleted; no duplicate. The extension still has no live submit path (#96) |
 | Stop / panic | Clears running flags; in-flight item is left as-is | Shipped, unverified | #10, #47 |
 | Dead-link precheck | Optional oEmbed 404 check before scheduling | Shipped, disabled | oEmbed returns 402; false positives (#59) |
 | Unbookmark after post | Intended to remove a scheduled bookmark | Stub | Control not mapped; `BOOKMARK_REMOVE_MAPPED = false` (#20) |
@@ -170,7 +170,7 @@ experimental guards are not in `main`.
 | Idempotency key | One attempt per post, no duplicate on retry | Module ready | `core/composer.js` `createPublishGuard`; adapter wiring pending (#96) |
 | Delivery confirmation | Verify the post appears in Unsent Posts / scheduled list | Planned | #96 |
 | Run observability | Per-post outcome list with reason and elapsed time | Planned | #93, #96 |
-| Live composer/picker acceptance | Confirm one copy, draft preservation and the selected instant on X | Blocked | #11, #12, #49, #50 |
+| Live composer/picker acceptance | Confirm one copy, draft preservation and the selected instant on X | Verified once, adapter pending | 2026-12-01: one scheduled post, chip `Will send on Wed, Dec 2, 2026 at 9:18 AM`, one Unsent Posts entry, deleted. Picker is a dialog with a day grid, `input[type=time]` and a Time listbox; `#SELECTOR_1..6` is stale (#96) |
 
 **Critical:** the live path has never been accepted end to end. Earlier evidence
 showed duplicated composer text. Do not treat “scheduled” in dry run as delivery.

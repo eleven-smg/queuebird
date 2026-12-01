@@ -24,6 +24,14 @@ not tagged yet; a released section is what users actually have.
 
 ### Changed
 
+- Live X check on 2026-12-01: one scheduled post was inserted, verified once in
+  Unsent Posts and deleted. The composer is now a `textarea`, not the Draft.js
+  contenteditable the userscript targeted. The userscript now reads the live
+  editor, refuses a non-empty different draft, requires real `insertText` input
+  and never appends. Its stale `#SELECTOR_1..6` scheduler mapping is blocked
+  (`SCHEDULER_MAPPED = false`) so a live run cannot fail after inserting text.
+  Evidence: `docs/LIVE-PUBLISH-CHECK-2026-12-01.md`.
+
 - The userscript no longer treats article text as proof that a post is deleted.
   `isTombstone` returns false, and the self-test asserts that "deleted",
   "unavailable" and "suspended" wording is inconclusive. The oEmbed comment now

@@ -306,3 +306,42 @@ test('untrusted article text never marks a post dead', () => {
   assert.equal(userscript.isTombstone(fake('Account suspended', false)), false);
   assert.equal(userscript.isTombstone(fake('This post was deleted.', true)), false);
 });
+
+test('composer insertion never appends and requires real input', () => {
+  const text = 'queuebird test post';
+  const original = global.document;
+  try {
+    const makeBox = (value) => ({
+      tagName: 'TEXTAREA',
+      value,
+      focus() {},
+    });
+
+    let calls = 0;
+    const empty = makeBox('');
+    global.document = { execCommand: (_cmd, _ui, data) => { calls += 1; empty.value = data; return true; } };
+    assert.equal(userscript.insertIntoComposer(empty, text), true);
+    assert.equal(empty.value, text);
+    assert.equal(calls, 1);
+
+    calls = 0;
+    const same = makeBox(text);
+    global.document = { execCommand: () => { calls += 1; return true; } };
+    assert.equal(userscript.insertIntoComposer(same, text), true);
+    assert.equal(calls, 0);
+
+    calls = 0;
+    const draft = makeBox('someone else wrote this');
+    global.document = { execCommand: () => { calls += 1; return true; } };
+    assert.equal(userscript.insertIntoComposer(draft, text), false);
+    assert.equal(draft.value, 'someone else wrote this');
+    assert.equal(calls, 0);
+
+    const failing = makeBox('');
+    global.document = { execCommand: () => false };
+    assert.equal(userscript.insertIntoComposer(failing, text), false);
+    assert.equal(failing.value, '');
+  } finally {
+    global.document = original;
+  }
+});

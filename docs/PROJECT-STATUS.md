@@ -52,9 +52,9 @@ This distinction caused most of the existing backlog.
 
 | Claim | Reality |
 |---|---|
-| "Live posting works" | Composer previously duplicated text in a live test. Unverified since. |
+| "Live posting works" | One scheduled post was inserted, scheduled, verified once in Unsent Posts and deleted on 2026-12-01. Nothing was published. The extension still has no live path; the userscript blocks live scheduling (#96). |
 | "Dead links are pruned" | No confirmed-dead classifier. Article text is no longer treated as evidence, and a failed lookup does not establish deletion. |
-| "Timezone is WAT" | Planning is tested in WAT; the actual X picker selection is unverified. |
+| "Timezone is WAT" | Planning converts in the profile IANA zone. The live picker showed `GMT+1` and the selected instant read back correctly once (2026-12-01). |
 | "Multi-account safe" | Key scoping exists in source; the dashboard adds and switches stored profiles, but real X account switching is untested. |
 | "Accessible" | No manual audit. The generated shell passes automated axe (no critical/serious WCAG A/AA), keyboard-only and 360/1440 px checks; the shipped panel is still not keyboard-complete. |
 | "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 628 Node tests; only `core/selectors.js` has been checked against live X (a read-only probe on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, checks the detected handle against the active profile, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. |
@@ -133,11 +133,11 @@ Consequences:
    tags `v0.14.0`, `v0.15.0` and `v0.16.0` (#89). Next: rate-limit wiring (#95), scan
    persistence and execution (#97) and the userscript integration (#103).
 
-`core/selectors.js` was checked against a signed-in X session on 2026-12-01 and
-its defaults now match the live DOM (`docs/LIVE-X-PROBE-2026-12-01.md`). No other
-`core/` module has run against live X. Composer insertion, submit detection,
-picker timezone and multi-account switching stay unverified until the owner runs
-them.
+`core/selectors.js` and the live composer/picker were checked against a
+signed-in X session on 2026-12-01 (`docs/LIVE-X-PROBE-2026-12-01.md`,
+`docs/LIVE-PUBLISH-CHECK-2026-12-01.md`). Composer insertion and submit
+detection worked once; the extension still has no live adapter, and multi-account
+switching stays unverified.
 
 ## 8. How we work
 
