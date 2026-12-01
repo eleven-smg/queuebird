@@ -27,44 +27,57 @@ const INVALID_SELECTOR = 'invalid-selector';
 const MISSING_REQUIRED = 'missing-required';
 const PROBE_ERROR = 'probe-error';
 
-const SELECTOR_VERSION = '2026-11-29.1';
+const SELECTOR_VERSION = '2026-12-01.1';
 const MAX_SELECTOR = 300;
 const MAX_VERSION = 40;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
 const DEFAULT_SELECTORS = Object.freeze({
   harvest: Object.freeze({
-    article: 'article[data-testid="tweet"]',
-    tweetText: '[data-testid="tweetText"]',
+    article: 'article',
+    tweetText: 'div[lang][dir="auto"]',
     videoPlayer:
-      '[data-testid="videoPlayer"], video, [data-testid="previewInterstitial"]',
-    tweetPhoto: '[data-testid="tweetPhoto"]',
+      'video[poster*="amplify_video_thumb"], img[src*="amplify_video_thumb"], [data-testid="videoPlayer"], [data-testid="previewInterstitial"]',
+    tweetPhoto: 'video[poster*="/media/"], img[src*="/media/"], [data-testid="tweetPhoto"]',
     statusLink: 'a[href*="/status/"]',
     socialContext: '[data-testid="socialContext"]',
     cardWrapper:
       '[data-testid="card.wrapper"], [data-testid="card.layoutLarge.media"]',
   }),
   composer: Object.freeze({
-    composerBox: '[data-testid="tweetTextarea_0"]',
-    tweetButton: '[data-testid="tweetButton"]',
-    tweetButtonInline: '[data-testid="tweetButtonInline"]',
-    scheduleButton: '[data-testid="scheduleOption"]',
+    composerBox:
+      'textarea[aria-label="What\'s happening?"], [contenteditable="true"][role="textbox"], [data-testid="tweetTextarea_0"]',
+    tweetButton: 'form button:not([aria-label]), [data-testid="tweetButton"]',
+    tweetButtonInline:
+      'form button:not([aria-label]), [data-testid="tweetButtonInline"]',
+    scheduleButton: 'button[aria-label="Schedule post"], [data-testid="scheduleOption"]',
+    replyBox:
+      'textarea[aria-label="Post your reply"], [contenteditable="true"][role="textbox"]',
   }),
   picker: Object.freeze({
-    month: '#SELECTOR_1',
-    day: '#SELECTOR_2',
-    year: '#SELECTOR_3',
-    hour: '#SELECTOR_4',
-    minute: '#SELECTOR_5',
-    ampm: '#SELECTOR_6',
+    dialog: '[role="dialog"]',
+    monthTrigger: '[role="dialog"] button[data-slot="xds-menu-trigger"]',
+    previousMonth: '[role="dialog"] button[aria-label="Previous month"]',
+    nextMonth: '[role="dialog"] button[aria-label="Next month"]',
+    day: '[role="dialog"] [role="grid"] button[aria-label]',
+    timeInput: '[role="dialog"] input[type="time"]',
+    timeList: '[role="dialog"] [role="listbox"][aria-label="Time"]',
+    timeOption: '[role="dialog"] [role="listbox"][aria-label="Time"] [role="option"]',
+    confirm: '[role="dialog"] button[data-slot="xds-button"].bg-btn-primary',
   }),
   account: Object.freeze({
-    profileLink: '[data-testid="AppTabBar_Profile_Link"]',
-    accountSwitcher: '[data-testid="SideNav_AccountSwitcher_Button"]',
+    profileLink: 'a[aria-label="Profile"], [data-testid="AppTabBar_Profile_Link"]',
+    accountSwitcher:
+      'button[aria-label="Account menu"], [data-testid="SideNav_AccountSwitcher_Button"]',
+    menu: '[role="menu"]',
+    addAccount: 'a[role="menuitem"][href*="mode=login"]',
+    logOut: 'a[role="menuitem"][href="/logout"]',
   }),
   cleanup: Object.freeze({
-    likeButton: '[data-testid="like"]',
-    unlikeButton: '[data-testid="unlike"]',
+    likeButton: 'button[aria-label$=". Like"], [data-testid="like"]',
+    unlikeButton: 'button[aria-label$=". Unlike"], [data-testid="unlike"]',
+    bookmarkButton: 'button[aria-label$=". Bookmark"], button[aria-label="Bookmark"]',
+    shareButton: 'button[aria-label="Share"]',
   }),
 });
 

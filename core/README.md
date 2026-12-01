@@ -348,8 +348,13 @@ describeSelectors(set) -> { ok, version, entries, reason }
 - `probeSelectors` takes an injected root with `querySelector`; there is no DOM
   global, so it runs under Node. `ok` is true only when every `REQUIRED` selector
   (`harvest.article`, `composer.composerBox`, `composer.tweetButton`,
-  `cleanup.likeButton`) matched and no lookup threw. The picker ids are optional
-  because the shipped script has a heuristic fallback.
+  `cleanup.likeButton`) matched and no lookup threw. The picker selectors are
+  optional because the adapter has a heuristic fallback.
+- The defaults were probed against a signed-in X home timeline, status page,
+  compose modal, account menu and schedule dialog on 2026-12-01
+  (`SELECTOR_VERSION` `2026-12-01.1`). X had dropped most `data-testid`
+  attributes, so the registry now leans on roles, `aria-label` and media URL
+  fragments, with the old test ids kept as fallbacks.
 - `presenceOnly` is always true and means exactly that: a matched selector is not
   proof it points at the right node. A green probe is a smoke test, not a
   correctness claim.

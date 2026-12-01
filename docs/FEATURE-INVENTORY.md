@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 597 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 598 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; tags `v0.14.0` and `v0.15.0` |
 
@@ -140,7 +140,7 @@ per-item edit UI. The pool is a JSON array behind a status line.
 | Stale-settings detection | Pauses when timing settings changed elsewhere; cancels stale jobs | Experimental | `0.13.1-test.7` |
 | Preview calendar | The Plan workspace previews the exact slots `core/plan.js` would build from pasted status ids and timing, labels them in the profile zone and marks the card stale when settings change | Partial | `extension/dashboard/plan-model.js` (14 tests) + `browser-smoke/extension.cjs` (#93); calendar view, manual editing and link/status columns pending |
 | Manual slot editing | Move/remove a slot before publishing | Planned | #93; preview only today |
-| Timezone selector | Choose a zone instead of assuming WAT | Partial | The Plan preview defaults to the profile zone and accepts an IANA zone (#93); the publish picker still needs live verification (#96) |
+| Timezone selector | Choose a zone instead of assuming WAT | Partial | The Plan preview defaults to the profile zone and accepts an IANA zone (#93); the new schedule dialog uses a calendar grid plus a `type="time"` input and a timezone label, captured in `docs/LIVE-X-PROBE-2026-12-01.md`; the adapter still needs live verification (#96) |
 
 **Gap:** `main` builds times from the browser clock and assumes WAT. The
 experimental guards are not in `main`.
@@ -235,7 +235,7 @@ settings screen, no channel indicator and no accessible confirmation panel.
 | Plan builder | Spacing, daily cap, reservations, local-day boundary, wall-clock windows with DST | Module ready | `core/plan.js`, 21 tests (#122, #123) |
 | Spread shuffle | Seeded group dealing with duplicate preservation | Module ready | `core/spread.js`, 6 tests (#132) |
 | Availability module | Pure state machine with provider evidence | Module ready | `core/availability.js`, 8 tests (#110) |
-| Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 21 tests (#150); adapters not rewired |
+| Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 22 tests (#150); defaults refreshed from the 2026-12-01 live X probe (`docs/LIVE-X-PROBE-2026-12-01.md`); adapters not rewired |
 | Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
 | MV3 extension | Desktop shell with dashboard | Partial | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); unpacked load verified in headless Chromium, Firefox and packaging pending |
 | Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts workspace wired to the profile book | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#93, #94, #95, #96, #97); Sources and Library still synthetic |

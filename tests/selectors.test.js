@@ -82,17 +82,32 @@ test('createSelectorSet accepts a partial leaf override', () => {
 test('createSelectorSet accepts a whole group and a custom version', () => {
   const set = fresh({
     version: '2026-12-01.2',
-    overrides: { picker: { month: '#m', day: '#d', year: '#y', hour: '#h', minute: '#n', ampm: '#a' } },
+    overrides: {
+      picker: {
+        dialog: '#dialog',
+        monthTrigger: '#month',
+        previousMonth: '#prev',
+        nextMonth: '#next',
+        day: '#day',
+        timeInput: '#time',
+        timeList: '#list',
+        timeOption: '#option',
+        confirm: '#confirm',
+      },
+    },
   });
 
   assert.equal(set.version, '2026-12-01.2');
   assert.deepEqual(set.groups.picker, {
-    month: '#m',
-    day: '#d',
-    year: '#y',
-    hour: '#h',
-    minute: '#n',
-    ampm: '#a',
+    dialog: '#dialog',
+    monthTrigger: '#month',
+    previousMonth: '#prev',
+    nextMonth: '#next',
+    day: '#day',
+    timeInput: '#time',
+    timeList: '#list',
+    timeOption: '#option',
+    confirm: '#confirm',
   });
 });
 
@@ -169,7 +184,26 @@ test('a failed override applies nothing', () => {
 
   assert.equal(result.ok, false);
   assert.equal(result.set, null);
-  assert.equal(DEFAULT_SELECTORS.harvest.article, 'article[data-testid="tweet"]');
+  assert.equal(DEFAULT_SELECTORS.harvest.article, 'article');
+});
+
+test('the defaults carry the 2026-12-01 live X probe', () => {
+  // X dropped most data-testid attributes; these values were probed on a
+  // signed-in home timeline and the schedule dialog on 2026-12-01.
+  assert.equal(DEFAULT_SELECTORS.harvest.article, 'article');
+  assert.equal(DEFAULT_SELECTORS.harvest.tweetText, 'div[lang][dir="auto"]');
+  assert.equal(DEFAULT_SELECTORS.composer.scheduleButton, 'button[aria-label="Schedule post"], [data-testid="scheduleOption"]');
+  assert.equal(DEFAULT_SELECTORS.picker.timeInput, '[role="dialog"] input[type="time"]');
+  assert.equal(DEFAULT_SELECTORS.picker.timeOption, '[role="dialog"] [role="listbox"][aria-label="Time"] [role="option"]');
+  assert.equal(DEFAULT_SELECTORS.account.profileLink, 'a[aria-label="Profile"], [data-testid="AppTabBar_Profile_Link"]');
+  assert.equal(DEFAULT_SELECTORS.account.accountSwitcher, 'button[aria-label="Account menu"], [data-testid="SideNav_AccountSwitcher_Button"]');
+  assert.equal(DEFAULT_SELECTORS.account.menu, '[role="menu"]');
+  assert.equal(DEFAULT_SELECTORS.account.addAccount, 'a[role="menuitem"][href*="mode=login"]');
+  assert.equal(DEFAULT_SELECTORS.account.logOut, 'a[role="menuitem"][href="/logout"]');
+  assert.equal(DEFAULT_SELECTORS.composer.replyBox, 'textarea[aria-label="Post your reply"], [contenteditable="true"][role="textbox"]');
+  assert.equal(DEFAULT_SELECTORS.cleanup.bookmarkButton, 'button[aria-label$=". Bookmark"], button[aria-label="Bookmark"]');
+  assert.equal(DEFAULT_SELECTORS.cleanup.likeButton, 'button[aria-label$=". Like"], [data-testid="like"]');
+  assert.equal(SELECTOR_VERSION, '2026-12-01.1');
 });
 
 test('probeSelectors reports a fully matched page', () => {
@@ -222,14 +256,17 @@ test('probeSelectors fails when a required selector is missing', () => {
 
 test('probeSelectors allows optional selectors to be missing', () => {
   const set = fresh();
-  const all = allSelectors(set).filter(
-    (selector) => !Object.values(set.groups.picker).includes(selector)
+  const optional = Object.entries(set.groups).flatMap(([group, leaves]) =>
+    Object.entries(leaves)
+      .filter(([name]) => !REQUIRED.includes(`${group}.${name}`))
+      .map(([, selector]) => selector)
   );
+  const all = allSelectors(set).filter((selector) => !optional.includes(selector));
   const result = probeSelectors(rootMatching(all), set);
 
   assert.equal(result.ok, true);
   assert.deepEqual(result.requiredMissing, []);
-  assert.equal(result.missing.length, Object.keys(set.groups.picker).length);
+  assert.equal(result.missing.length, optional.length);
 });
 
 test('probeSelectors records a throwing lookup instead of throwing', () => {

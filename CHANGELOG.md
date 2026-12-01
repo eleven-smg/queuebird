@@ -9,7 +9,16 @@ not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
-No unreleased changes yet.
+### Changed
+
+- `core/selectors.js` defaults refreshed from a read-only live X probe on
+  2026-12-01 (`docs/LIVE-X-PROBE-2026-12-01.md`). X removed most `data-testid`
+  attributes, so the registry now uses roles, `aria-label` and media URL
+  fragments, with the old test ids kept as fallbacks. The schedule picker is a
+  calendar grid plus a `type="time"` input and a time list, not six `<select>`
+  ids. The compose modal, reply box, account menu and engagement buttons were
+  captured too. `SELECTOR_VERSION` is now `2026-12-01.1`. The shipped userscript
+  and the adapters are not rewired (#96, #103).
 
 ## [0.15.0] - 2026-11-30
 
