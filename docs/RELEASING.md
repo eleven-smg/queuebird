@@ -17,22 +17,24 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 Before `1.0.0`, a `MINOR` release may include a breaking change. Call that out in
 the changelog. A `PATCH` release must stay backward compatible.
 
-The version lives in two places and they must match:
+The version lives in three places and they must match:
 
 - `"version"` in `package.json`
+- `"version"` in `extension/manifest.json`
 - `// @version` in the userscript metadata block in
-  `src/x-bulk-scheduler.user.js`
+  `adapters/userscript/main.js` (the generated artifact copies it)
 
 `CHANGELOG.md` must also contain a released heading for the same version:
-`## [X.Y.Z] - YYYY-MM-DD`. `tests/changelog.test.js` fails if any of these
-disagree.
+`## [X.Y.Z] - YYYY-MM-DD`. `tests/changelog.test.js` and
+`tests/extension-manifest.test.js` fail if any of these disagree.
 
 ## Release checklist
 
 Run these steps in order.
 
 1. Choose the next version from the changes since the last release.
-2. Bump `package.json` and the userscript `@version` to the same value.
+2. Bump `package.json`, `extension/manifest.json` and the userscript `@version`
+   to the same value.
 3. In `CHANGELOG.md`, move the entries out of `## [Unreleased]` into a new
    `## [X.Y.Z] - YYYY-MM-DD` section. Leave an empty `## [Unreleased]` section
    and update the comparison links if the file uses them.

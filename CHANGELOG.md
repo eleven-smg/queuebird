@@ -9,6 +9,8 @@ not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-01
+
 ### Added
 
 - The extension has an explicit live schedule path behind a per-run checkbox.
