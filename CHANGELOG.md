@@ -9,6 +9,8 @@ not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-01
+
 ### Added
 
 - `core/harvest.js`: read-only collector over an injected root that returns one
