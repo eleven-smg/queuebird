@@ -461,6 +461,7 @@
         active ? 'Ready to preview for @' + active.handle + '.' : 'Choose a profile first.'
       );
     }
+    refreshLiveButton();
   }
 
   function publishReason(reason) {
@@ -532,6 +533,8 @@
       publishText('[data-publish-body]', preview.text);
       publishText('[data-publish-linkout]', preview.link);
       setPublishNote('Preview built for @' + preview.handle + '. Nothing was posted.');
+    }).then(function () {
+      refreshLiveButton();
     });
   }
 
@@ -543,6 +546,146 @@
       badge.className = 'badge badge-unknown';
       setPublishNote('The draft changed. Rebuild the preview.');
     }
+    refreshLiveButton();
+  }
+
+  function setPublishLiveNote(text) {
+    var node = document.getElementById('publish-live-note');
+    if (node) node.textContent = text;
+  }
+
+  function liveReason(reason) {
+    var known = {
+      'no-x-tab': 'No X tab is open. Open x.com in a tab and try again.',
+      'x-tab-unreachable': 'The X tab did not answer. Reload it and try again.',
+      'identity-unconfirmed': 'The X tab does not show a signed-in handle.',
+      'identity-mismatch': 'The X tab shows a different account.',
+      'confirmation-required': 'Tick the live confirmation first.',
+      'composer-not-found': 'No composer was found on the X tab. Open the post composer.',
+      'draft-present': 'The composer already holds a different draft. Nothing was changed.',
+      'insert-failed': 'The text could not be inserted. Nothing was submitted.',
+      mismatch: 'The composer did not hold the expected text. Nothing was submitted.',
+      duplicated: 'The composer held the text more than once. Nothing was submitted.',
+      'schedule-button-not-found': 'The native schedule button was not found.',
+      'picker-not-found': 'The schedule picker did not open.',
+      'day-not-found': 'The requested day was not in the picker.',
+      'time-not-set': 'The requested time could not be set.',
+      'picker-confirm-not-found': 'The picker confirm button was not found.',
+      'chip-not-found': 'The scheduled-time chip did not appear.',
+      'chip-unreadable': 'The scheduled-time chip could not be read.',
+      'instant-mismatch': 'The picker selected a different time. Nothing was submitted.',
+      'submit-not-found': 'The schedule button was not found.',
+      'submit-disabled': 'The schedule button is disabled.',
+      locked:
+        'An earlier live attempt may have submitted. Reload the X tab before another attempt.',
+      'in-flight': 'Another live attempt is already running.',
+      'core-unavailable': 'The page adapter is not loaded. Reload the X tab.',
+      'no-response': 'The worker did not answer.',
+    };
+    return known[reason] || 'Live attempt refused (' + reason + ').';
+  }
+
+  function refreshLiveButton() {
+    var button = document.querySelector('[data-publish-live]');
+    var confirm = document.querySelector('[data-publish-live-confirm]');
+    if (!button || !confirm) return;
+
+    var badge = document.querySelector('[data-publish-badge]');
+    var active = lastAccountsState && lastAccountsState.active;
+    var gate = active
+      ? accounts.identityGate({ active: active }, detectedIdentity())
+      : { ok: false, reason: 'no-profile' };
+    var built = badge && badge.textContent === 'preview';
+
+    button.disabled = !(built && confirm.checked && gate.ok);
+    if (!built) {
+      setPublishLiveNote('Build a preview first.');
+    } else if (!gate.ok) {
+      setPublishLiveNote(identityBlockText(gate.reason));
+    } else if (!confirm.checked) {
+      setPublishLiveNote('Tick the live confirmation to enable the live button.');
+    } else {
+      setPublishLiveNote('Ready: one live attempt for @' + active.handle + '.');
+    }
+  }
+
+  function onPublishLive() {
+    if (!publishModel || !messages) return;
+
+    var button = document.querySelector('[data-publish-live]');
+    var confirm = document.querySelector('[data-publish-live-confirm]');
+    var text = document.querySelector('[data-publish-text]');
+    var link = document.querySelector('[data-publish-link]');
+    var at = document.querySelector('[data-publish-at]');
+    if (button) button.disabled = true;
+
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setPublishNote('Choose a profile first.');
+        refreshLiveButton();
+        return;
+      }
+      var gate = accounts.identityGate({ active: profile }, detectedIdentity());
+      if (!gate.ok) {
+        setPublishNote(identityBlockText(gate.reason));
+        refreshLiveButton();
+        return;
+      }
+      if (!confirm || !confirm.checked) {
+        setPublishNote('Tick the live confirmation first.');
+        refreshLiveButton();
+        return;
+      }
+
+      var state = publishModel.buildPublishState({
+        text: text ? text.value : '',
+        link: link ? link.value : '',
+        at: at ? at.value : '',
+        handle: profile.handle,
+        timezone: profile.timezone,
+      });
+      if (!state.ok) {
+        setPublishNote(publishReason(state.reason));
+        refreshLiveButton();
+        return;
+      }
+
+      var preview = state.preview;
+      publishBadge('live', 'badge-unknown');
+      setPublishNote('Live attempt: contacting the X tab for @' + preview.handle + '...');
+
+      send({
+        type: messages.TYPES.PUBLISH,
+        text: preview.text,
+        link: preview.link,
+        at: preview.at,
+        handle: preview.handle,
+        timezone: preview.timezone,
+        dryRun: false,
+        confirm: 'publish @' + preview.handle,
+      }).then(function (result) {
+        if (confirm) confirm.checked = false;
+
+        if (result && result.ok === true && result.mode === 'live') {
+          publishBadge('live sent', 'badge-scheduled');
+          setPublishNote(
+            'Live attempt submitted once for @' +
+              preview.handle +
+              '. Reload the X tab before another attempt.'
+          );
+        } else if (result && result.ok === true) {
+          publishBadge('preview', 'badge-preview');
+          setPublishNote('The X tab only previewed; nothing was submitted.');
+        } else {
+          publishBadge('blocked', 'badge-unavailable');
+          setPublishNote(
+            liveReason(result ? result.reason : 'no-response') +
+              ' Rebuild the preview before retrying.'
+          );
+        }
+        refreshLiveButton();
+      });
+    });
   }
 
   function setCleanupNote(text) {
@@ -1714,6 +1857,12 @@
         if (node) node.addEventListener('input', onPublishInput);
       }
     );
+
+    var liveButton = document.querySelector('[data-publish-live]');
+    if (liveButton) liveButton.addEventListener('click', onPublishLive);
+
+    var liveConfirm = document.querySelector('[data-publish-live-confirm]');
+    if (liveConfirm) liveConfirm.addEventListener('change', refreshLiveButton);
   }
 
   function accountLabel(state) {
@@ -2248,6 +2397,7 @@
     if (identityInput) {
       identityInput.addEventListener('input', function () {
         renderPublishIdentity(lastAccountsState);
+        refreshLiveButton();
       });
     }
   }

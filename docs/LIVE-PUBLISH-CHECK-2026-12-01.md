@@ -70,6 +70,17 @@ Scheduler (a second `[role="dialog"]`):
 
 The live composer and picker contract is verified once, including timezone
 display, the selected instant, submit detection and the absence of a duplicate.
-The extension still has no live publish path, so #96 stays open for wiring this
-contract behind an explicit live opt-in and the `core/composer.js` guard. The
-userscript remains dry-run by default and now blocks live scheduling.
+The userscript remains dry-run by default and blocks live scheduling.
+
+## Follow-up
+
+The extension now has a guarded live path behind an explicit per-run opt-in
+(#191): dashboard -> worker -> content script, with the identity gate, the
+`core/composer.js` insert/verify/guard, picker day/time selection, chip
+verification and a single submit. It is covered on a DOM fixture by
+`browser-smoke/publish-fixture.cjs`, including a second-attempt lock, a
+foreign-draft abort and a content-script identity refusal.
+
+That is not a live acceptance run. This note records the contract the adapter
+targets; a fresh signed-in extension run is still required before the live path
+is called shipped.

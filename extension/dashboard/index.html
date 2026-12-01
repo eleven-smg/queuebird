@@ -449,6 +449,18 @@
 
         <p class="action-note" id="publish-note" role="status"></p>
 
+        <div class="publish-form advanced" data-publish-live-panel>
+          <p class="action-note">Live is a separate, per-run step. It types the preview into the X tab, opens the native scheduler, verifies the selected time and clicks Schedule once. It never retries after a possible submit.</p>
+          <label class="field">
+            <input type="checkbox" data-publish-live-confirm>
+            I understand this will schedule a post on X from the confirmed account.
+          </label>
+          <div class="button-row">
+            <button class="button" type="button" data-publish-live disabled>Schedule live</button>
+          </div>
+          <p class="action-note" id="publish-live-note" role="status">Build a preview and confirm the account first.</p>
+        </div>
+
         <article class="preview-card" data-publish-card aria-labelledby="publish-preview-heading">
           <div class="preview-head">
             <h3 id="publish-preview-heading">Next post preview</h3>

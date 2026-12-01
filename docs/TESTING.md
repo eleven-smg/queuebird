@@ -79,7 +79,7 @@ load the shipped code and call its exported internals.
 node --test tests/userscript-parity.test.js
 ```
 
-That file checks the in-panel self-test (43/43), the export surface, status-URL
+That file checks the in-panel self-test (51/51), the export surface, status-URL
 parsing and author extraction against `core/url.js`, the Mix Pics rule, and the
 shuffle passes against `core/spread.js`. Two of the cases run in a fresh Node
 process to confirm the fallback is installed when `GM_*` is absent and that an
@@ -109,7 +109,7 @@ The adapter is not wired into the shipped script yet; see
 
 ## Optional browser smoke tests
 
-Four optional suites run against a real Chromium. None contacts X. The default
+Five optional suites run against a real Chromium. None contacts X. The default
 `npm test` and `npm run verify` do not require Playwright or a browser; every
 suite skips when its tools are missing.
 
@@ -180,6 +180,14 @@ manager reports (`GM_info.script.version`) rather than a hardcoded copy, and the
 panel stays inside a 390 px viewport. It is a host-page harness, not
 Tampermonkey, and it performs no X request or account action.
 
+`browser-smoke/publish-fixture.cjs` loads the unpacked extension, serves a
+minimal `x.com` page through Playwright routing, and drives the guarded live
+publish path dashboard -> worker -> content script. It checks one insertion and
+one submit, the picker day/time/chip verification, the second-attempt lock, a
+foreign-draft abort, a content-script identity refusal, a missing confirmation
+and a dry run that leaves the composer alone. The fixture follows the 2026-12-01
+DOM contract but is not live X; the live acceptance run is #191.
+
 Install Playwright and axe-core locally without changing the project manifest or
 lockfile, then install Chromium and run the suites explicitly:
 
@@ -188,6 +196,7 @@ npm install --no-save --no-package-lock playwright axe-core
 npx playwright install chromium
 node --test browser-smoke/smoke.cjs
 node --test browser-smoke/extension.cjs
+node --test browser-smoke/publish-fixture.cjs
 node --test browser-smoke/accessibility.cjs
 node --test browser-smoke/userscript-panel.cjs
 ```

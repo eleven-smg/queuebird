@@ -3,16 +3,31 @@
 /*
  * Content script for x.com / twitter.com.
  *
- * It adds one launcher button and answers one read-only harvest request. It
- * never types, posts, follows, likes or edits anything.
+ * It adds one launcher button, answers one read-only harvest request, and owns
+ * the explicit live publish path. Live publish is off unless the message carries
+ * `dryRun: false` and the per-run confirmation string, and the page's detected
+ * handle matches the requested profile. It never follows, likes or edits
+ * anything else.
+ *
+ * The publish flow uses the DOM contract verified on 2026-12-01:
+ *   textarea[aria-label="What's happening?"] -> schedule button -> picker
+ *   dialog with a day grid and input[type=time] -> chip "Will send on ..." ->
+ *   submit. The decision layer is core/composer.js; the picker formatting is
+ *   publish-adapter.js.
  */
 (function () {
   var messages = globalThis.QueuebirdMessages;
   var launcher = globalThis.QueuebirdLauncher;
   var core = globalThis.QueuebirdCore;
+  var publishAdapter = globalThis.QueuebirdPublishAdapter;
   if (!messages || !launcher) return;
 
   var mounted = null;
+  var liveInFlight = false;
+  var publishGuard =
+    core && core.composer && typeof core.composer.createPublishGuard === 'function'
+      ? core.composer.createPublishGuard()
+      : null;
 
   function harvest(limit) {
     if (!core || !core.harvest || !core.selectors) {
@@ -33,6 +48,469 @@
       stats: result.stats,
       selectorVersion: set.set.version,
     };
+  }
+
+  function selectorSet() {
+    if (!core || !core.selectors) return null;
+    var result = core.selectors.createSelectorSet();
+    return result.ok ? result.set : null;
+  }
+
+  function sleep(ms) {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, ms);
+    });
+  }
+
+  function waitFor(check, timeoutMs) {
+    var started = Date.now();
+    return new Promise(function (resolve) {
+      function step() {
+        var value = null;
+        try {
+          value = check();
+        } catch (_) {
+          value = null;
+        }
+        if (value) {
+          resolve(value);
+          return;
+        }
+        if (Date.now() - started >= timeoutMs) {
+          resolve(null);
+          return;
+        }
+        setTimeout(step, 100);
+      }
+      step();
+    });
+  }
+
+  function detectedHandle() {
+    if (!publishAdapter) return '';
+    var set = selectorSet();
+    if (!set) return '';
+    return publishAdapter.detectedHandleFromDom(document, set.groups.account);
+  }
+
+  function identityReason(handle, detected) {
+    if (
+      core &&
+      core.profiles &&
+      typeof core.profiles.identityGuard === 'function'
+    ) {
+      var result = core.profiles.identityGuard({
+        profile: { handle: handle, status: 'active' },
+        detectedHandle: detected,
+      });
+      return result.ok === true ? null : result.reason;
+    }
+    if (!publishAdapter) return 'identity-unconfirmed';
+    var seen = publishAdapter.normalizeHandle(detected);
+    if (seen === null) return 'identity-unconfirmed';
+    return seen === handle ? null : 'identity-mismatch';
+  }
+
+  function readDraft(editor) {
+    if (!editor) return null;
+    if (typeof editor.value === 'string') return editor.value;
+    if (typeof editor.innerText === 'string') return editor.innerText;
+    if (typeof editor.textContent === 'string') return editor.textContent;
+    return null;
+  }
+
+  function publicPreview(preview) {
+    return {
+      text: preview.text,
+      link: preview.link,
+      at: preview.at,
+      handle: preview.handle,
+      timezone: preview.timezone,
+      dryRun: preview.dryRun,
+    };
+  }
+
+  function pickerRoot() {
+    var dialogs = document.querySelectorAll('[role="dialog"]');
+    var found = null;
+    for (var i = 0; i < dialogs.length; i += 1) {
+      var input = dialogs[i].querySelector('input[type="time"]');
+      if (input) found = dialogs[i];
+    }
+    return found;
+  }
+
+  function monthTrigger(root) {
+    return root.querySelector('button[data-slot="xds-menu-trigger"]');
+  }
+
+  function findDay(root, parts) {
+    var buttons = root.querySelectorAll('[role="grid"] button[aria-label]');
+    for (var i = 0; i < buttons.length; i += 1) {
+      if (publishAdapter.dayLabelMatches(buttons[i].getAttribute('aria-label'), parts)) {
+        return buttons[i];
+      }
+    }
+    return null;
+  }
+
+  /*
+   * The picker shows one month at a time. Click next/previous only when the
+   * trigger names a month that is not the target; give the grid a moment to
+   * re-render between clicks.
+   */
+  function selectDay(root, parts) {
+    var attempts = 0;
+
+    function step() {
+      var button = findDay(root, parts);
+      if (button) {
+        button.click();
+        return Promise.resolve(true);
+      }
+      if (attempts >= 14) return Promise.resolve(false);
+
+      var trigger = monthTrigger(root);
+      var current = publishAdapter.parseMonthLabel(
+        trigger && typeof trigger.textContent === 'string' ? trigger.textContent : ''
+      );
+      if (!current) return Promise.resolve(false);
+
+      var diff =
+        parts.year * 12 + parts.month - (current.year * 12 + current.month);
+      if (diff === 0) return Promise.resolve(false);
+
+      var nav = root.querySelector(
+        diff > 0 ? '[aria-label="Next month"]' : '[aria-label="Previous month"]'
+      );
+      if (!nav) return Promise.resolve(false);
+      nav.click();
+      attempts += 1;
+      return sleep(150).then(step);
+    }
+
+    return step();
+  }
+
+  function applyTime(input, value) {
+    if (!input) return false;
+    if (input.value === value) return true;
+    try {
+      var setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value'
+      ).set;
+      setter.call(input, value);
+    } catch (_) {
+      try {
+        input.value = value;
+      } catch (__) {
+        return false;
+      }
+    }
+    try {
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch (_) {
+      // The readback below is the real check.
+    }
+    return input.value === value;
+  }
+
+  function selectTimeOption(root, parts) {
+    var want = publishAdapter.normalizeLabel(publishAdapter.clockLabel(parts));
+    var options = root.querySelectorAll(
+      '[role="listbox"][aria-label="Time"] [role="option"]'
+    );
+    for (var i = 0; i < options.length; i += 1) {
+      var label = options[i].getAttribute('aria-label') || options[i].textContent;
+      if (publishAdapter.normalizeLabel(label) === want) {
+        options[i].click();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function setTime(root, parts) {
+    var input = root.querySelector('input[type="time"]');
+    if (!input) return Promise.resolve(false);
+    var value = publishAdapter.timeValue(parts);
+    if (applyTime(input, value)) return Promise.resolve(true);
+
+    // Some pickers ignore a synthetic value change. Open the time list and
+    // choose the matching option instead.
+    try {
+      input.click();
+    } catch (_) {
+      // Fall through to the second attempt.
+    }
+    return sleep(150).then(function () {
+      if (selectTimeOption(root, parts)) return true;
+      return applyTime(input, value);
+    });
+  }
+
+  function clickConfirm(root) {
+    var confirm = root.querySelector('button[data-slot="xds-button"].bg-btn-primary');
+    if (!confirm) {
+      var buttons = root.querySelectorAll('button');
+      for (var i = 0; i < buttons.length; i += 1) {
+        if (/^(Schedule|Confirm)$/i.test((buttons[i].textContent || '').trim())) {
+          confirm = buttons[i];
+          break;
+        }
+      }
+    }
+    if (!confirm || confirm.disabled) return false;
+    confirm.click();
+    return true;
+  }
+
+  function chipLabel() {
+    var chips = document.querySelectorAll('button[aria-label^="Will send on"]');
+    for (var i = chips.length - 1; i >= 0; i -= 1) {
+      var label = chips[i].getAttribute('aria-label');
+      if (label) return label;
+    }
+    return null;
+  }
+
+  function findSubmit(editor) {
+    var scope = null;
+    try {
+      scope = editor && editor.closest ? editor.closest('form') : null;
+    } catch (_) {
+      scope = null;
+    }
+    var buttons = (scope || document).querySelectorAll('button');
+    var fallback = null;
+    for (var i = 0; i < buttons.length; i += 1) {
+      // The composer's schedule *option* also says "Schedule"; the live submit
+      // is the unlabelled form button (the 2026-12-01 contract).
+      if (buttons[i].hasAttribute('aria-label')) continue;
+      var text = (buttons[i].textContent || '').trim();
+      if (text !== 'Post' && text !== 'Schedule' && text !== 'Post all') continue;
+      if (
+        typeof buttons[i].getClientRects === 'function' &&
+        buttons[i].getClientRects().length === 0
+      ) {
+        continue;
+      }
+      if (buttons[i].disabled || buttons[i].getAttribute('aria-disabled') === 'true') {
+        fallback = fallback || buttons[i];
+        continue;
+      }
+      return buttons[i];
+    }
+    return fallback;
+  }
+
+  function refuse(token, reason, detected, extra) {
+    if (publishGuard) publishGuard.resolve(token, 'not-submitted');
+    var response = { ok: false, reason: reason, detectedHandle: detected };
+    if (extra) {
+      for (var key in extra) {
+        if (Object.prototype.hasOwnProperty.call(extra, key)) response[key] = extra[key];
+      }
+    }
+    return response;
+  }
+
+  function runLive(preview, set, token, detected) {
+    var composer = set.groups.composer;
+    var editor = document.querySelector(composer.composerBox);
+    if (!editor) {
+      return Promise.resolve(refuse(token, 'composer-not-found', detected));
+    }
+
+    var draft = readDraft(editor);
+    var plan = core.composer.planComposerInsert({
+      draft: draft === null ? '' : draft,
+      text: preview.text,
+    });
+    if (!plan.ok) {
+      return Promise.resolve(
+        refuse(token, plan.reason, detected, { draftPreserved: true })
+      );
+    }
+
+    var didInsert = false;
+    if (plan.action === 'insert') {
+      try {
+        editor.focus();
+      } catch (_) {
+        // execCommand may still work without focus in some browsers.
+      }
+      var inserted = false;
+      try {
+        inserted = document.execCommand('insertText', false, preview.text);
+      } catch (_) {
+        inserted = false;
+      }
+      var verified = core.composer.verifyComposerContent(
+        readDraft(editor),
+        preview.text
+      );
+      if (!verified.ok) {
+        return Promise.resolve(
+          refuse(token, inserted ? verified.reason : 'insert-failed', detected, {
+            inserted: inserted,
+            occurrences: verified.occurrences,
+          })
+        );
+      }
+      didInsert = true;
+    }
+
+    var scheduleButton = document.querySelector(composer.scheduleButton);
+    if (!scheduleButton || scheduleButton.disabled) {
+      return Promise.resolve(refuse(token, 'schedule-button-not-found', detected));
+    }
+    scheduleButton.click();
+
+    var parts = publishAdapter.partsInZone(preview.at, preview.timezone);
+    if (!parts) {
+      return Promise.resolve(refuse(token, 'invalid-timezone', detected));
+    }
+
+    return waitFor(pickerRoot, 5000).then(function (root) {
+      if (!root) return refuse(token, 'picker-not-found', detected);
+
+      return selectDay(root, parts).then(function (dayOk) {
+        if (!dayOk) return refuse(token, 'day-not-found', detected);
+
+        return setTime(root, parts).then(function (timeOk) {
+          if (!timeOk) return refuse(token, 'time-not-set', detected);
+          if (!clickConfirm(root)) {
+            return refuse(token, 'picker-confirm-not-found', detected);
+          }
+
+          return waitFor(chipLabel, 5000).then(function (label) {
+            if (!label) return refuse(token, 'chip-not-found', detected);
+
+            var selected = publishAdapter.parseChipLabel(label);
+            if (!selected) {
+              return refuse(token, 'chip-unreadable', detected, { chip: label });
+            }
+            var pair = publishAdapter.instantPair(selected, parts);
+            var check = core.composer.verifyScheduledInstant(pair);
+            if (!check.ok) {
+              return refuse(token, check.reason, detected, {
+                chip: label,
+                deltaMs: check.deltaMs,
+              });
+            }
+
+            var submit = findSubmit(editor);
+            if (!submit) return refuse(token, 'submit-not-found', detected);
+            if (submit.disabled || submit.getAttribute('aria-disabled') === 'true') {
+              return refuse(token, 'submit-disabled', detected);
+            }
+
+            // A click may have submitted. Lock the guard before returning, so
+            // a lost response can never lead to a second post.
+            submit.click();
+            publishGuard.resolve(token, 'submitted');
+            return {
+              ok: true,
+              mode: 'live',
+              inserted: didInsert,
+              submitted: true,
+              chip: label,
+              detectedHandle: detected,
+              selectorVersion: set.version,
+              preview: publicPreview(preview),
+            };
+          });
+        });
+      });
+    });
+  }
+
+  function publish(request) {
+    if (!core || !core.composer || !publishGuard || !publishAdapter) {
+      return Promise.resolve({ ok: false, reason: 'core-unavailable' });
+    }
+    if (liveInFlight) {
+      return Promise.resolve({ ok: false, reason: 'in-flight' });
+    }
+
+    var set = selectorSet();
+    if (!set) return Promise.resolve({ ok: false, reason: 'selectors-unavailable' });
+
+    var built = core.composer.buildPublishPreview({
+      text: request.text,
+      link: request.link,
+      at: request.at,
+      handle: request.handle,
+      timezone: request.timezone,
+      dryRun: request.dryRun !== false,
+    });
+    if (!built.ok) return Promise.resolve({ ok: false, reason: built.reason });
+
+    var preview = built.preview;
+    var detected = detectedHandle();
+    var blocked = identityReason(preview.handle, detected);
+    if (blocked) {
+      return Promise.resolve({
+        ok: false,
+        reason: blocked,
+        detectedHandle: detected,
+      });
+    }
+
+    if (preview.dryRun) {
+      return Promise.resolve({
+        ok: true,
+        mode: 'preview',
+        inserted: false,
+        submitted: false,
+        detectedHandle: detected,
+        selectorVersion: set.version,
+        preview: publicPreview(preview),
+      });
+    }
+
+    // The dashboard sends this string only after the explicit live checkbox.
+    if (request.confirm !== 'publish @' + preview.handle) {
+      return Promise.resolve({
+        ok: false,
+        reason: 'confirmation-required',
+        detectedHandle: detected,
+      });
+    }
+
+    var claim = publishGuard.claim();
+    if (!claim.ok) {
+      return Promise.resolve({
+        ok: false,
+        reason: claim.reason,
+        detectedHandle: detected,
+      });
+    }
+
+    liveInFlight = true;
+    return runLive(preview, set, claim.token, detected).then(
+      function (result) {
+        liveInFlight = false;
+        return result;
+      },
+      function (error) {
+        liveInFlight = false;
+        // A throw may have happened after the submit click. Lock unless a
+        // known pre-submit path already resolved the claim.
+        if (publishGuard.status().state === 'in-flight') {
+          publishGuard.resolve(claim.token, 'unknown');
+        }
+        return {
+          ok: false,
+          reason: 'live-failed',
+          detail: String((error && error.message) || error),
+          detectedHandle: detected,
+        };
+      }
+    );
   }
 
   function openDashboard() {
@@ -74,9 +552,32 @@
   }
 
   chrome.runtime.onMessage.addListener(function onMessage(message, sender, sendResponse) {
-    if (!message || message.type !== messages.TYPES.HARVEST) return false;
-    if (sender && sender.id && sender.id !== chrome.runtime.id) return false;
-    sendResponse(harvest(message.limit));
+    if (!message || (sender && sender.id && sender.id !== chrome.runtime.id)) {
+      return false;
+    }
+
+    if (message.type === messages.TYPES.HARVEST) {
+      sendResponse(harvest(message.limit));
+      return false;
+    }
+
+    if (message.type === messages.TYPES.PUBLISH) {
+      var request = messages.normalizeRequest(message);
+      if (!request.ok) {
+        sendResponse({ ok: false, reason: request.reason });
+        return false;
+      }
+      publish(request).then(
+        function (result) {
+          sendResponse(result);
+        },
+        function () {
+          sendResponse({ ok: false, reason: 'live-failed' });
+        }
+      );
+      return true;
+    }
+
     return false;
   });
 })();

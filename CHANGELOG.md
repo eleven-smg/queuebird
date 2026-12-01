@@ -9,6 +9,18 @@ not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
+### Added
+
+- The extension has an explicit live schedule path behind a per-run checkbox.
+  The dashboard sends one `queuebird:publish` request through the worker to the
+  X tab; the content script re-checks the detected handle, inserts the text
+  through `core/composer.js`, opens the native picker, verifies the selected
+  day/time against the chip before submitting, and locks after a possible
+  submit. A foreign draft, an identity mismatch or a missing confirmation is
+  refused in the content script, not only in the UI. `browser-smoke/publish-fixture.cjs`
+  covers the whole path on a fixture; live X verification is still pending
+  (#191).
+
 ### Changed
 
 - Queue dedupe and spread shuffle now use `core/queue.js` and `core/spread.js`.

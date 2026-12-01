@@ -13,7 +13,7 @@ and the legacy issue queue remain as history, not as the current plan.
 |---|---|---|
 | Product shape | Pure `core/` (15 modules) + userscript adapter + MV3 extension; the extension is the primary target, the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
 | Build | Deterministic `dist/queuebird-core.js` and extension bundle; CI fails on drift | `npm run build`, `npm run build:check` |
-| Unit tests | 647 Node tests passing + 51 in-panel self-tests | `npm test` |
+| Unit tests | 658 Node tests passing + 51 in-panel self-tests | `npm test` |
 | Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
 | CI | `verify` required on `main`, about 10 s | `.github/workflows/ci.yml` |
 | Release | Tag-triggered release workflow, changelog and a panel version readout; `v0.14.0`, `v0.15.0` and `v0.16.0` published | #89 |
@@ -56,12 +56,12 @@ This distinction caused most of the existing backlog.
 
 | Claim | Reality |
 |---|---|
-| "Live posting works" | One scheduled post was inserted, scheduled, verified once in Unsent Posts and deleted on 2026-12-01. Nothing was published. The extension still has no live path; the userscript blocks live scheduling (#96). |
+| "Live posting works" | One scheduled post was inserted, scheduled, verified once in Unsent Posts and deleted on 2026-12-01. Nothing was published. The extension now has a guarded live path behind an explicit per-run opt-in; it is fixture-tested but not yet accepted on live X (#191). The userscript blocks live scheduling (#96). |
 | "Dead links are pruned" | No confirmed-dead classifier. Article text is no longer treated as evidence, and a failed lookup does not establish deletion. |
 | "Timezone is WAT" | Planning converts in the profile IANA zone. The live picker showed `GMT+1` and the selected instant read back correctly once (2026-12-01). |
 | "Multi-account safe" | Key scoping exists in source; the dashboard adds and switches stored profiles, and publish and cleanup previews are blocked until the detected handle matches the active profile. Real X account switching is untested. |
 | "Accessible" | No manual audit. The generated shell passes automated axe (no critical/serious WCAG A/AA), keyboard-only and 360/1440 px checks; the shipped panel is still not keyboard-complete. |
-| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 647 Node tests; only `core/selectors.js` and the composer/picker contract have been checked against live X (read-only probes and one deleted scheduled post on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, blocks publish and cleanup on unconfirmed identity, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. |
+| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 658 Node tests; only `core/selectors.js` and the composer/picker contract have been checked against live X (read-only probes and one deleted scheduled post on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, blocks publish and cleanup on unconfirmed identity, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. `browser-smoke/publish-fixture.cjs` drives the guarded live path dashboard -> worker -> content script on a DOM fixture: one insertion, picker day/time/chip verification, one submit, a second-attempt lock, draft preservation, identity refusal and a dry run that leaves the composer alone. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. |
 
 **Rule going forward:** an item is only "done" with a reproducible command or a
 recorded manual check, linked from the issue. Documentation alone never closes
@@ -80,9 +80,10 @@ the adapter migration (#90). The 16 draft PRs
 were already closed before triage. Every row is recorded in `docs/LEGACY-MAP.md`,
 and `docs/ISSUE-QUEUE.md` is kept as history only.
 
-The live backlog is now two issues: #90 (userscript storage/queue migration) and
-#96 (extension live-publish adapter). Everything else in the M0-M7 tracker is
-closed with evidence on the issue.
+The live backlog is #90 (userscript migration umbrella), #191 (extension
+live-publish acceptance on X) and #192 (the remaining userscript panel/DOM
+split). #190 and #193 are closed with fixture tests. Everything else in the
+M0-M7 tracker is closed with evidence on the issue.
 
 ## 5. Top risks
 
@@ -127,22 +128,24 @@ Consequences:
    userscript under stubbed globals (#88, #140).
 3. ~~Triage the legacy backlog and close the draft PRs~~ Done (#99,
    `docs/LEGACY-MAP.md`).
-4. Extract `core/` behind tests - done (#90, #91): 15 modules and 647 tests.
+4. Extract `core/` behind tests - done (#90, #91): 15 modules and 658 tests.
    The userscript build (#103), storage (#190) and dedupe/spread (#193) are
    wired; the remaining #90 work is the panel/DOM split (#192).
 5. Done: the dashboard shell and Accounts workspace (#93, #94), the warm-up
-   plan editor (#95), the publish preview (#96), the cleanup preview (#97), the
-   Plan workspace preview with optional spread, Settings diagnostics,
-   backup/restore and the local activity log (#93), the read-only Sources
-   harvest and Library table in the extension (#93) and the release workflow with
-   tags `v0.14.0`, `v0.15.0` and `v0.16.0` (#89). Next: rate-limit wiring (#95), scan
-   persistence and execution (#97) and the userscript integration (#103).
+   plan editor (#95), the publish preview (#96) and the guarded live path
+   (#191, fixture only), the cleanup preview (#97), the Plan workspace preview
+   with optional spread, Settings diagnostics, backup/restore and the local
+   activity log (#93), the read-only Sources harvest and Library table in the
+   extension (#93) and the release workflow with tags through `v0.17.0` (#89).
+   Next: live X acceptance (#191), rate-limit wiring (#95), scan persistence and
+   execution (#97) and the userscript panel split (#192).
 
 `core/selectors.js` and the live composer/picker were checked against a
 signed-in X session on 2026-12-01 (`docs/LIVE-X-PROBE-2026-12-01.md`,
 `docs/LIVE-PUBLISH-CHECK-2026-12-01.md`). Composer insertion and submit
-detection worked once; the extension still has no live adapter, and multi-account
-switching stays unverified.
+detection worked once. The extension now has a guarded adapter for that contract,
+proven on a fixture; a live extension run is still required before calling it
+shipped (#191), and multi-account switching stays unverified.
 
 ## 8. How we work
 
