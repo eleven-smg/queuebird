@@ -71,7 +71,7 @@ is currently shared too, which can suppress a legitimate post on a second accoun
 | New-only mode | Blank target: stops after two all-known screens | Shipped | `harvest()` |
 | Next-N mode | Number target: fast-forwards past known posts, collects N older ones | Shipped | `harvest()` |
 | Dedupe | Dedupes against queued and posted IDs, including resolved originals | Shipped | #27 |
-| Tombstone skip | Skips posts whose text says deleted/unavailable/suspended | Shipped, unverified | Text match only (#59) |
+| Tombstone skip | Never treats article text as proof of deletion; wording alone stays unknown | Changed | `isTombstone` returns false; self-test asserts it (#106) |
 | Video detection | Detects video player / `<video>` / preview interstitial | Shipped | `mediaKind()` |
 | Photo opt-in | Collects `/photo/1` links only when Photos is on | Shipped | #31 |
 | Wrapper→original (DOM) | Uses the “From creator” attribution or a single embedded status | Shipped, unverified | #2, #57 |

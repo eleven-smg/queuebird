@@ -294,3 +294,15 @@ test('authorOf agrees with the core parser on canonical URLs', () => {
   assert.equal(userscript.authorOf({ url: '', source: 'bookmarks' }), 'bookmarks');
   assert.equal(userscript.authorOf({}), '');
 });
+
+test('untrusted article text never marks a post dead', () => {
+  const fake = (text, video) => ({
+    querySelector: (selector) => (video && /video/i.test(selector) ? {} : null),
+    innerText: text,
+  });
+
+  assert.equal(userscript.isTombstone(fake('This post was deleted.', false)), false);
+  assert.equal(userscript.isTombstone(fake('This post is unavailable', false)), false);
+  assert.equal(userscript.isTombstone(fake('Account suspended', false)), false);
+  assert.equal(userscript.isTombstone(fake('This post was deleted.', true)), false);
+});
