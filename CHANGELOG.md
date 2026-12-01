@@ -9,6 +9,16 @@ not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
+### Added
+
+- `npm run package:extension` writes a zip with `manifest.json` at the root for a
+  store-style upload, and the release workflow attaches it to the GitHub release.
+
+### Changed
+
+- The MV3 extension is documented as the primary target; the userscript remains
+  shipped and auto-updating as legacy.
+
 ## [0.16.0] - 2026-12-01
 
 ### Added

@@ -1,6 +1,6 @@
 # Project status
 
-**Snapshot:** 2026-11-29 · `main` at `be7ef90` · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
+**Snapshot:** 2026-12-01 · `main` at the `v0.16.0` tag · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
 
 This document is the maintainer view. It is deliberately short. The test matrix
 and the legacy issue queue remain as history, not as the current plan.
@@ -11,7 +11,7 @@ and the legacy issue queue remain as history, not as the current plan.
 
 | Area | State | Evidence |
 |---|---|---|
-| Product shape | Pure `core/` (14 modules) + userscript adapter + MV3 extension shell; the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
+| Product shape | Pure `core/` (15 modules) + userscript adapter + MV3 extension; the extension is the primary target, the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
 | Build | Deterministic `dist/queuebird-core.js` and extension bundle; CI fails on drift | `npm run build`, `npm run build:check` |
 | Unit tests | 627 Node tests passing + 43 in-panel self-tests | `npm test` |
 | Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
@@ -22,7 +22,7 @@ and the legacy issue queue remain as history, not as the current plan.
 | Board | *Queuebird* (project #1) with milestones M0–M7 | GitHub Projects |
 | Labels | type / area / priority / status / size / platform | GitHub |
 
-## 2. What the userscript actually does today
+## 2. What the legacy userscript actually does today
 
 Grouped by capability, not by button:
 

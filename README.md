@@ -4,11 +4,12 @@ A Tampermonkey userscript that collects video links from X bookmarks and Likes,
 resolves wrapper posts to the original status, keeps a per-account library, and
 drives X's native scheduler.
 
-> **Status: in restructuring.** `main` still ships a single-file userscript, but
-> the tested engine now lives in `core/` (15 modules, 627 Node tests) with
-> userscript and MV3 adapters. An unpacked Chrome extension shell previews
-> accounts, warm-up, plan, publish, cleanup, diagnostics and a read-only
-> Sources/Library harvest; live X behaviour is still unverified. Read
+> **Status: in restructuring.** The MV3 extension is the primary target. The
+> tested engine lives in `core/` (15 modules, 627 Node tests) with userscript
+> and extension adapters. The extension previews accounts, warm-up, plan,
+> publish, cleanup, diagnostics and a read-only Sources/Library harvest; live X
+> behaviour is still unverified. The single-file userscript is still shipped and
+> auto-updates, but it carries the older monolith. Read
 > [project status](docs/PROJECT-STATUS.md) and [roadmap](docs/ROADMAP.md) before
 > relying on it.
 
@@ -26,27 +27,29 @@ keep auto-updating.
 - Account automation carries a real risk of limits or bans. See
   [safety policy](docs/SAFETY-POLICY.md).
 
-## Install / auto-update
+## Install
 
-Open the raw link in a browser with Tampermonkey installed:
+### Chrome extension (primary)
+
+The maintained surface is the MV3 extension in `extension/`. Load it unpacked:
+open `chrome://extensions`, enable Developer mode, choose **Load unpacked** and
+select the `extension/` folder. A zip is attached to each GitHub release for a
+store-style upload.
+
+It reads the open X tab read-only, stores a per-profile Library, and previews
+accounts, warm-up, plan, publish, cleanup and diagnostics. It does not post or
+delete anything: live mode stays disabled. Firefox is not verified.
+
+### Userscript (legacy)
+
+The original single-file userscript is still published and auto-updates from
+`main`:
 
 **[Install / update](src/x-bulk-scheduler.user.js)**
 
 Tampermonkey will offer to install it and will auto-update from the same URL.
-`main` is the auto-update source, so merging code affects installed users.
-
-### Extension shell (preview)
-
-`extension/` is an unpacked Chrome MV3 dashboard. It is not in the Chrome Web
-Store and it does not post anything: live mode stays disabled. To try it, load
-`extension/` as an unpacked extension in Chrome and open the dashboard from the
-toolbar action.
-
-The shell can preview accounts from the stored profile book, a warm-up plan and
-manual check-off, a publish payload, a pasted cleanup scan, a plan schedule and
-a value-free diagnostics bundle. Sources can harvest the open X tab read-only
-into a per-profile Library, and the Library can send unused, non-dead ids to
-Plan. Firefox is not verified.
+`main` is the auto-update source, so merging code affects installed users. New
+work targets the extension; the userscript still carries the older monolith.
 
 ### Upgrading from X Bulk Scheduler
 
@@ -61,6 +64,7 @@ npm run check        # syntax-check the userscript and extension scripts
 npm test             # unit + contract tests
 npm run build        # regenerate dist/ and the extension package
 npm run build:check  # fail if the committed bundle or extension files are stale
+npm run package:extension  # write dist/queuebird-extension-<version>.zip
 npm run verify       # all of the above, as CI runs them
 ```
 

@@ -40,11 +40,15 @@ jobs:
           mkdir -p release
           cp src/x-bulk-scheduler.user.js release/x-bulk-scheduler.user.js
 
+      - name: Package the extension
+        run: node scripts/package-extension.js
+
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
             release/x-bulk-scheduler.user.js \
+            dist/queuebird-extension-*.zip \
             --title "Queuebird $GITHUB_REF_NAME" \
             --notes-file release-notes.md

@@ -17,5 +17,8 @@
 # optional Playwright suite is installed with --no-save.
 /node_modules/
 
+# Packaged extension zips are build artifacts, not source.
+/dist/*.zip
+
 # Never publish the MCP config: it points at a token env var.
 /.mcp.json
