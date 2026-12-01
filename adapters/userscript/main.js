@@ -514,6 +514,7 @@
       if (document.body.scrollHeight === lastH) stable++; else { stable = 0; lastH = document.body.scrollHeight; }
     }
     found.forEach((it) => store.upsert(it));
+    store.setQueue(dedupeQueue(store.getQueue()));
     // Remember this batch so it can be undone in one tap if links look wrong.
     GM_setValue(KEYS.lasthv, JSON.stringify({
       at: new Date().toISOString(), source: kind, ids: found.map((x) => x.id),
@@ -756,10 +757,9 @@
         await sleep(jitter(500, 400));
       }
       // De-dupe (two wrappers can share one original), then persist once.
-      const byId = new Map();
-      for (const it of q) if (!byId.has(it.id)) byId.set(it.id, it);
-      store.setQueue([...byId.values()]);
-      log(`Fix Links done: ${fixed} rewritten to original, ${native} native/kept, ${failed} unresolved. Queue now ${byId.size}.`);
+      const kept = dedupeQueue(q);
+      store.setQueue(kept);
+      log(`Fix Links done: ${fixed} rewritten to original, ${native} native/kept, ${failed} unresolved. Queue now ${kept.length}.`);
     } finally { RESOLVING = false; }
   }
 
@@ -777,6 +777,42 @@
   const authorOf = (x) =>
     (String(x.url || '').match(/(?:x|twitter)\.com\/([^/]+)\/status/) || [])[1] ||
     x.source || '';
+
+  // Queue records use `id` / `wrapperId`; core/queue.js aliases are
+  // `statusId` / `originalStatusId` / `wrapperStatusId`. Project just for the
+  // decision and map the kept records back, so the stored shape is unchanged.
+  function dedupeQueue(items) {
+    const list = Array.isArray(items) ? items : [];
+    const core = typeof globalThis === 'object' ? globalThis.QueuebirdCore : null;
+    if (core && core.queue && typeof core.queue.dedupe === 'function') {
+      const originals = new Map();
+      const projected = list.map((item) => {
+        if (typeof item !== 'object' || item === null) return item;
+        const copy = { ...item, statusId: item.id, wrapperStatusId: item.wrapperId };
+        originals.set(copy, item);
+        return copy;
+      });
+      return core.queue.dedupe(projected).map((item) => originals.get(item) || item);
+    }
+    // Fallback: id-only dedupe that keeps records without an id.
+    const seen = new Set();
+    const out = [];
+    for (const item of list) {
+      const id = item && item.id;
+      if (id !== undefined && id !== null) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+      }
+      out.push(item);
+    }
+    return out;
+  }
+
+  function spreadOrder(items, groupSize, seed) {
+    const core = typeof globalThis === 'object' ? globalThis.QueuebirdCore : null;
+    if (!core || !core.spread || typeof core.spread.spread !== 'function') return null;
+    return core.spread.spread(items, { groupSize, seed });
+  }
 
   function spreadSameAuthor(a) {
     // Pure swaps only — never adds or drops an item.
@@ -840,19 +876,14 @@
     if (!pr) return;
     const n = Math.max(2, Math.floor(Number(groupSize) || 10));
     const { pool, rest } = pr;
-    const groups = [];
-    for (let i = 0; i < pool.length; i += n) groups.push(pool.slice(i, i + n));
-    groups.forEach(fisherYates);   // shuffle within each group
-    fisherYates(groups);           // shuffle the group order
-    const out = [];
-    let live = groups.filter((g) => g.length);
-    while (live.length) {
-      fisherYates(live);           // re-randomise which group we jump to each pass
-      for (const g of live) out.push(g.shift());
-      live = live.filter((g) => g.length);
+    const seed = Math.floor(Math.random() * 0x100000000);
+    const result = spreadOrder(pool, n, seed);
+    if (!result || !result.ok) {
+      log('Spread shuffle needs the core bundle; nothing changed.', 'warn');
+      return;
     }
-    commitShuffle(out, rest,
-      `Spread-shuffled ${out.length} link(s) in ${groups.length} group(s) of ${n} — similar/adjacent links pulled apart. Tap Build to re-schedule.`);
+    commitShuffle(result.items, rest,
+      `Spread-shuffled ${result.items.length} link(s) in ${Math.ceil(pool.length / n)} group(s) of ${n} — similar/adjacent links pulled apart (seed ${seed}). Tap Build to re-schedule.`);
   }
 
   // ------------------------------------------------------------- LIKE BOT
@@ -1399,6 +1430,17 @@
       let adj = 0; for (let i = 1; i < sp.length; i++)
         if (authorOf(sp[i]) === authorOf(sp[i - 1])) adj++;
       ok('spread separates authors', adj === 0);
+      // -- queue dedupe through core/queue.js (id + wrapper aliases) --
+      ok('dedupe by id', dedupeQueue([{ id: 'D1' }, { id: 'D1' }]).length === 1);
+      ok('dedupe wrapper alias',
+        dedupeQueue([{ id: 'D2', wrapperId: 'D3' }, { id: 'D3' }]).length === 1);
+      ok('dedupe keeps malformed', dedupeQueue([{ nope: 1 }, { nope: 1 }]).length === 2);
+      // -- core spread repeats for a given seed --
+      const seedPool = [{ id: 'S1' }, { id: 'S2' }, { id: 'S3' }, { id: 'S4' }];
+      const s1 = spreadOrder(seedPool, 2, 42);
+      const s2 = spreadOrder(seedPool, 2, 42);
+      ok('spread deterministic seed', s1 && s2 && s1.ok === true
+        && s1.items.map((x) => x.id).join(',') === s2.items.map((x) => x.id).join(','));
       // -- account scoping: pools are per handle --
       const prevAcct = ACCOUNT;
       setAccount('alice', false);
@@ -1588,7 +1630,7 @@
           const q = store.getQueue();
           const byId = new Map(q.map((x) => [x.id, x]));
           let added = 0, skipped = 0;
-          (data.queue || []).forEach((it) => {
+          dedupeQueue(data.queue || []).forEach((it) => {
             if (posted.has(it.id)) { skipped++; return; } // already posted here
             if (byId.has(it.id)) { skipped++; return; }    // already queued here
             // reset scheduling for this account; keep source/kind/text/url.
@@ -1628,7 +1670,7 @@
     const g = getGeneral();
     const have = new Set(g.map((x) => x.id));
     let added = 0;
-    (items || []).forEach((it) => {
+    dedupeQueue(items || []).forEach((it) => {
       if (have.has(it.id)) return;
       g.push({ ...it, state: 'general', genTag: tag || 'all', genFrom: ACCOUNT || '?',
         genAt: new Date().toISOString(), day: 0, session: 0, slot: 0, scheduledAt: null });
@@ -2243,7 +2285,7 @@
       statusSummary,
       // v0.11.0: account scoping + general queue + community planner
       scopedKey, setAccount, getAccount: () => ACCOUNT,
-      v2Key, pool, migrateStorage,
+      v2Key, pool, migrateStorage, dedupeQueue, spreadOrder,
       getGeneral, setGeneral, generalAdd, generalPull,
       planCommunityPosts, getCollections, setCollections, SETTABLE,
     };

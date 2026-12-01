@@ -85,12 +85,40 @@ test('the userscript imports without a DOM and exposes its internals', () => {
   }
 });
 
-test('the in-panel self-test still passes 47/47 off-device', () => {
+test('the in-panel self-test still passes 51/51 off-device', () => {
   const result = userscript.selfTest();
 
-  assert.equal(result.total, 47);
-  assert.equal(result.passed, 47);
+  assert.equal(result.total, 51);
+  assert.equal(result.passed, 51);
   assert.deepEqual(result.failed, []);
+});
+
+test('dedupeQueue collapses ids and wrapper aliases without dropping malformed records', () => {
+  const deduped = userscript.dedupeQueue([
+    { id: '1' },
+    { id: '1' },
+    { id: '2', wrapperId: '3' },
+    { id: '3' },
+    { nope: true },
+    { nope: true },
+  ]);
+
+  assert.deepEqual(deduped.map((item) => item.id || 'malformed'), ['1', '2', 'malformed', 'malformed']);
+});
+
+test('spreadOrder is deterministic, retains every record and rejects an invalid group size', () => {
+  const pool = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id }));
+  const first = userscript.spreadOrder(pool, 3, 7);
+  const second = userscript.spreadOrder(pool, 3, 7);
+
+  assert.equal(first.ok, true);
+  assert.deepEqual(first.items.map((item) => item.id), second.items.map((item) => item.id));
+  assert.deepEqual(
+    new Set(first.items.map((item) => item.id)),
+    new Set(pool.map((item) => item.id))
+  );
+  assert.equal(pool.map((item) => item.id).join(), 'a,b,c,d,e,f', 'input must not be reordered');
+  assert.equal(userscript.spreadOrder(pool, 1, 7).ok, false);
 });
 
 test('a fresh process gets an in-memory GM_* fallback, not a DOM', () => {

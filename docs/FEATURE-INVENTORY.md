@@ -31,9 +31,9 @@ Documentation alone never closes a behaviour issue.
 | Runtime | Tampermonkey userscript on `x.com` / `twitter.com`; desktop and Firefox Android | Shipped |
 | Extension adapter | MV3 manifest, storage adapter, worker, message bus, generated dashboard and content-script launcher; unpacked load verified in headless Chromium; Firefox 161 temporary add-on, worker, storage and harvest verified; zips packaged | Shipped (#104) |
 | Headless runner | None; unattended posting is out of scope | Out of scope |
-| Build | Deterministic core bundle in `dist/`; the userscript artifact is generated from `adapters/userscript/main.js` + core + adapters, with a drift check | Shipped | `scripts/build-userscript.js` + `npm run build:check` (#103); the monolith still keeps its own dedupe/spread code (#193) |
+| Build | Deterministic core bundle in `dist/`; the userscript artifact is generated from `adapters/userscript/main.js` + core + adapters, with a drift check | Shipped | `scripts/build-userscript.js` + `npm run build:check` (#103); the monolith still owns the panel/DOM/network code (#192) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 645 Node tests (`npm test`) + 47 in-panel self-tests | Shipped |
+| Test suite | 647 Node tests (`npm test`) + 51 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; tags `v0.14.0`, `v0.15.0` and `v0.16.0` |
 
@@ -135,7 +135,7 @@ no availability field or per-item edit UI. Tagging and filtering are not built.
 | Build | Stamps `scheduledAt`, day, session and slot; idempotent | Shipped | `buildSchedule()` |
 | Photo parking | Photos excluded unless Mix Pics is on | Shipped | #33 |
 | Free shuffle | Fully random reorder of un-posted items | Shipped | #29 |
-| Spread shuffle | Groups by N and deals one from a different group at a time; seeded and edge-case covered | Module ready | `core/spread.js`, 6 tests (#30); the Plan workspace previews spread; userscript queue wiring is part of #90 |
+| Spread shuffle | Groups by N and deals one from a different group at a time; seeded and edge-case covered | Shipped | `core/spread.js` (#30); the userscript and the Plan preview use it; the userscript logs its seed (#193) |
 | Timing form | In-page prompts for preset, start, gap, days, cap | Shipped | Native prompts (#51) |
 | Future-only times | Rolls to the next WAT day if the start time has passed | Experimental | `0.13.1-test.4+` |
 | Invalid-time rejection | Blocks `24:00`, malformed reservations instead of normalizing | Experimental | `0.13.1-test.6+` |

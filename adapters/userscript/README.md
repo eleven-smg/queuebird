@@ -78,9 +78,9 @@ legacy values and requires the real artifact.
 
 ## Not wired yet
 
-`main.js` still owns queue dedupe and spread ordering; moving those onto
-`core/queue.js` and `core/spread.js` is #193, and shrinking the rest of the
-monolith is #192.
+Storage (#190), queue dedupe and spread ordering (#193) are on `core/`. The
+remaining #90 work is the panel/DOM/network split in #192: `main.js` still owns
+the panel markup, harvest scanning and the schedule picker.
 
 ## Profile book persistence
 
