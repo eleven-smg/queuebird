@@ -145,6 +145,36 @@ test('invalid and unknown messages get a reason, never a throw', () => {
   });
 });
 
+test('publish is forwarded before hydration and never touches storage', () => {
+  const { router } = buildRouter({ hydrated: false });
+  const payload = {
+    type: TYPES.PUBLISH,
+    text: 'A queued post',
+    link: 'https://x.com/example/status/1001',
+    at: 1796145480000,
+    handle: 'alice',
+    timezone: 'UTC',
+    dryRun: false,
+    confirm: 'publish @alice',
+  };
+
+  assert.deepEqual(router.handle(payload), {
+    ok: true,
+    action: 'publish',
+    request: {
+      ok: true,
+      type: TYPES.PUBLISH,
+      text: 'A queued post',
+      link: 'https://x.com/example/status/1001',
+      at: 1796145480000,
+      handle: 'alice',
+      timezone: 'UTC',
+      dryRun: false,
+      confirm: 'publish @alice',
+    },
+  });
+});
+
 test('a router without a usable store fails closed', () => {
   const router = createRouter({});
 

@@ -127,6 +127,85 @@ test('extra fields are dropped from the normalized request', () => {
   assert.deepEqual(request, { ok: true, type: TYPES.READ, key: 'plan' });
 });
 
+test('publish requests default to dry run and carry a complete payload', () => {
+  const base = {
+    type: TYPES.PUBLISH,
+    text: 'A queued post',
+    link: 'https://x.com/example/status/1001',
+    at: 1796145480000,
+    handle: 'alice',
+    timezone: 'UTC',
+  };
+
+  assert.deepEqual(normalizeRequest(base), {
+    ok: true,
+    type: TYPES.PUBLISH,
+    text: 'A queued post',
+    link: 'https://x.com/example/status/1001',
+    at: 1796145480000,
+    handle: 'alice',
+    timezone: 'UTC',
+    dryRun: true,
+    confirm: '',
+  });
+
+  assert.deepEqual(normalizeRequest({ ...base, dryRun: false, confirm: 'publish @alice' }), {
+    ok: true,
+    type: TYPES.PUBLISH,
+    text: 'A queued post',
+    link: 'https://x.com/example/status/1001',
+    at: 1796145480000,
+    handle: 'alice',
+    timezone: 'UTC',
+    dryRun: false,
+    confirm: 'publish @alice',
+  });
+});
+
+test('a live publish without a confirmation is refused', () => {
+  const base = {
+    type: TYPES.PUBLISH,
+    text: 'A queued post',
+    link: 'https://x.com/example/status/1001',
+    at: 1796145480000,
+    handle: 'alice',
+    timezone: 'UTC',
+    dryRun: false,
+  };
+  assert.deepEqual(normalizeRequest(base), {
+    ok: false,
+    reason: REASONS.INVALID_CONFIRM,
+  });
+});
+
+test('publish requests reject malformed fields without throwing', () => {
+  const base = {
+    type: TYPES.PUBLISH,
+    text: 'A queued post',
+    link: 'https://x.com/example/status/1001',
+    at: 1796145480000,
+    handle: 'alice',
+    timezone: 'UTC',
+  };
+  for (const patch of [
+    { text: '' },
+    { text: 42 },
+    { link: '' },
+    { at: -1 },
+    { at: 1.5 },
+    { handle: '' },
+    { timezone: '' },
+    { dryRun: 'yes' },
+    { confirm: 42 },
+  ]) {
+    assert.equal(
+      normalizeRequest({ ...base, ...patch }).reason,
+      REASONS.INVALID_VALUE,
+      JSON.stringify(patch)
+    );
+  }
+});
+
 test('harvest requests carry an optional bounded limit', () => {
   assert.deepEqual(normalizeRequest({ type: TYPES.HARVEST }), {
     ok: true,

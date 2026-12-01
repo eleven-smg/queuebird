@@ -33,7 +33,7 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Deterministic core bundle in `dist/`; the userscript artifact is generated from `adapters/userscript/main.js` + core + adapters, with a drift check | Shipped | `scripts/build-userscript.js` + `npm run build:check` (#103); the monolith still owns the panel/DOM/network code (#192) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 647 Node tests (`npm test`) + 51 in-panel self-tests | Shipped |
+| Test suite | 658 Node tests (`npm test`) + 51 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; tags `v0.14.0`, `v0.15.0` and `v0.16.0` |
 
@@ -157,23 +157,24 @@ experimental guards are not in `main`.
 | Capability | What it does | Status | Evidence / issue |
 |---|---|---|---|
 | Run loop | Sorts built items by time and processes them one at a time | Shipped | `runSchedule()` |
-| Dry run | Marks items locally without touching X; default on. The dashboard builds the exact preview payload from caption, link and a profile-timezone wall clock, marks it stale on edit and refuses a bad link | Partial | `CONFIG.dryRun`; `buildPublishPreview`; `extension/dashboard/publish-model.js` (9 tests) + `browser-smoke/extension.cjs` (#96); live mode is disabled; the Publish workspace checks the detected handle against the active profile and names a mismatch (#94) |
-| Composer insert | Reads the live `textarea`, refuses a non-empty different draft, uses `execCommand('insertText')` and verifies the value | Changed, live-checked | One scheduled post on 2026-12-01 held the text once; the old Draft.js selector produced false negatives and could append. `core/composer.js` decides insert/no-op/abort. See `docs/LIVE-PUBLISH-CHECK-2026-12-01.md` (#96) |
-| Schedule picker | Finds six native selects, sets WAT wall clock, clicks Confirm | Shipped, unverified | #12, #50; `verifyScheduledInstant` compares the selected epoch with the intended one |
-| Submit check | Clicks Post/Schedule, then treats "composer closed" as success | Shipped, live-checked once | One scheduled entry appeared in Unsent Posts on 2026-12-01 and was deleted; no duplicate. The extension still has no live submit path (#96) |
+| Dry run | Marks items locally without touching X; default on. The dashboard builds the exact preview payload from caption, link and a profile-timezone wall clock, marks it stale on edit and refuses a bad link | Shipped, live-unverified | `buildPublishPreview`; `extension/dashboard/publish-model.js` (9 tests) + `browser-smoke/extension.cjs` (#96); live is now a separate per-run opt-in (#191); the Publish workspace checks the detected handle against the active profile (#94) |
+| Composer insert | Reads the live `textarea`, refuses a non-empty different draft, uses `execCommand('insertText')` and verifies the value | Shipped, live-checked once + fixture | One scheduled post on 2026-12-01 held the text once; the old Draft.js selector produced false negatives and could append. `core/composer.js` decides insert/no-op/abort. The extension adapter repeats the check on a fixture (`browser-smoke/publish-fixture.cjs`, #191). See `docs/LIVE-PUBLISH-CHECK-2026-12-01.md` (#96) |
+| Schedule picker | Opens the native picker, chooses the day in the grid, sets `input[type=time]`, confirms and reads the chip | Shipped, fixture-tested | `extension/src/content.js` + `publish-adapter.js`; `verifyScheduledInstant` compares the chip's wall clock with the requested one (#191); the live extension run is still pending |
+| Submit check | Clicks the unlabelled Post/Schedule button once and locks the guard | Shipped, fixture-tested | `browser-smoke/publish-fixture.cjs` clicks once, then refuses a second request with `locked`; live X is still pending (#191) |
 | Stop / panic | Clears running flags; in-flight item is left as-is | Shipped, unverified | #10, #47 |
 | Dead-link precheck | Optional oEmbed 404 check before scheduling | Shipped, disabled | oEmbed returns 402; false positives (#59) |
 | Unbookmark after post | Intended to remove a scheduled bookmark | Stub | Control not mapped; `BOOKMARK_REMOVE_MAPPED = false` (#20) |
 | Community collections | Named collections of communities | Shipped | `getCollections()` |
 | Community plan | Allocates up to N queued links per community, skips already-done | Shipped | `planCommunityPosts()` |
 | Community post | One tap = one real post now; own dry/live switch; confirm once | Shipped, unverified | Community posts cannot be scheduled |
-| Idempotency key | One attempt per post, no duplicate on retry | Module ready | `core/composer.js` `createPublishGuard`; adapter wiring pending (#96) |
-| Delivery confirmation | Verify the post appears in Unsent Posts / scheduled list | Planned | #96 |
-| Run observability | Per-post outcome list with reason and elapsed time | Planned | #93, #96 |
-| Live composer/picker acceptance | Confirm one copy, draft preservation and the selected instant on X | Verified once, adapter pending | 2026-12-01: one scheduled post, chip `Will send on Wed, Dec 2, 2026 at 9:18 AM`, one Unsent Posts entry, deleted. Picker is a dialog with a day grid, `input[type=time]` and a Time listbox; `#SELECTOR_1..6` is stale (#96) |
+| Idempotency key | One attempt per post, no duplicate on retry | Shipped, fixture-tested | `core/composer.js` `createPublishGuard`, held for the page session by `extension/src/content.js`; the fixture proves a second request is `locked` (#191) |
+| Delivery confirmation | Verify the post appears in Unsent Posts / scheduled list | Planned | #191 follow-up |
+| Run observability | Per-post outcome list with reason and elapsed time | Planned | #93, #191 |
+| Live composer/picker acceptance | Confirm one copy, draft preservation and the selected instant on X | Verified once; adapter fixture-tested, live pending | 2026-12-01: one scheduled post, chip `Will send on Wed, Dec 2, 2026 at 9:18 AM`, one Unsent Posts entry, deleted. Picker is a dialog with a day grid, `input[type=time]` and a Time listbox; `#SELECTOR_1..6` is stale (#96). The extension now drives that contract behind an explicit opt-in and a fixture test; a live extension run is the remaining acceptance step (#191) |
 
-**Critical:** the live path has never been accepted end to end. Earlier evidence
-showed duplicated composer text. Do not treat “scheduled” in dry run as delivery.
+**Critical:** the extension live path is fixture-tested, not accepted end to end
+on X. Earlier evidence showed duplicated composer text. Do not treat
+“scheduled” in dry run as delivery.
 
 ---
 
@@ -207,7 +208,7 @@ save, defaults to dry-run and records audit entries is ready in
 | Bounded log | 300 lines kept, last 40 shown, mirrored to console | Shipped | `log()` |
 | Structured audit log | Bounded entries with sequence, level, type and JSON data; query and export | Module ready | `core/log.js`, 24 tests (#147); adapter wiring pending |
 | Export / import | Manual JSON bridge between browsers and accounts | Shipped | `exportQueue()` / `importQueue()` |
-| Self-test | 43 pure checks for schedule math, shuffle, photos, URLs, parsing | Shipped | In-panel “Self-Test” |
+| Self-test | 51 pure checks for schedule math, shuffle, photos, URLs, parsing | Shipped | In-panel “Self-Test” |
 | Probe | Read-only checks for composer insert, schedule button/dialog and oEmbed | Shipped | Downloads `xbs-probe.json` |
 | Inspect | Read-only DOM dump for selector repair | Shipped | Downloads `xbs-inspect.json` |
 | Version | `@version` in the header and a panel readout from `GM_info.script.version` | Shipped | Channel still not shown in the panel |
@@ -301,7 +302,7 @@ bans; the caps reduce risk, they do not remove it.
 | M2 Accounts | Profiles, identity guard, warm-up, health, rate limits | #94, #95, #144 |
 | M3 Dashboard | Shell, workspaces, accessibility, extension scaffold | #93, #104 |
 | M4 Sources & Library | Harvest reliability, provenance, tags, availability | #92, #57, #59, #60 |
-| M5 Plan & Publish | Calendar, composer, picker, idempotency, observability | #96, #11, #12, #49, #50 |
+| M5 Plan & Publish | Calendar, composer, picker, idempotency, observability | #96, #191, #11, #12, #49, #50 |
 | M6 Cleanup & Insights | Safe unlike/unbookmark, retention, history | #97, #19–#23, #62 |
 | M7 Release hardening | Versioning, changelog, tags, migration | #89 |
 
@@ -335,10 +336,9 @@ Depends on #90 for clean module boundaries; can start with the shell and adapter
 
 ### Maintainer lane
 
-1. **#90** incremental `core/` extraction from the 2,125-line file.
-2. **#96** composer and picker reliability, with the owner’s live checks.
-3. **#94** multi-account identity and isolation, with the owner’s live checks.
-4. Review, merge, board and release.
+1. **#90** userscript migration umbrella; the remaining code work is #192.
+2. **#191** live publish acceptance against X, with the owner’s live checks.
+3. Review, merge, board and release.
 
 ### Owner-only
 

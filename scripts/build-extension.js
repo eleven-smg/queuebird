@@ -54,6 +54,7 @@ const SOURCES = [
   'src/content.js',
   'src/launcher.js',
   'src/messages.js',
+  'src/publish-adapter.js',
   'src/dashboard-model.js',
   'src/router.js',
   'src/storage-adapter.js',

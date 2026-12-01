@@ -86,6 +86,12 @@
         return { ok: true, action: 'open-dashboard' };
       }
 
+      // A publish request is forwarded to the X tab, not answered from storage.
+      // The worker owns the tab lookup; the content script owns the DOM gates.
+      if (request.type === messages.TYPES.PUBLISH) {
+        return { ok: true, action: 'publish', request };
+      }
+
       // Reads and writes before hydration would report empty storage as if it
       // were the truth. Refuse them and let the caller retry.
       if (!hydrated()) {

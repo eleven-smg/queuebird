@@ -19,6 +19,7 @@
         "vendor/queuebird-core.js",
         "src/messages.js",
         "src/launcher.js",
+        "src/publish-adapter.js",
         "src/content.js"
       ],
       "run_at": "document_idle"

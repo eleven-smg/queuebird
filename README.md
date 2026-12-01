@@ -5,7 +5,7 @@ resolves wrapper posts to the original status, keeps a per-account library, and
 drives X's native scheduler.
 
 > **Status: in restructuring.** The MV3 extension is the primary target. The
-> tested engine lives in `core/` (15 modules, 647 Node tests) with userscript
+> tested engine lives in `core/` (15 modules, 658 Node tests) with userscript
 > and extension adapters. The extension previews accounts, warm-up, plan,
 > publish, cleanup, diagnostics and a read-only Sources/Library harvest; live X
 > behaviour is still unverified. The single-file userscript is still shipped and
@@ -37,8 +37,10 @@ select the `extension/` folder. A zip is attached to each GitHub release for a
 store-style upload.
 
 It reads the open X tab read-only, stores a per-profile Library, and previews
-accounts, warm-up, plan, publish, cleanup and diagnostics. It does not post or
-delete anything: live mode stays disabled.
+accounts, warm-up, plan, publish, cleanup and diagnostics. Live scheduling is a
+separate per-run opt-in in Publish: it inserts once, verifies the selected time
+and clicks Schedule once, then locks. It is covered by a fixture test but not yet
+accepted against live X, and it never deletes anything.
 
 ### Firefox
 

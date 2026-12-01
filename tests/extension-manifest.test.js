@@ -47,6 +47,7 @@ test('content scripts run only on X and load packaged files', () => {
     'vendor/queuebird-core.js',
     'src/messages.js',
     'src/launcher.js',
+    'src/publish-adapter.js',
     'src/content.js',
   ]);
   assert.equal(entry.run_at, 'document_idle');
