@@ -59,6 +59,13 @@
     }
   }
 
+  // ------------------------------------------------------------ ADAPTER MODULES
+  // Injected before this file by scripts/build-userscript.js.
+  const dom = globalThis.QueuebirdUserScriptDom;
+  const panel = globalThis.QueuebirdUserScriptPanel;
+  const schedule = globalThis.QueuebirdUserScriptSchedule;
+  const coreSelectors = globalThis.QueuebirdCore;
+
   // ------------------------------------------------------------------ CONFIG
   const CONFIG = {
     presets: {
@@ -126,24 +133,15 @@
       excludeReplies: true, // -filter:replies
       lang: '',             // e.g. 'en' or '' for any
     },
-    // ALL X selectors live here so a UI change is a one-line fix.
-    selectors: {
-      article: 'article[data-testid="tweet"]',
-      videoPlayer: '[data-testid="videoPlayer"], video, [data-testid="previewInterstitial"]',
-      tweetPhoto: '[data-testid="tweetPhoto"]',
-      statusLink: 'a[href*="/status/"]',
-      composerBox: 'textarea[aria-label="What\'s happening?"], [data-testid="tweetTextarea_0"]',
-      scheduleButton: '[data-testid="scheduleOption"]',
-      tweetButton: '[data-testid="tweetButton"]',
-      likeButton: '[data-testid="like"]',     // unliked heart; becomes "unlike" once liked
-      // Schedule picker (mapped on-device 2026-09-26). Native <select>s on the
-      // x.com/compose/post/schedule route. Primary = X's ids; a heuristic
-      // fallback (findScheduleSelects) recovers them if the ids ever change.
+    // ALL X selectors come from core/selectors.js. The adapter override keeps
+    // the shipped harvest scope, and the stale #SELECTOR ids stay only as a
+    // marker for the disabled userscript picker (SCHEDULER_MAPPED=false).
+    selectors: Object.assign(dom.selectorsFromCore(coreSelectors), {
       schedule: {
         month: '#SELECTOR_1', day: '#SELECTOR_2', year: '#SELECTOR_3',
         hour: '#SELECTOR_4', minute: '#SELECTOR_5', ampm: '#SELECTOR_6',
       },
-    },
+    }),
   };
 
   // Picker mapping checked against live X on 2026-12-01: the picker is now a
@@ -211,27 +209,13 @@
   Object.defineProperty(KEYS, 'posted', { get: () => scopedKey('xbs_posted_ids') });
   Object.defineProperty(KEYS, 'lasthv', { get: () => scopedKey('xbs_last_harvest') });
 
-  const RESERVED = new Set(['home', 'explore', 'notifications', 'messages', 'i',
-    'compose', 'search', 'settings', 'login', 'logout', 'signup', 'tos',
-    'privacy', 'jobs', 'community', 'communities', 'premium', 'account']);
+  const RESERVED = new Set(dom.RESERVED);
 
   // Which X account is signed in? The account-switcher avatar and the profile
   // tab both link to /<handle>. If X changes that markup we return '' and the
   // pool stays on the shared key rather than guessing the wrong account.
   function detectAccount() {
-    const tryLink = (a) => {
-      if (!a) return '';
-      const m = (a.getAttribute('href') || '').match(/^\/([A-Za-z0-9_]{1,15})(?:\/|$)/);
-      return m && !RESERVED.has(m[1].toLowerCase()) ? m[1].toLowerCase() : '';
-    };
-    const direct = ['[data-testid="AppTabBar_Profile_Link"]',
-      '[data-testid="SideNav_AccountSwitcher_Button"] a[href^="/"]'];
-    for (const s of direct) { const h = tryLink(document.querySelector(s)); if (h) return h; }
-    const box = document.querySelector('[data-testid="SideNav_AccountSwitcher_Button"], [data-testid="Drawer"]');
-    if (box) {
-      for (const a of box.querySelectorAll('a[href^="/"]')) { const h = tryLink(a); if (h) return h; }
-    }
-    return '';
+    return dom.detectAccount(document, CONFIG.selectors);
   }
 
   // Switch to an account's pool. First detection on a browser that predates
@@ -333,100 +317,51 @@
   const jitter = (base, spread) => base + Math.floor(Math.random() * spread);
 
   function extractStatusId(href) {
-    const m = href.match(/\/status\/(\d+)/);
-    return m ? m[1] : null;
+    return dom.extractStatusId(href);
   }
   function buildUrl(id, author, mediaType) {
-    const base = `https://x.com/${author || 'i'}/status/${id}`;
-    if (!CONFIG.appendVideoSuffix) return base;
-    if (mediaType === 'photo') return `${base}/photo/1`;
-    if (mediaType === 'video') return `${base}/video/1`;
-    return base;
+    return dom.buildUrl(id, author, mediaType, CONFIG.appendVideoSuffix);
   }
 
   // ------------------------------------------------------------- HARVESTER
   // X folded Bookmarks + Likes into one "History" page (2026): Bookmarks live at
   // x.com/i/history, Likes at x.com/i/history/likes. Legacy paths still mapped.
   function pageKind() {
-    const p = location.pathname;
-    if (/\/likes$/.test(p)) return 'likes';           // /i/history/likes or /<user>/likes
-    if (p.startsWith('/i/history')) return 'bookmarks';
-    if (p.startsWith('/i/bookmarks')) return 'bookmarks'; // legacy
-    return 'other';
+    return dom.pageKind(location.pathname);
   }
 
   // A post's own permalink id: the timestamp (<time>) sits inside the canonical
   // status link. For a quoted/embedded post the FIRST <time> is the wrapper's own
   // (it renders above the embedded card), so this returns the wrapper id.
   function articleOwnId(art) {
-    const t = art.querySelector('time');
-    const a = (t && t.closest('a[href*="/status/"]')) || art.querySelector(CONFIG.selectors.statusLink);
-    const href = a ? (a.getAttribute('href') || '') : '';
-    const id = extractStatusId(href);
-    const author = (href.match(/^\/([^/]+)\/status/) || [])[1] || null;
-    return id ? { id, author } : null;
+    return dom.articleOwnId(art, CONFIG.selectors);
   }
 
   // What media the post shows.
   function mediaKind(art) {
-    if (art.querySelector(CONFIG.selectors.videoPlayer)) return 'video';
-    if (art.querySelector(CONFIG.selectors.tweetPhoto)) return 'photo';
-    return null;
+    return dom.mediaKind(art, CONFIG.selectors);
   }
 
   // The FIX for wrapper links: when you bookmark/like a post that only *embeds*
   // another post's video (your own "Post Video" re-share, or a quoted-link post),
   // the post's own permalink is a dead-ish wrapper — tapping it lands on your
   // re-share, not the source. X's "Share → Post Video" resolves the ORIGINAL.
-  //
-  // The DOM equivalent, in confidence order:
-  //  (1) The video's "From <creator>" attribution badge — an <a> to /i/status/<id>
-  //      (or /<user>/status/<id>). This is the exact thing "Post Video" copies, so
-  //      when present it is authoritative. NOTE: X only renders this once the video
-  //      component mounts (on the post's own page / when it plays); on the History
-  //      feed the badge is usually absent — see BUGS.md 2026-09-26.
-  //  (2) Fallback: exactly one embedded status link whose id differs from our own.
-  //      0 other ids = a genuine original (keep it); >1 = ambiguous (keep wrapper).
-  // Same-id links (analytics/photo) are ignored. author 'i' → unknown handle; we
-  // keep the id and let x.com/i/status/<id> redirect to the canonical post.
+  // See docs/LIVE-PUBLISH-CHECK-2026-12-01.md and the adapter notes for the
+  // confidence order; the logic lives in adapters/userscript/dom.js.
   function resolveEmbeddedStatus(art, ownId) {
-    const parse = (href) => {
-      const m = (href || '').match(/^\/(?:([^/]+)\/)?(?:i\/)?status\/(\d+)/)
-        || (href || '').match(/^\/([^/]+)\/status\/(\d+)/);
-      if (!m) return null;
-      const id = m[2] || m[1];               // guard against shape drift
-      const author = (m[1] && m[1] !== 'i' && m[1] !== 'status') ? m[1] : null;
-      return /^\d+$/.test(id) ? { id, author } : null;
-    };
-    // (1) Attribution badge first (highest confidence).
-    const attr = art.querySelector(
-      '[data-testid="socialContext"] a[href*="/status/"], a[href^="/i/status/"]');
-    if (attr) {
-      const p = parse(attr.getAttribute('href') || '');
-      if (p && p.id !== ownId) return p;
-    }
-    // (2) Fallback heuristic.
-    const ids = new Map(); // id -> author
-    art.querySelectorAll('a[href*="/status/"]').forEach((a) => {
-      const p = parse(a.getAttribute('href') || '');
-      if (!p || p.id === ownId) return;
-      if (!ids.has(p.id)) ids.set(p.id, p.author);
-    });
-    if (ids.size !== 1) return null;
-    const [id, author] = [...ids.entries()][0];
-    return { id, author };
+    return dom.resolveEmbeddedStatus(art, ownId, CONFIG.selectors);
   }
 
   // A post is a video post if it renders a video/player element.
   function isVideoPost(article) {
-    return !!article.querySelector(CONFIG.selectors.videoPlayer);
+    return dom.isVideoPost(article, CONFIG.selectors);
   }
 
   // Article text can be authored or belong to a quoted post. It is not
   // reliable evidence that the parent is deleted. Until a verified classifier
   // exists, treat all such cases as unknown rather than dead.
-  function isTombstone(_article) {
-    return false;
+  function isTombstone(article) {
+    return dom.isTombstone(article);
   }
 
   function collectFromView(source, seen, out, stats) {
@@ -1017,53 +952,39 @@
   const isPhotoItem = (x) => x.media === 'photo';
   const isSchedulable = (x) => !isPhotoItem(x) || CONFIG.mixPictures;
 
-  // Pure, local, no DOM, no network. Splits queued items into day/session/slot
-  // and stamps each with a WAT timestamp. Idempotent: re-runnable any time.
+  // The slot arithmetic lives in adapters/userscript/schedule.js. This function
+  // only filters the queue, persists the stamped items and reports the result.
   function buildSchedule() {
-    const p = CONFIG.presets[CONFIG.active];
-    const perDay = p.postsPerSession * p.sessions;
     const all = store.getQueue().filter((x) => x.state === 'queued');
     const queue = all.filter(isSchedulable);
     const parkedPics = all.length - queue.length;
-    if (!queue.length) {
+    const built = schedule.buildSlots({
+      items: queue,
+      preset: CONFIG.presets[CONFIG.active],
+      active: CONFIG.active,
+      startTime: CONFIG.startTime,
+      gapMinutes: CONFIG.gapMinutes,
+      daysAhead: CONFIG.daysAhead,
+      dailyCap: CONFIG.dailyCap,
+      now: new Date(),
+    });
+
+    if (!built.ok) {
       log(parkedPics
         ? `Nothing schedulable — ${parkedPics} picture(s) are parked. Turn Mix Pics ON to include them.`
         : 'Nothing queued to schedule.', 'warn');
       return;
     }
 
-    const [sh, sm] = CONFIG.startTime.split(':').map(Number);
-    const evenGapMin = Math.max(0, Math.floor(Number(CONFIG.gapMinutes) || 0));
-    let n = 0;
-    const cap = Math.min(queue.length, CONFIG.daysAhead * perDay, CONFIG.dailyCap * CONFIG.daysAhead);
-    for (let i = 0; i < cap; i++) {
-      const item = queue[i];
-      const day = Math.floor(n / perDay);
-      const within = n % perDay;
-      const session = Math.floor(within / p.postsPerSession);
-      const slot = within % p.postsPerSession;
-
-      const d = new Date();
-      d.setDate(d.getDate() + day);
-      d.setHours(sh, sm, 0, 0);
-      if (evenGapMin > 0) {
-        // Steady drip: every post evenGapMin minutes apart from startTime.
-        // Sessions/slots still recorded for reference but don't shape the time.
-        d.setMinutes(d.getMinutes() + within * evenGapMin);
-      } else {
-        // Preset session bursts: sessionHours between sessions, gapSeconds within.
-        // (jittered spacing handled at run time)
-        d.setHours(d.getHours() + session * p.sessionHours);
-        d.setSeconds(d.getSeconds() + slot * p.gapSeconds);
-      }
-
-      item.day = day; item.session = session; item.slot = slot;
-      item.scheduledAt = d.toISOString();
+    for (const entry of built.slots) {
+      const item = entry.item;
+      item.day = entry.day;
+      item.session = entry.session;
+      item.slot = entry.slot;
+      item.scheduledAt = entry.scheduledAt;
       store.upsert(item);
-      n++;
     }
-    const spacing = evenGapMin > 0 ? `${evenGapMin} min apart (drip)` : `${CONFIG.active} bursts`;
-    log(`Schedule built: ${cap} posts across ${Math.ceil(cap / perDay)} day(s), ${spacing}.`
+    log(`Schedule built: ${built.cap} posts across ${Math.ceil(built.cap / built.perDay)} day(s), ${built.spacing}.`
       + (parkedPics ? `  (${parkedPics} picture(s) parked — Mix Pics is OFF.)` : ''));
   }
 
@@ -1941,25 +1862,12 @@
   // SCANS ONLY. Never deletes. Lists what a given rule WOULD delete so the
   // owner can confirm before any live delete is ever built (Phase 3, gated).
   // Run this on your OWN profile page (x.com/<yourhandle>).
-  const DELETE_RULES = ['all', 'firstN', 'pastWeek', 'linkDeadEmbed', 'liveMedia'];
-  const EMBED_DEAD_RE = /(this post is unavailable|this post was deleted|no longer exists|account.*suspended)/i;
+  const DELETE_RULES = dom.DELETE_RULES;
 
   function classifyForDelete(art, rule, firstN, count) {
-    const hasMedia = isVideoPost(art) || !!art.querySelector('[data-testid="tweetPhoto"]');
-    // A quoted/embedded status card inside this post.
-    const embed = art.querySelector('[role="link"] a[href*="/status/"], [aria-labelledby] a[href*="/status/"]');
-    const embedDead = EMBED_DEAD_RE.test(art.innerText || '') && !hasMedia;
-    const t = art.querySelector('time');
-    const ts = t ? Date.parse(t.getAttribute('datetime')) : NaN;
-    const weekMs = 7 * 24 * 3600 * 1000;
-    switch (rule) {
-      case 'all': return 'all';
-      case 'firstN': return count < firstN ? `first ${firstN}` : null;
-      case 'pastWeek': return (!isNaN(ts) && Date.now() - ts <= weekMs) ? 'past 7 days' : null;
-      case 'linkDeadEmbed': return (embed && embedDead) ? 'link-only, embed dead' : null;
-      case 'liveMedia': return hasMedia ? 'has own media' : null;
-      default: return null;
-    }
+    return dom.classifyForDelete(
+      art, rule, firstN, count, Date.now(), CONFIG.selectors
+    );
   }
 
   async function deleteScan(rule, firstN) {
@@ -2045,87 +1953,8 @@
     if (document.getElementById('xbs-panel')) return;
     const wrap = document.createElement('div');
     wrap.id = 'xbs-panel';
-    wrap.style.cssText = 'position:fixed;z-index:99999;right:8px;bottom:8px;width:230px;font:12px/1.4 sans-serif;background:#15202b;color:#fff;border:1px solid #38444d;border-radius:10px;padding:8px;box-shadow:0 4px 12px rgba(0,0,0,.4)';
-    wrap.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <b>Queuebird</b>
-        <span id="xbs-version" title="Installed version" style="opacity:.65;font-size:11px"></span>
-        <span id="xbs-min" style="cursor:pointer;padding:0 6px">_</span>
-      </div>
-      <div id="xbs-body">
-        <div style="display:flex;flex-wrap:wrap;gap:4px;margin:6px 0">
-          <button data-a="harvest" style="flex:2">Harvest</button>
-          <input id="xbs-hvn" type="number" min="0" inputmode="numeric" placeholder="all"
-            title="How many NEW posts to grab. Blank = just the newly-added ones at the top. A number (e.g. 100) fast-forwards past what you already harvested and grabs that many older ones."
-            style="width:46px;background:#0b1015;color:#fff;border:1px solid #38444d;border-radius:6px;padding:2px 4px;text-align:center"/>
-          <button data-a="build"   style="flex:1">Build</button>
-          <button data-a="run"     style="flex:1">Run</button>
-        </div>
-        <div style="display:flex;gap:4px;margin-bottom:6px">
-          <button data-a="fixlinks" style="flex:1;background:#268">Fix Links (wrapper→original)</button>
-        </div>
-        <div style="display:flex;gap:4px;margin-bottom:6px;align-items:center">
-          <button data-a="shuffle" style="flex:2;background:#725"
-            title="Free Shuffle: fully random reorder of the whole pool (no value used).">Free Shuffle</button>
-          <button data-a="spread" style="flex:2;background:#537"
-            title="Spread Shuffle: uses the number box. Splits links into groups of N in the order you liked them, then deals one from a different group at a time so similar/adjacent likes land far apart.">Spread Shuffle</button>
-          <input id="xbs-shufn" type="number" min="2" inputmode="numeric" placeholder="10"
-            title="Spread Shuffle group size (default 10). Bigger = bigger groups; smaller spreads similar links wider apart."
-            style="width:46px;background:#0b1015;color:#fff;border:1px solid #38444d;border-radius:6px;padding:2px 4px;text-align:center"/>
-        </div>
-        <div style="display:flex;gap:4px;margin-bottom:6px;align-items:center">
-          <button data-a="like" style="flex:2;background:#b25">Like search</button>
-          <input id="xbs-liken" type="number" min="1" inputmode="numeric" placeholder="50"
-            title="How many posts in view to like (default 50). Run this on a SEARCH page you've filtered."
-            style="width:46px;background:#0b1015;color:#fff;border:1px solid #38444d;border-radius:6px;padding:2px 4px;text-align:center"/>
-          <button data-a="search" style="flex:1;background:#158">Search</button>
-        </div>
-        <div style="display:flex;gap:4px;margin-bottom:6px">
-          <button data-a="likemode" style="flex:1;background:#555" id="xbs-likemode"
-            title="Separate from posting. DRY = preview only. LIVE = actually likes (asks once per page load).">Likes: dry</button>
-        </div>
-        <div style="display:flex;gap:4px;margin-bottom:6px">
-          <button data-a="status" style="flex:1">Status</button>
-          <button data-a="timing" style="flex:1">Timing</button>
-          <button data-a="clear"  style="flex:1">Clear-Q</button>
-          <button data-a="stop"   style="flex:1;background:#a01">Stop</button>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">
-          <button data-a="captions" style="flex:1">Captions</button>
-          <button data-a="export"   style="flex:1">Export</button>
-          <button data-a="import"   style="flex:1">Import</button>
-          <button data-a="delscan"  style="flex:1">Del-Scan</button>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">
-          <button data-a="undo"    style="flex:1">Undo Hv</button>
-          <button data-a="remove"  style="flex:1">Remove</button>
-          <button data-a="inspect" style="flex:1">Inspect</button>
-          <button data-a="photos"  style="flex:1" id="xbs-photos">Photos: off</button>
-        </div>
-        <div style="display:flex;gap:4px;margin-bottom:6px">
-          <button data-a="mixpics" style="flex:1" id="xbs-mixpics">Mix Pics: off</button>
-          <button data-a="reset"   style="flex:1;background:#a01">Reset (re-harvest)</button>
-        </div>
-        <div style="display:flex;gap:4px;margin-bottom:6px">
-          <button data-a="gento" style="flex:1;background:#275"
-            title="Copy links from THIS account's pool into the browser-wide General queue (tagged), so other accounts can pull them.">To General</button>
-          <button data-a="genfrom" style="flex:1;background:#275"
-            title="Pull links from the General queue into THIS account's pool.">From General</button>
-          <button data-a="communities" style="flex:1;background:#654"
-            title="Collections of communities + a per-session posting plan.">Communities</button>
-        </div>
-        <div style="display:flex;gap:4px;margin-bottom:6px">
-          <button data-a="commnext" style="flex:2;background:#963"
-            title="Post the next planned link into its community (NOW — community posts cannot be scheduled). One tap = one post.">Post Community</button>
-          <button data-a="commmode" style="flex:1;background:#555" id="xbs-commmode"
-            title="DRY = show the next planned step only. LIVE = actually post (asks once per page load).">Comm: dry</button>
-        </div>
-        <div style="display:flex;gap:4px;margin-bottom:6px">
-          <button data-a="selftest" style="flex:1;background:#26a">Self-Test (logic)</button>
-          <button data-a="probe" style="flex:1;background:#1a6">Probe (run tests)</button>
-        </div>
-        <pre id="xbs-log" style="height:120px;overflow:auto;background:#0b1015;margin:0;padding:4px;border-radius:6px;white-space:pre-wrap"></pre>
-      </div>`;
+    wrap.style.cssText = panel.PANEL_STYLE;
+    wrap.innerHTML = panel.markup();
     document.body.appendChild(wrap);
 
     // GM_info is the manager's own metadata, so the readout is the version the

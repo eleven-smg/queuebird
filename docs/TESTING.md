@@ -104,8 +104,18 @@ The suite covers key namespacing, JSON encoding, malformed values preserved for
 the core store to report, a throwing GM read surfacing as `adapter-error`, and
 the legacy-array migration: it writes revision 1 once, never rewrites or removes
 the legacy key, refuses unreadable values, and does nothing on a second call.
-The adapter is not wired into the shipped script yet; see
+It is wired into the shipped script through `pool.js`; see
 `adapters/userscript/README.md`.
+
+## Userscript DOM and schedule helpers
+
+`tests/userscript-dom.test.js` covers the harvest/scan helpers in
+`adapters/userscript/dom.js` with a fake root: selector derivation from
+`core/selectors.js`, the documented harvest override, status ids, media, wrapper
+resolution, account detection and the dry-run delete classifier.
+`tests/userscript-schedule.test.js` pins the day/session/slot arithmetic,
+including the steady-drip mode and the day/daily caps. Both are part of the
+default `npm test`.
 
 ## Optional browser smoke tests
 

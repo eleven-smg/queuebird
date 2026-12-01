@@ -23,6 +23,14 @@ not tagged yet; a released section is what users actually have.
 
 ### Changed
 
+- The userscript source is now adapter code. Panel markup lives in
+  `adapters/userscript/panel.js`, harvest/scan DOM helpers and selector wiring
+  in `adapters/userscript/dom.js`, and schedule slot math in
+  `adapters/userscript/schedule.js`. Selectors come from `core/selectors.js`
+  with one documented harvest override that keeps the shipped scope. The
+  artifact is still one file at the unchanged path; the in-panel self-test
+  remains 51/51 (#192).
+
 - Queue dedupe and spread shuffle now use `core/queue.js` and `core/spread.js`.
   Harvest, import, General merge and Fix Links collapse duplicate ids and
   wrapper/original aliases while keeping malformed records. Spread logs the seed

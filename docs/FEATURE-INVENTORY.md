@@ -31,9 +31,9 @@ Documentation alone never closes a behaviour issue.
 | Runtime | Tampermonkey userscript on `x.com` / `twitter.com`; desktop and Firefox Android | Shipped |
 | Extension adapter | MV3 manifest, storage adapter, worker, message bus, generated dashboard and content-script launcher; unpacked load verified in headless Chromium; Firefox 161 temporary add-on, worker, storage and harvest verified; zips packaged | Shipped (#104) |
 | Headless runner | None; unattended posting is out of scope | Out of scope |
-| Build | Deterministic core bundle in `dist/`; the userscript artifact is generated from `adapters/userscript/main.js` + core + adapters, with a drift check | Shipped | `scripts/build-userscript.js` + `npm run build:check` (#103); the monolith still owns the panel/DOM/network code (#192) |
+| Build | Deterministic core bundle in `dist/`; the userscript artifact is generated from `adapters/userscript/main.js` + core + adapters, with a drift check | Shipped | `scripts/build-userscript.js` + `npm run build:check` (#103); panel markup, harvest/scan DOM helpers and slot math are adapter modules (#192) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 658 Node tests (`npm test`) + 51 in-panel self-tests | Shipped |
+| Test suite | 670 Node tests (`npm test`) + 51 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; tags `v0.14.0`, `v0.15.0` and `v0.16.0` |
 
@@ -227,21 +227,21 @@ settings screen, no channel indicator and no accessible confirmation panel.
 
 | Capability | What it does | Status | Evidence / issue |
 |---|---|---|---|
-| Single-file userscript | 2,125 lines, no build, no dependencies | Shipped | `src/x-bulk-scheduler.user.js` |
+| Single-file userscript | One generated file at the unchanged path; source split across `main.js`, adapter modules and `core/` | Shipped | `src/x-bulk-scheduler.user.js`; `scripts/build-userscript.js` (#103, #192) |
 | GM storage | Per-profile key/value storage | Shipped | `GM_getValue` / `GM_setValue` |
 | Auto-update | Tampermonkey pulls `main` raw URL | Shipped | `@updateURL` |
 | CI | Syntax check + `node:test` suite on every PR | Shipped | `.github/workflows/ci.yml` |
 | Contract tests | 5 tests for header, storage keys, panel wiring, dry-run default | Shipped | `tests/userscript-contract.test.js` |
 | Model tests | 2 tests for the legacy review model | Shipped | Not wired into the product |
-| Core extraction | Pure `core/` modules with no DOM or GM globals | Partial | 14 modules (#90); the shipped script still runs the legacy panel |
+| Core extraction | Pure `core/` modules with no DOM or GM globals | Shipped | 15 modules (#90, #91); `main.js` is panel wiring, DOM actions and network harvest (#192) |
 | Storage v2 | Revision-safe, multi-tab, multi-account writes | Module ready | `core/storage.js` (#112); multi-tab and multi-account pending |
-| Userscript storage adapter | `core/storage.js` over `GM_getValue`/`GM_setValue`, one-way legacy migration | Module ready | `adapters/userscript/storage.js`, 20 tests (#91); not wired into the shipped script yet |
+| Userscript storage adapter | `core/storage.js` over `GM_getValue`/`GM_setValue`, one-way legacy migration | Shipped | `adapters/userscript/storage.js`, 20 tests (#91); wired through `pool.js` (#190) |
 | Reconciliation | Missed, delayed, duplicated and reordered events; equal-revision conflicts | Module ready | `core/sync.js`, 12 tests (#8); storage-adapter integration pending |
 | Queue identity | Alias-based dedupe, merge with conflicts, per-account keys | Module ready | `core/queue.js`, 15 tests (#115) |
 | Plan builder | Spacing, daily cap, reservations, local-day boundary, wall-clock windows with DST | Module ready | `core/plan.js`, 21 tests (#122, #123) |
 | Spread shuffle | Seeded group dealing with duplicate preservation | Module ready | `core/spread.js`, 6 tests (#132) |
 | Availability module | Pure state machine with provider evidence | Module ready | `core/availability.js`, 8 tests (#110) |
-| Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 22 tests (#150); defaults refreshed from the 2026-12-01 live X probe (`docs/LIVE-X-PROBE-2026-12-01.md`); adapters not rewired |
+| Selector registry | Versioned X selectors, validated overrides and a presence probe | Shipped | `core/selectors.js`, 22 tests (#150); defaults refreshed from the 2026-12-01 live X probe (`docs/LIVE-X-PROBE-2026-12-01.md`); the extension and userscript adapters derive their selectors from it (#191, #192) |
 | Build step | Bundle `core/` and the userscript adapters into the committed artifact at an unchanged path | Shipped | `scripts/build-userscript.js`; deterministic output and `--check` drift in `npm run build:check` (#103) |
 | MV3 extension | Desktop shell with dashboard | Shipped | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); unpacked load verified in headless Chromium and as a Firefox temporary add-on, with Chrome and Firefox zips on each release |
 | Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts, Sources and Library wired in the extension | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#93, #94, #95, #96, #97); Sources and Library real in the extension, synthetic in the shipped userscript |
