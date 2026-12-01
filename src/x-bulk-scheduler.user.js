@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Queuebird
 // @namespace    x-bulk-scheduler
-// @version      0.16.0
+// @version      0.17.0
 // @description  Collect video links from X bookmarks and Likes, keep a per-account library, and drive X's native scheduler. Mobile-friendly (Firefox Android + Tampermonkey).
 // @updateURL    https://raw.githubusercontent.com/eleven-smg/queuebird/main/src/x-bulk-scheduler.user.js
 // @downloadURL  https://raw.githubusercontent.com/eleven-smg/queuebird/main/src/x-bulk-scheduler.user.js

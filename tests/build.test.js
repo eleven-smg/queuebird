@@ -66,7 +66,8 @@ test('the userscript build injects the core bundle exactly once', () => {
   assert.match(first.code, /root\.QueuebirdCore = \{/);
   assert.match(first.code, /root\.QueuebirdUserScriptStorage = factory\(\)/);
   assert.match(first.code, /root\.QueuebirdUserScriptProfiles = factory\(\)/);
-  assert.match(first.code, /@version\s+0\.16\.0/);
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.match(first.code, new RegExp(`@version\\s+${pkg.version.replace(/\./g, '\\.')}`));
   assert.ok(
     first.code.indexOf('// ==/UserScript==') < first.code.indexOf(userscript.BEGIN),
     'the metadata block stays first'

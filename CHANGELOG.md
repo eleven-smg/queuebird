@@ -9,6 +9,8 @@ not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-01
+
 ### Added
 
 - `npm run build` now generates `src/x-bulk-scheduler.user.js` from

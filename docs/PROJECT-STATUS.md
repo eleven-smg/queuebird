@@ -78,9 +78,9 @@ the adapter migration (#90). The 16 draft PRs
 were already closed before triage. Every row is recorded in `docs/LEGACY-MAP.md`,
 and `docs/ISSUE-QUEUE.md` is kept as history only.
 
-The live backlog is now 13 trackers plus #30, each with acceptance criteria and a
-milestone. Valuable logic from the old drafts was ported into tested modules, not
-merged as patches.
+The live backlog is now two issues: #90 (userscript storage/queue migration) and
+#96 (extension live-publish adapter). Everything else in the M0-M7 tracker is
+closed with evidence on the issue.
 
 ## 5. Top risks
 
