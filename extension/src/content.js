@@ -217,11 +217,27 @@
     return input.value === value;
   }
 
-  function selectTimeOption(root, parts) {
-    var want = publishAdapter.normalizeLabel(publishAdapter.clockLabel(parts));
-    var options = root.querySelectorAll(
+  function readTimeInput(input, want) {
+    if (!input) return null;
+    var value = String(input.value || '');
+    if (value !== want) return null;
+    if (!/^\d{2}:\d{2}$/.test(value)) return null;
+    return {
+      hour: Number(value.slice(0, 2)),
+      minute: Number(value.slice(3, 5)),
+      second: 0,
+    };
+  }
+
+  function timeOptions(root) {
+    return root.querySelectorAll(
       '[role="listbox"][aria-label="Time"] [role="option"]'
     );
+  }
+
+  function clickTimeOption(root, parts) {
+    var want = publishAdapter.normalizeLabel(publishAdapter.clockLabel(parts));
+    var options = timeOptions(root);
     for (var i = 0; i < options.length; i += 1) {
       var label = options[i].getAttribute('aria-label') || options[i].textContent;
       if (publishAdapter.normalizeLabel(label) === want) {
@@ -232,23 +248,55 @@
     return false;
   }
 
+  /*
+   * The live picker lists times in 15-minute steps and ignores a synthetic
+   * value change. Choosing the listbox option sets the picker's state; the
+   * input node may then be replaced, so always re-query it before reading.
+   * The chip check after confirm is the authoritative gate either way.
+   */
   function setTime(root, parts) {
     var input = root.querySelector('input[type="time"]');
     if (!input) return Promise.resolve(false);
-    var value = publishAdapter.timeValue(parts);
-    if (applyTime(input, value)) return Promise.resolve(true);
+    var want = publishAdapter.timeValue(parts);
 
-    // Some pickers ignore a synthetic value change. Open the time list and
-    // choose the matching option instead.
+    if (readTimeInput(input, want)) return Promise.resolve(true);
+
     try {
       input.click();
     } catch (_) {
-      // Fall through to the second attempt.
+      // The list may already be open.
     }
-    return sleep(150).then(function () {
-      if (selectTimeOption(root, parts)) return true;
-      return applyTime(input, value);
-    });
+
+    var clicked = false;
+    return sleep(150)
+      .then(function () {
+        clicked = clickTimeOption(root, parts);
+        return sleep(150);
+      })
+      .then(function () {
+        if (readTimeInput(root.querySelector('input[type="time"]'), want)) {
+          return true;
+        }
+        // A matched option moves the picker state even when the DOM value
+        // lags; proceed and let the chip comparison decide.
+        if (clicked) return true;
+
+        // Last resort: type into the input with a real editing command, then
+        // fall back to a synthetic value change. The readback still decides.
+        try {
+          input.focus();
+          input.select();
+          document.execCommand('insertText', false, want);
+        } catch (_) {
+          // applyTime below is the final attempt.
+        }
+        return sleep(150).then(function () {
+          var fresh = root.querySelector('input[type="time"]');
+          if (readTimeInput(fresh, want)) return true;
+          applyTime(fresh || input, want);
+          return !!readTimeInput(root.querySelector('input[type="time"]'), want);
+        });
+      });
   }
 
   function clickConfirm(root) {
@@ -256,7 +304,7 @@
     if (!confirm) {
       var buttons = root.querySelectorAll('button');
       for (var i = 0; i < buttons.length; i += 1) {
-        if (/^(Schedule|Confirm)$/i.test((buttons[i].textContent || '').trim())) {
+        if (/^(Schedule|Confirm|Update)$/i.test((buttons[i].textContent || '').trim())) {
           confirm = buttons[i];
           break;
         }
@@ -267,13 +315,30 @@
     return true;
   }
 
+  /*
+   * The live chip is a plain button whose *text* starts with "Will send on";
+   * some builds also carry it as an aria-label. Read both, and ignore hidden
+   * nodes (the composer keeps a stale chip while the picker is open).
+   */
   function chipLabel() {
-    var chips = document.querySelectorAll('button[aria-label^="Will send on"]');
-    for (var i = chips.length - 1; i >= 0; i -= 1) {
-      var label = chips[i].getAttribute('aria-label');
-      if (label) return label;
+    var buttons = document.querySelectorAll('button');
+    var found = null;
+    for (var i = 0; i < buttons.length; i += 1) {
+      var node = buttons[i];
+      if (
+        typeof node.getClientRects === 'function' &&
+        node.getClientRects().length === 0
+      ) {
+        continue;
+      }
+      var aria = node.getAttribute('aria-label');
+      var text = (node.textContent || '').trim();
+      var value = null;
+      if (aria && aria.indexOf('Will send on') === 0) value = aria;
+      else if (text.indexOf('Will send on') === 0) value = text;
+      if (value) found = value;
     }
-    return null;
+    return found;
   }
 
   function findSubmit(editor) {
@@ -374,14 +439,22 @@
       return Promise.resolve(refuse(token, 'invalid-timezone', detected));
     }
 
+    // The native picker only offers 15-minute steps. Schedule the nearest one
+    // and report the shift; never claim the exact requested minute.
+    var rounded = publishAdapter.nearestQuarter(parts);
+    if (!rounded) {
+      return Promise.resolve(refuse(token, 'invalid-timezone', detected));
+    }
+    var roundedByMs = publishAdapter.wallClockDeltaMs(parts, rounded);
+
     return waitFor(pickerRoot, 5000).then(function (root) {
       if (!root) return refuse(token, 'picker-not-found', detected);
 
-      return selectDay(root, parts).then(function (dayOk) {
+      return selectDay(root, rounded).then(function (dayOk) {
         if (!dayOk) return refuse(token, 'day-not-found', detected);
 
-        return setTime(root, parts).then(function (timeOk) {
-          if (!timeOk) return refuse(token, 'time-not-set', detected);
+        return setTime(root, rounded).then(function (applied) {
+          if (!applied) return refuse(token, 'time-not-set', detected);
           if (!clickConfirm(root)) {
             return refuse(token, 'picker-confirm-not-found', detected);
           }
@@ -393,7 +466,7 @@
             if (!selected) {
               return refuse(token, 'chip-unreadable', detected, { chip: label });
             }
-            var pair = publishAdapter.instantPair(selected, parts);
+            var pair = publishAdapter.instantPair(selected, rounded);
             var check = core.composer.verifyScheduledInstant(pair);
             if (!check.ok) {
               return refuse(token, check.reason, detected, {
@@ -418,6 +491,9 @@
               inserted: didInsert,
               submitted: true,
               chip: label,
+              appliedAt:
+                typeof roundedByMs === 'number' ? preview.at + roundedByMs : null,
+              roundedByMs: roundedByMs,
               detectedHandle: detected,
               selectorVersion: set.version,
               preview: publicPreview(preview),

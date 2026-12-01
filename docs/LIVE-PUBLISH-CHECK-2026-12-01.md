@@ -28,21 +28,24 @@ Composer:
   Draft.js `[data-testid="tweetTextarea_0"]` contenteditable.
 - The submit button has no `data-testid`; its text is `Post`, and it changes to
   `Schedule` after a time is chosen.
-- The schedule chip is a button whose `aria-label` is
-  `Will send on Wed, Dec 2, 2026 at 9:18 AM`.
+- The schedule chip is a `button[data-slot="xds-button"]` inside the form whose
+  **text** starts with `Will send on` (for example
+  `Will send on Wed, Dec 2, 2026 at 9:18 AM`). It carries no `aria-label`.
 
 Scheduler (a second `[role="dialog"]`):
 
 - Month header button (`December 2026`), previous/next month buttons.
 - Day grid: `[role="grid"]`, `[role="gridcell"][aria-selected="true"]`, and a
   button per day with an `aria-label` such as
-  `Wednesday, December 2, 2026`.
-- Time: `input[type="time"]` (value `09:18`), hours/minutes/AM-PM
-  `[role="spinbutton"]`, and `[role="listbox"][aria-label="Time"]` with options
-  such as `9:15 AM` and `aria-selected="true"`.
+  `Wednesday, December 2, 2026`. Days beyond the booking window are `disabled`.
+- Time: `input[type="time"]` (value `09:18`), plus
+  `[role="listbox"][aria-label="Time"]` with `[role="option"]` entries in
+  **15-minute steps** (`12:00 AM`, `12:15 AM`, ...). The list also contains the
+  currently selected odd value (for example `1:02 PM`) when one is set.
 - Timezone: the dialog shows `GMT+1`. The browser offset at the time was `-60`.
   There is no IANA zone name in the picker; it uses the account's zone.
-- Actions: `View Scheduled Posts` and `Schedule`.
+- Actions: `View Scheduled Posts`, `Clear` (removes the chip) and the primary
+  button (`Schedule`, or `Update` when editing an existing chip).
 
 ## Failures found
 
@@ -65,6 +68,40 @@ Scheduler (a second `[role="dialog"]`):
   dialog.** A click aimed at the composer's `Schedule` button hit the overlay and
   silently did nothing. An adapter must close or avoid the overlay and re-check
   which dialog is on top before each action.
+
+## Adapter probe — 2026-12-01, later
+
+A read-only DOM probe in the same signed-in session (no submit) found three
+contract details the first run had recorded wrongly or not at all:
+
+1. **The chip has no `aria-label`.** It is a plain button whose text starts with
+   `Will send on`; the adapter now matches on the visible text and ignores
+   hidden nodes. Matching only on `aria-label` made a correct chip read as
+   `chip-not-found`.
+2. **The time picker ignores a synthetic value change.** Writing `input.value`
+   through the prototype setter and firing `input`/`change` moved the DOM value
+   (`09:18` read back) but the confirmed chip kept the old time. The working
+   path is to open the listbox and click the matching `[role="option"]`. After
+   that click the input node may be replaced, so a cached reference can read
+   stale; re-querying showed `09:15`.
+3. **The picker only offers 15-minute steps.** A request for `09:18` cannot be
+   selected. The adapter now rounds to the nearest quarter hour
+   (`09:18 -> 09:15`, `16:38 -> 16:45`), selects that option, and verifies the
+   chip against the *rounded* value. The response reports `appliedAt` and
+   `roundedByMs` so the dashboard can say which slot was actually used.
+
+Verified live without submitting, then cleared with the picker's `Clear` button
+and emptied the editor:
+
+- `09:18` on Thu, Dec 3, 2026 -> chip `Will send on Thu, Dec 3, 2026 at 9:15 AM`
+- `16:38` on Fri, Dec 4, 2026 -> chip `Will send on Fri, Dec 4, 2026 at 4:45 PM`
+
+Final composer state after both probes: no chip, empty editor, submit text
+`Post`. Nothing was scheduled or posted.
+
+The fixture (`browser-smoke/publish-fixture.cjs`) now models the real picker: it
+keeps its own time state, ignores a synthetic `value` write, and exposes only
+quarter-hour options with the chip as button text.
 
 ## Conclusion
 
