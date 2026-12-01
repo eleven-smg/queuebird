@@ -41,10 +41,12 @@ That is a real product. It is not a "bulk scheduler" any more.
 The rewrite keeps that behaviour but moves it out of the one file. `core/` now
 holds 15 tested modules (availability, storage, queue, plan, spread, url, sync,
 profiles, warmup, ratelimit, log, selectors, cleanup, composer, harvest); the userscript
-and MV3 extension are adapters over it. The profile book now persists through the
-userscript storage adapter, but the shipped `src/x-bulk-scheduler.user.js` still
-runs the legacy panel until the adapter is wired in, so the list above is what
-users have, not what `core/` already replaces.
+and MV3 extension are adapters over it. The shipped
+`src/x-bulk-scheduler.user.js` is now generated with the core bundle and the
+userscript adapter modules at the same path, and its composer insert uses
+`core/composer.js`; it still runs the legacy panel and legacy queue storage
+until the storage adapter is wired in, so the list above is what users have, not
+what `core/` already replaces.
 
 ## 3. What is verified vs. claimed
 
@@ -55,9 +57,9 @@ This distinction caused most of the existing backlog.
 | "Live posting works" | One scheduled post was inserted, scheduled, verified once in Unsent Posts and deleted on 2026-12-01. Nothing was published. The extension still has no live path; the userscript blocks live scheduling (#96). |
 | "Dead links are pruned" | No confirmed-dead classifier. Article text is no longer treated as evidence, and a failed lookup does not establish deletion. |
 | "Timezone is WAT" | Planning converts in the profile IANA zone. The live picker showed `GMT+1` and the selected instant read back correctly once (2026-12-01). |
-| "Multi-account safe" | Key scoping exists in source; the dashboard adds and switches stored profiles, but real X account switching is untested. |
+| "Multi-account safe" | Key scoping exists in source; the dashboard adds and switches stored profiles, and publish and cleanup previews are blocked until the detected handle matches the active profile. Real X account switching is untested. |
 | "Accessible" | No manual audit. The generated shell passes automated axe (no critical/serious WCAG A/AA), keyboard-only and 360/1440 px checks; the shipped panel is still not keyboard-complete. |
-| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 628 Node tests; only `core/selectors.js` has been checked against live X (a read-only probe on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, checks the detected handle against the active profile, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. |
+| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 634 Node tests; only `core/selectors.js` and the composer/picker contract have been checked against live X (read-only probes and one deleted scheduled post on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, blocks publish and cleanup on unconfirmed identity, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. |
 
 **Rule going forward:** an item is only "done" with a reproducible command or a
 recorded manual check, linked from the issue. Documentation alone never closes
@@ -70,8 +72,9 @@ The legacy backlog was not wrong, it was **mis-shaped**: 60 issues, most of them
 open draft PRs that each patched the same 2,000-line file.
 
 **Done (#99):** the legacy queue is frozen. 59 issues were closed as
-`status: superseded` with a link to their new home; #30 stays open because
-`core/spread.js` merged but the userscript integration has not. The 16 draft PRs
+`status: superseded` with a link to their new home; #30's engine work is covered
+by `core/spread.js` and its tests, and its userscript queue wiring is rolled into
+the adapter migration (#90). The 16 draft PRs
 were already closed before triage. Every row is recorded in `docs/LEGACY-MAP.md`,
 and `docs/ISSUE-QUEUE.md` is kept as history only.
 

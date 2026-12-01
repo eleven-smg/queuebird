@@ -11,6 +11,13 @@ not tagged yet; a released section is what users actually have.
 
 ### Added
 
+- `npm run build` now generates `src/x-bulk-scheduler.user.js` from
+  `adapters/userscript/main.js` plus the compiled core bundle and the userscript
+  adapter modules. The artifact path and update URL are unchanged; the committed
+  file is drift-checked, so `npm run build:check` fails when it is stale (#103).
+- The userscript artifact exposes `QueuebirdCore`, `QueuebirdUserScriptStorage`
+  and `QueuebirdUserScriptProfiles`, and `insertIntoComposer` now uses
+  `core/composer.js` to decide insert/no-op/abort and to verify the result.
 - `npm run package:extension` writes a Chrome zip and a generated Firefox
   variant, each with `manifest.json` at the root, and the release workflow
   attaches both to the GitHub release.
@@ -24,6 +31,10 @@ not tagged yet; a released section is what users actually have.
 
 ### Changed
 
+- Publish and cleanup previews are blocked until the handle shown on the X tab
+  matches the active profile. The identity field now lives in Accounts, so both
+  workspaces share one confirmation; a missing, mismatched or unknown identity
+  refuses the preview and names the reason (#94).
 - Live X check on 2026-12-01: one scheduled post was inserted, verified once in
   Unsent Posts and deleted. The composer is now a `textarea`, not the Draft.js
   contenteditable the userscript targeted. The userscript now reads the live

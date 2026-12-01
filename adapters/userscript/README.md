@@ -45,10 +45,20 @@ const store = QueuebirdCore.storage.createStore(adapter);
   1, so the loser is rejected rather than overwriting.
 - A value already at the v2 key is never replaced by a legacy one.
 
+## Build
+
+`npm run build` generates the shipped artifact
+`src/x-bulk-scheduler.user.js` from `main.js` plus the compiled core bundle and
+these adapter modules. The artifact path and update URL are unchanged, and the
+generated file is committed so `npm run build:check` can fail on drift. Edit
+`main.js`, not the artifact.
+
 ## Not wired yet
 
 The shipped userscript still reads and writes its own JSON arrays directly.
-Wiring `createStore(adapter)` into `store.getQueue()` / `store.setQueue()` is a
+`insertIntoComposer` already uses `QueuebirdCore.composer` when the bundle is
+present, and the profile book can be stored through `profiles.js`. Wiring
+`createStore(adapter)` into `store.getQueue()` / `store.setQueue()` is a
 separate integration change, because it changes the storage format of the
 installed artifact. This module is the seam for that change and is covered by
 `tests/userscript-adapter.test.js`.

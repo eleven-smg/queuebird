@@ -703,6 +703,9 @@ test('the Publish workspace builds, invalidates and clears a preview', { skip },
       { timeout: 10000 }
     );
 
+    // Identity is confirmed in Accounts before any preview can be built.
+    await page.fill('[data-publish-identity]', 'alice');
+
     await page.locator('a[href="#publish"]').first().click();
     await page.waitForFunction(
       () => document.querySelector('#publish').classList.contains('is-active'),
@@ -758,6 +761,7 @@ test('the Publish workspace builds, invalidates and clears a preview', { skip },
     assert.equal(await page.textContent('[data-publish-body]'), 'Build a preview to see the exact payload.');
 
     // The identity line checks the detected handle against the active profile.
+    await page.locator('a[href="#accounts"]').first().click();
     await page.fill('[data-publish-identity]', 'alice');
     await page.waitForFunction(
       () => /confirmed @alice/.test(document.getElementById('publish-identity').textContent),
@@ -776,6 +780,19 @@ test('the Publish workspace builds, invalidates and clears a preview', { skip },
       undefined,
       { timeout: 10000 }
     );
+
+    // A mismatched identity blocks a new preview even when the form is valid.
+    await page.fill('[data-publish-identity]', 'bob');
+    await page.locator('a[href="#publish"]').first().click();
+    await page.fill('[data-publish-text]', 'A queued post');
+    await page.fill('[data-publish-link]', 'https://x.com/example/status/1001');
+    await page.locator('[data-publish-preview]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-publish-badge]').textContent === 'blocked',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(await page.textContent('#publish-note'), /different account/);
 
     assert.deepEqual(errors, []);
   } finally {
@@ -810,6 +827,25 @@ test('the Cleanup workspace previews a pasted scan and blocks unverified saves',
     }
 
     const id = new URL(worker.url()).host;
+    const book = {
+      profiles: {
+        alice: {
+          handle: 'alice',
+          displayName: 'Alice',
+          timezone: 'UTC',
+          createdAt: null,
+          warmupStage: 1,
+          limits: { posts: 6, replies: 0, follows: 0 },
+          status: 'active',
+        },
+      },
+      order: ['alice'],
+      selected: 'alice',
+    };
+    await worker.evaluate(async (value) => {
+      await chrome.storage.local.set({ 'qb:profiles': { value, revision: 1 } });
+    }, book);
+
     const page = await context.newPage();
     const errors = watchErrors(page);
     await page.goto(`chrome-extension://${id}/dashboard/index.html`);
@@ -819,6 +855,19 @@ test('the Cleanup workspace previews a pasted scan and blocks unverified saves',
       { timeout: 10000 }
     );
 
+    // Cleanup is blocked until the account is confirmed.
+    await page.locator('a[href="#cleanup"]').first().click();
+    await page.fill('[data-cleanup-text]', '1001,unlike,2026-11-20');
+    await page.locator('[data-cleanup-preview]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-cleanup-badge]').textContent === 'blocked',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(await page.textContent('#cleanup-note'), /Enter the handle/);
+
+    await page.locator('a[href="#accounts"]').first().click();
+    await page.fill('[data-publish-identity]', 'alice');
     await page.locator('a[href="#cleanup"]').first().click();
     await page.waitForFunction(
       () => document.querySelector('#cleanup').classList.contains('is-active'),

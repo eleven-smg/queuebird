@@ -310,3 +310,19 @@ test('checkIdentity lets a paused profile through but still needs the handle', (
   assert.equal(accounts.checkIdentity(paused, 'alice').ok, true);
   assert.equal(accounts.checkIdentity(paused, 'bob').reason, 'identity-mismatch');
 });
+
+test('identityGate blocks publish and cleanup until the account is confirmed', () => {
+  const profile = profiles.getProfile(bookWith(['alice']), 'alice').profile;
+
+  assert.equal(accounts.identityGate({ active: profile }, 'alice').ok, true);
+  assert.equal(accounts.identityGate({ active: profile }, '').reason, 'identity-unconfirmed');
+  assert.equal(accounts.identityGate({ active: profile }, 'bob').reason, 'identity-mismatch');
+  assert.equal(accounts.identityGate({ active: null }, 'alice').reason, 'no-profile');
+  assert.equal(accounts.identityGate(null, 'alice').reason, 'no-profile');
+  assert.equal(
+    accounts.identityGate({ active: { ...profile, status: 'unknown' } }, 'alice').reason,
+    'profile-unknown'
+  );
+  // A corrupt state has no active profile, so no action is allowed.
+  assert.equal(accounts.identityGate({ ok: false, state: 'corrupt' }, 'alice').reason, 'no-profile');
+});

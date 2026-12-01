@@ -73,8 +73,8 @@ old entry instead, remove the old entry once; the storage keys are unchanged.
 ```sh
 npm run check        # syntax-check the userscript and extension scripts
 npm test             # unit + contract tests
-npm run build        # regenerate dist/ and the extension package
-npm run build:check  # fail if the committed bundle or extension files are stale
+npm run build        # regenerate dist/, the extension package and the userscript
+npm run build:check  # fail if the committed bundles, extension or userscript are stale
 npm run package:extension  # write dist/queuebird-extension-<version>.zip
 npm run verify       # all of the above, as CI runs them
 ```
@@ -86,13 +86,18 @@ request.
 shipped userscript rather than a copy; see
 [`docs/TESTING.md`](docs/TESTING.md#userscript-parity).
 
-### Core bundle
+### Core bundle and userscript artifact
 
-`npm run build` writes `dist/queuebird-core.js`, a deterministic,
-dependency-free IIFE that exposes the pure `core/` modules as `QueuebirdCore`.
-The bundle is committed so the drift check works; do not edit it by hand. It is
-the input for the userscript integration step, which still carries its own copy
-of the engine until that lands.
+`npm run build` writes two committed artifacts:
+
+- `dist/queuebird-core.js`, a deterministic, dependency-free IIFE that exposes
+  the pure `core/` modules as `QueuebirdCore`.
+- `src/x-bulk-scheduler.user.js`, generated from
+  `adapters/userscript/main.js` with the core bundle and the userscript adapter
+  modules injected after the UserScript header. The path and update URL do not
+  change, so installed copies keep auto-updating. Do not edit the artifact by
+  hand; edit `adapters/userscript/main.js` and rebuild. `npm run build:check`
+  fails when either artifact is stale.
 
 ### What is in `core/` today
 
