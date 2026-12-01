@@ -9,6 +9,15 @@ not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
+### Changed
+
+- The userscript queue and posted-id set now read and write through
+  `core/storage.js` under revisioned `qb:` keys. On first load after the
+  update, the legacy `xbs_queue` / `xbs_posted_ids` arrays are copied once and
+  left in place, so an older tab keeps working and a corrupt value is never
+  overwritten. Two accounts stay isolated; an undetected account uses the
+  `queue::default` scope instead of a shared key (#190).
+
 ## [0.17.0] - 2026-12-01
 
 ### Added

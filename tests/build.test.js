@@ -64,8 +64,9 @@ test('the userscript build injects the core bundle exactly once', () => {
   assert.equal(first.code.split(userscript.END).length - 1, 1);
   assert.equal(first.code.split(userscript.ADAPTER_BEGIN).length - 1, 1);
   assert.match(first.code, /root\.QueuebirdCore = \{/);
-  assert.match(first.code, /root\.QueuebirdUserScriptStorage = factory\(\)/);
-  assert.match(first.code, /root\.QueuebirdUserScriptProfiles = factory\(\)/);
+  assert.match(first.code, /root\.QueuebirdUserScriptStorage = storageApi/);
+  assert.match(first.code, /root\.QueuebirdUserScriptProfiles = profilesApi/);
+  assert.match(first.code, /root\.QueuebirdUserScriptPool = poolApi/);
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   assert.match(first.code, new RegExp(`@version\\s+${pkg.version.replace(/\./g, '\\.')}`));
   assert.ok(

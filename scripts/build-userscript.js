@@ -30,6 +30,7 @@ const ADAPTER_END = '/* <<< Queuebird adapter modules <<< */';
 const ADAPTERS = [
   path.join(ROOT, 'adapters', 'userscript', 'storage.js'),
   path.join(ROOT, 'adapters', 'userscript', 'profiles.js'),
+  path.join(ROOT, 'adapters', 'userscript', 'pool.js'),
 ];
 
 function normalize(text) {

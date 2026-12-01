@@ -31,9 +31,9 @@ Documentation alone never closes a behaviour issue.
 | Runtime | Tampermonkey userscript on `x.com` / `twitter.com`; desktop and Firefox Android | Shipped |
 | Extension adapter | MV3 manifest, storage adapter, worker, message bus, generated dashboard and content-script launcher; unpacked load verified in headless Chromium; Firefox 161 temporary add-on, worker, storage and harvest verified; zips packaged | Shipped (#104) |
 | Headless runner | None; unattended posting is out of scope | Out of scope |
-| Build | Deterministic core bundle in `dist/`; the userscript artifact is generated from `adapters/userscript/main.js` + core + adapters, with a drift check | Shipped | `scripts/build-userscript.js` + `npm run build:check` (#103); the monolith still keeps its own storage/queue code |
+| Build | Deterministic core bundle in `dist/`; the userscript artifact is generated from `adapters/userscript/main.js` + core + adapters, with a drift check | Shipped | `scripts/build-userscript.js` + `npm run build:check` (#103); the monolith still keeps its own dedupe/spread code (#193) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 598 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
+| Test suite | 645 Node tests (`npm test`) + 47 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
 | Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; tags `v0.14.0`, `v0.15.0` and `v0.16.0` |
 
@@ -49,7 +49,7 @@ copies keep auto-updating.
 | Handle detection | Reads the profile link or account-switcher link and lowercases the handle | Shipped | `detectAccount()` |
 | Per-account pool | Namespaces queue, posted IDs and last-harvest by `::handle` | Shipped, unverified | Real switching untested (#5, #94) |
 | Legacy pool migration | One-time move of the old shared pool into the first detected account | Shipped | `migrateLegacyPool()` |
-| Unknown identity fallback | The extension blocks publish and cleanup until the detected handle matches the active profile; the legacy userscript still reads the unscoped key when no account is detected | Extension guarded, legacy fallback | `identityGate` + `browser-smoke/extension.cjs` (#94); the legacy path is dry-run only and live scheduling is blocked |
+| Unknown identity fallback | The extension blocks publish and cleanup until the detected handle matches the active profile; the userscript pool scopes an undetected account to `queue::default` instead of a shared key | Shipped | `identityGate` + `browser-smoke/extension.cjs` (#94); `adapters/userscript/pool.js` (#190); the userscript is dry-run only and live scheduling is blocked |
 | Profile model and identity guard | Validated profiles; blocks unknown or mismatched identity; scoped keys with no shared fallback; ordered profile book with selection and export/import | Shipped | `core/profiles.js`, 51 tests (#94); book persists through `adapters/userscript/profiles.js` (26 tests); the dashboard switcher, profile editor, profile import and the publish/cleanup identity gate are wired |
 | Visible-account guard | Stops actions when the visible account cannot be confirmed; detects A→B→A | Experimental | `0.13.1-test.4+` |
 | Profile list / switch UI | Dashboard Accounts workspace lists stored profiles, shows the active one in the status strip, and adds/switches through the worker with an expected revision | Partial | `extension/dashboard/accounts-model.js` (22 tests) + `browser-smoke/extension.cjs`; creation, switching, editing the zone/limits, importing a pasted export and the identity check verified in headless Chromium (#94) |

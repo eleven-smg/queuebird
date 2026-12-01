@@ -1,9 +1,7 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) {
-    module.exports = factory();
-  } else {
-    root.QueuebirdUserScriptProfiles = factory();
-  }
+  const profilesApi = factory();
+  if (typeof module === 'object' && module.exports) module.exports = profilesApi;
+  root.QueuebirdUserScriptProfiles = profilesApi;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
