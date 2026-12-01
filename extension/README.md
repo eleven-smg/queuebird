@@ -1,8 +1,9 @@
 # Queuebird extension adapter
 
-The MV3 desktop shell. Phase 1 shipped the manifest and storage adapter, phase 2
-the worker, message bus and dashboard, and phase 3 the content-script launcher.
-The manual unpacked-load check is still open on #104.
+The MV3 desktop shell is the primary maintained target. Phase 1 shipped the
+manifest and storage adapter, phase 2 the worker, message bus and dashboard,
+phase 3 the content-script launcher, and phase 4 the read-only harvest and
+Library. The manual Firefox unpacked-load check is still open on #104.
 
 ## What is here
 
@@ -14,9 +15,10 @@ extension/
   src/router.js            pure request router used by the worker
   src/dashboard-model.js   pure status view model
   src/launcher.js          the single control added to an X page
-  src/content.js           content-script mount and re-mount
+  src/content.js           content-script mount, re-mount and read-only harvest
   src/worker.js            service worker: chrome APIs only
   dashboard/live.js        hand-written page glue
+  dashboard/library-model.js  harvest → library composition and filters
   dashboard/index.html     generated from docs/prototype/shell.html
   dashboard/shell.css      generated from docs/prototype/shell.css
   dashboard/shell.js       generated from docs/prototype/shell.js
@@ -80,6 +82,7 @@ under Node.
 | `queuebird:read` | `key` | `{ ok, value, revision, reason }` |
 | `queuebird:write` | `key`, `value`, optional `expectedRevision` | `{ ok, revision, reason }` |
 | `queuebird:open` | none | `{ ok, action: 'open-dashboard' }` |
+| `queuebird:harvest` | optional bounded `limit` | `{ ok, observations, stats, selectorVersion, reason }` |
 
 - Unknown types, non-object messages, empty keys, `undefined` values and
   non-integer `expectedRevision` are rejected with a reason, never a throw.
@@ -96,6 +99,10 @@ fixed "Queuebird" button in the bottom-right corner.
 - It is a real `<button>` with an `aria-label`, so Enter and Space work without
   extra handlers. It has no access to the queue, the composer or the account.
 - Clicking sends `queuebird:open`; the worker opens the dashboard tab.
+- It also answers one `queuebird:harvest` message with `core/harvest.js` over
+  the rendered articles, using the `harvest` group from `core/selectors.js`.
+  That is read-only: it reads hrefs, text and media presence, and never clicks,
+  likes, follows or types.
 - X is a single-page app, so a `MutationObserver` re-mounts the button if the
   page replaces it, and `mountLauncher` never stacks a second copy.
 - No stylesheet is injected; the button is styled through inline properties, so
@@ -117,6 +124,16 @@ from the static prototype so there is one design source:
 - Account shows "not connected" and dry-run shows "on" until identity and
   settings exist.
 
+## Packaging
+
+`npm run package:extension` writes
+`dist/queuebird-extension-<version>.zip` with `manifest.json` at the root and
+only the runtime folders (`dashboard/`, `src/`, `vendor/`). The release workflow
+builds it and attaches it to the GitHub release next to the userscript.
+
+Chrome loads `extension/` directly with **Load unpacked**; a store upload takes
+the zip. The zip is a build artifact and is not committed.
+
 ## Running the tests
 
 ```sh
@@ -134,9 +151,9 @@ All seven files are part of the default `npm test` run.
 ## Not verified yet
 
 - Firefox: loading the folder unpacked and the MV3 background path.
-- The content-script launcher on a real X page; the dashboard was opened
-  directly, not through the toolbar action or the page button.
-- Store packaging, a real user profile and anything account-visible.
+- The content-script launcher and harvest on a real X page; the dashboard is
+  tested with a seeded library and a DOM fixture, not live X.
+- Store submission, a real user profile and anything account-visible.
 
 Those need a manual browser check and are tracked on #104. This README does not
 claim them.
