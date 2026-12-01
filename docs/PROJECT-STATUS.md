@@ -1,6 +1,6 @@
 # Project status
 
-**Snapshot:** 2026-12-01 · `main` at the `v0.16.0` tag · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
+**Snapshot:** 2026-12-01 · `main` at the `v0.18.0` tag · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
 
 This document is the maintainer view. It is deliberately short. The test matrix
 and the legacy issue queue remain as history, not as the current plan.
@@ -16,7 +16,7 @@ and the legacy issue queue remain as history, not as the current plan.
 | Unit tests | 670 Node tests passing + 51 in-panel self-tests | `npm test` |
 | Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
 | CI | `verify` required on `main`, about 10 s | `.github/workflows/ci.yml` |
-| Release | Tag-triggered release workflow, changelog and a panel version readout; `v0.14.0`, `v0.15.0` and `v0.16.0` published | #89 |
+| Release | Tag-triggered release workflow, changelog and a panel version readout; `v0.14.0` through `v0.18.0` published | #89 |
 | License | MIT | `LICENSE` (#113) |
 | Backlog | 13 trackers + #30; 59 legacy issues closed as superseded (#99) | `docs/LEGACY-MAP.md` |
 | Board | *Queuebird* (project #1) with milestones M0–M7 | GitHub Projects |
@@ -137,7 +137,7 @@ Consequences:
    (#191, fixture only), the cleanup preview (#97), the Plan workspace preview
    with optional spread, Settings diagnostics, backup/restore and the local
    activity log (#93), the read-only Sources harvest and Library table in the
-   extension (#93) and the release workflow with tags through `v0.17.0` (#89).
+   extension (#93) and the release workflow with tags through `v0.18.0` (#89).
    Next: live X acceptance (#191), rate-limit wiring (#95) and scan persistence
    and execution (#97).
 
