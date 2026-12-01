@@ -271,6 +271,35 @@
 
         <p class="action-note" id="library-note" role="status"></p>
 
+        <div class="control-grid" data-library-filters>
+          <label class="field">Availability
+            <select data-library-filter-availability>
+              <option value="all">All</option>
+              <option value="available">Available</option>
+              <option value="unavailable">Unavailable</option>
+              <option value="unknown">Unknown</option>
+            </select>
+          </label>
+          <label class="field">Media
+            <select data-library-filter-media>
+              <option value="all">All</option>
+              <option value="video">Video</option>
+              <option value="photo">Photo</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <label class="field">Used
+            <select data-library-filter-used>
+              <option value="all">All</option>
+              <option value="used">Used</option>
+              <option value="unused">Unused</option>
+            </select>
+          </label>
+          <label class="field">Search
+            <input type="search" data-library-filter-query placeholder="author, text or id" autocomplete="off">
+          </label>
+        </div>
+
         <div class="table-wrap">
           <table class="data-table">
             <caption>Collected posts</caption>

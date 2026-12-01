@@ -94,3 +94,36 @@ test('prototype workspaces remain readable without JavaScript', { skip }, async 
     assert.equal(await page.locator('.workspace:visible').count(), 7);
   });
 });
+
+const liveFixture = pathToFileURL(path.join(root, 'tests/fixtures/harvest-live.html')).href;
+const coreBundle = path.join(root, 'dist/queuebird-core.js');
+
+test('the bundled core harvest collector reads a live-shape DOM', { skip }, async () => {
+  await withPage({}, async (page) => {
+    await page.goto(liveFixture);
+    await page.addScriptTag({ path: coreBundle });
+    const result = await page.evaluate(() => {
+      const set = window.QueuebirdCore.selectors.DEFAULT_SELECTORS.harvest;
+      return window.QueuebirdCore.harvest.collect(document, { selectors: set });
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.reason, 'ok');
+    assert.equal(result.stats.articles, 4);
+    assert.equal(result.stats.collected, 3);
+    assert.equal(result.stats.unresolved, 1);
+    assert.deepEqual(
+      result.observations.map((item) => ({
+        href: item.href,
+        text: item.text,
+        hasVideo: item.hasVideo,
+        hasPhoto: item.hasPhoto,
+      })),
+      [
+        { href: '/alice/status/2001', text: 'Plain text post about the queue.', hasVideo: false, hasPhoto: false },
+        { href: '/bob/status/2002', text: 'A photo post.', hasVideo: false, hasPhoto: true },
+        { href: '/carol/status/2003', text: 'A video post.', hasVideo: true, hasPhoto: false },
+      ]
+    );
+  });
+});

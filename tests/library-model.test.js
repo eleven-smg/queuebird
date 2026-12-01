@@ -189,3 +189,66 @@ test('libraryKey is per handle and lowercased', () => {
   assert.equal(model.libraryKey('@alice'), 'library:alice');
   assert.equal(model.libraryKey(''), null);
 });
+
+test('filterItems narrows by availability, media, used and query', () => {
+  const record = merge().value;
+
+  const available = model.filterItems(record.items, { availability: 'available' });
+  assert.equal(available.ok, true);
+  assert.deepEqual(available.items.map((item) => item.statusId), ['1001', '1002']);
+
+  const videos = model.filterItems(record.items, { media: 'video' });
+  assert.deepEqual(videos.items.map((item) => item.statusId), ['1001']);
+
+  const none = model.filterItems(record.items, { media: 'none' });
+  assert.deepEqual(none.items.map((item) => item.statusId), ['1003']);
+
+  const unused = model.filterItems(record.items, { used: 'unused' });
+  assert.equal(unused.items.length, 3);
+
+  const query = model.filterItems(record.items, { query: 'PHOTO' });
+  assert.deepEqual(query.items.map((item) => item.statusId), ['1002']);
+
+  assert.equal(model.filterItems(record.items, {}).items.length, 3);
+});
+
+test('filterItems refuses an unknown filter instead of returning an empty list', () => {
+  const record = merge().value;
+  assert.equal(
+    model.filterItems(record.items, { availability: 'maybe' }).reason,
+    model.INVALID_FILTER
+  );
+  assert.equal(
+    model.filterItems(record.items, { media: 'gif' }).reason,
+    model.INVALID_FILTER
+  );
+  assert.equal(model.filterItems(record.items, { used: 'yes' }).reason, model.INVALID_FILTER);
+  assert.equal(model.filterItems(record.items, { query: 5 }).reason, model.INVALID_FILTER);
+  assert.equal(model.filterItems(null, {}).reason, model.INVALID_INPUT);
+});
+
+test('setUsed returns a new record and never mutates the input', () => {
+  const record = merge().value;
+  const before = JSON.stringify(record);
+
+  const result = model.setUsed(record, '1002', true);
+  assert.equal(result.ok, true);
+  assert.equal(result.value.items[1].used, true);
+  assert.equal(result.value.items[0].used, false);
+  assert.equal(JSON.stringify(record), before);
+
+  assert.equal(model.setUsed(record, '9999', true).reason, 'not-found');
+  assert.equal(model.setUsed(record, '1002', 'yes').reason, model.INVALID_INPUT);
+  assert.equal(model.setUsed({ version: 1 }, '1002', true).reason, model.CORRUPT_LIBRARY);
+});
+
+test('removeItem drops one id and leaves the rest in order', () => {
+  const record = merge().value;
+  const result = model.removeItem(record, '1002');
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.value.items.map((item) => item.statusId), ['1001', '1003']);
+  assert.equal(result.value.harvest.found, 3);
+  assert.equal(model.removeItem(record, '9999').reason, 'not-found');
+  assert.equal(model.removeItem(record, 'x').reason, model.INVALID_INPUT);
+});

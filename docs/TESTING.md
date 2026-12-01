@@ -149,8 +149,10 @@ dashboard and checks that:
   an unavailable post, follows the profile zone, applies a seeded spread order
   when asked, marks an edited preview stale and rejects a malformed line with
   its number;
-- the Library renders a seeded collection with real availability badges, offers
-  only unused non-dead ids to Plan, and clears after a two-step confirmation;
+- the Library renders a seeded collection with real availability badges, filters
+  it without changing stored data, marks an item used and removes one through
+  the worker, offers only unused non-dead ids to Plan, and clears after a
+  two-step confirmation;
 - the Settings workspace shows the manifest version, locked dry-run, active
   profile and key count, then downloads a diagnostics bundle whose key list has
   no stored values and whose log summary carries counts but no messages;

@@ -25,6 +25,13 @@ not tagged yet; a released section is what users actually have.
   media, availability and used state; "Send available to Plan" fills the Plan
   textarea with unused, non-dead ids. Nothing is clicked, liked, followed or
   posted (11 unit tests, 10th MV3 browser case, #93).
+- The Library table can filter by availability, media, used state and a text
+  query, mark an item used or unused, and remove an item. Filters refuse an
+  unknown value instead of showing an empty table, and edits write through the
+  worker with the current revision (4 more unit tests, #93).
+- `browser-smoke/smoke.cjs` runs the bundled `core/harvest.js` against a real
+  DOM fixture shaped like the live X markup, proving the collector works with
+  `querySelectorAll`, `getAttribute` and `textContent`, not only a fake root.
 - Plan preview can apply `core/spread.js` to the pasted ids with a group size and
   seed, reporting unavoidable group boundaries. The same seed gives the same
   order; nothing is scheduled (#30).
