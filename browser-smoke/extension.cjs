@@ -1301,6 +1301,34 @@ test('the Library renders harvested posts and sends available ids to Plan', { sk
       /available[\s\S]*unavailable[\s\S]*unknown/
     );
 
+    // Filters narrow the table without touching the stored library.
+    await page.selectOption('[data-library-filter-availability]', 'available');
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-library-rows] tr').length === 1,
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.selectOption('[data-library-filter-availability]', 'all');
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-library-rows] tr').length === 3,
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // Marking used and removing write through the worker.
+    await page.click('[data-library-toggle-used="1002"]');
+    await page.waitForFunction(
+      () => /Marked 1002 as used/.test(document.getElementById('library-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.click('[data-library-remove="1003"]');
+    await page.waitForFunction(
+      () => /Removed 1003/.test(document.getElementById('library-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
     // Only the unused, non-dead id is offered to Plan.
     await page.click('[data-library-to-plan]');
     await page.waitForFunction(

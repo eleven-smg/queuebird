@@ -5,10 +5,10 @@ resolves wrapper posts to the original status, keeps a per-account library, and
 drives X's native scheduler.
 
 > **Status: in restructuring.** `main` still ships a single-file userscript, but
-> the tested engine now lives in `core/` (14 modules, 561 Node tests) with
+> the tested engine now lives in `core/` (15 modules, 627 Node tests) with
 > userscript and MV3 adapters. An unpacked Chrome extension shell previews
-> accounts, warm-up, plan, publish, cleanup and diagnostics; live X behaviour is
-> still unverified. Read
+> accounts, warm-up, plan, publish, cleanup, diagnostics and a read-only
+> Sources/Library harvest; live X behaviour is still unverified. Read
 > [project status](docs/PROJECT-STATUS.md) and [roadmap](docs/ROADMAP.md) before
 > relying on it.
 
@@ -44,8 +44,9 @@ toolbar action.
 
 The shell can preview accounts from the stored profile book, a warm-up plan and
 manual check-off, a publish payload, a pasted cleanup scan, a plan schedule and
-a value-free diagnostics bundle. Sources and Library still need the harvest
-pipeline. Firefox is not verified.
+a value-free diagnostics bundle. Sources can harvest the open X tab read-only
+into a per-profile Library, and the Library can send unused, non-dead ids to
+Plan. Firefox is not verified.
 
 ### Upgrading from X Bulk Scheduler
 

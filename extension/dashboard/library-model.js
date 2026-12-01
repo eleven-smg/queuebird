@@ -446,6 +446,137 @@
     return parsed === null ? [] : parsed.items.map((item) => item.statusId);
   }
 
+  const FILTER_AVAILABILITY = new Set(['all', 'available', 'unavailable', 'unknown']);
+  const FILTER_MEDIA = new Set(['all', 'video', 'photo', 'none']);
+  const FILTER_USED = new Set(['all', 'used', 'unused']);
+  const INVALID_FILTER = 'invalid-filter';
+
+  function filterValue(value, allowed, fallback) {
+    if (value === undefined || value === null || value === '') return fallback;
+    if (typeof value !== 'string') return null;
+    const normalized = value.trim().toLowerCase();
+    if (normalized.length === 0) return fallback;
+    return allowed.has(normalized) ? normalized : null;
+  }
+
+  /**
+   * filterItems(items, { availability, media, used, query }) ->
+   *   { ok, items, reason }
+   *
+   * Pure and lenient about missing fields: an absent filter means "all". A
+   * supplied but unknown value is refused rather than silently ignored, so a
+   * typo cannot look like an empty library.
+   */
+  function filterItems(items, filter) {
+    if (!Array.isArray(items)) {
+      return { ok: false, items: [], reason: INVALID_INPUT };
+    }
+    const input = isRecord(filter) ? filter : {};
+
+    let availability;
+    let media;
+    let used;
+    let query;
+    try {
+      availability = filterValue(input.availability, FILTER_AVAILABILITY, 'all');
+      media = filterValue(input.media, FILTER_MEDIA, 'all');
+      used = filterValue(input.used, FILTER_USED, 'all');
+      query = input.query;
+    } catch (_) {
+      return { ok: false, items: [], reason: INVALID_FILTER };
+    }
+
+    if (availability === null || media === null || used === null) {
+      return { ok: false, items: [], reason: INVALID_FILTER };
+    }
+    if (query === undefined || query === null) {
+      query = '';
+    }
+    if (typeof query !== 'string') {
+      return { ok: false, items: [], reason: INVALID_FILTER };
+    }
+    const needle = query.trim().toLowerCase();
+
+    const kept = [];
+    for (const item of items) {
+      const clean = normalizeItem(item);
+      if (clean === null) continue;
+      if (availability !== 'all' && clean.availability !== availability) continue;
+      if (media !== 'all') {
+        if (media === 'none' ? clean.media !== null : clean.media !== media) continue;
+      }
+      if (used !== 'all') {
+        if (used === 'used' ? clean.used !== true : clean.used !== false) continue;
+      }
+      if (needle.length > 0) {
+        const haystack = [
+          clean.statusId,
+          clean.author === null ? '' : clean.author,
+          clean.text,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(needle)) continue;
+      }
+      kept.push(clean);
+    }
+
+    return { ok: true, items: kept, reason: OK_REASON };
+  }
+
+  function copyWithItems(record, items) {
+    return {
+      version: VERSION,
+      handle: record.handle,
+      capturedAt: record.capturedAt,
+      harvest: {
+        found: record.harvest.found,
+        duplicates: record.harvest.duplicates,
+        unresolved: record.harvest.unresolved,
+      },
+      items,
+    };
+  }
+
+  /**
+   * setUsed(record, statusId, used) -> { ok, value, reason }
+   *
+   * Returns a new record; the input is never modified. A corrupt record or an
+   * unknown id is refused.
+   */
+  function setUsed(record, statusId, used) {
+    const parsed = parseLibrary(record);
+    if (parsed === null) return { ok: false, value: null, reason: CORRUPT_LIBRARY };
+    if (typeof statusId !== 'string' || !STATUS_ID.test(statusId)) {
+      return { ok: false, value: null, reason: INVALID_INPUT };
+    }
+    if (typeof used !== 'boolean') {
+      return { ok: false, value: null, reason: INVALID_INPUT };
+    }
+    let found = false;
+    const items = parsed.items.map((item) => {
+      if (item.statusId !== statusId) return item;
+      found = true;
+      return { ...item, used };
+    });
+    if (!found) return { ok: false, value: null, reason: 'not-found' };
+    return { ok: true, value: copyWithItems(parsed, items), reason: OK_REASON };
+  }
+
+  /** removeItem(record, statusId) -> { ok, value, reason } */
+  function removeItem(record, statusId) {
+    const parsed = parseLibrary(record);
+    if (parsed === null) return { ok: false, value: null, reason: CORRUPT_LIBRARY };
+    if (typeof statusId !== 'string' || !STATUS_ID.test(statusId)) {
+      return { ok: false, value: null, reason: INVALID_INPUT };
+    }
+    const items = parsed.items.filter((item) => item.statusId !== statusId);
+    if (items.length === parsed.items.length) {
+      return { ok: false, value: null, reason: 'not-found' };
+    }
+    return { ok: true, value: copyWithItems(parsed, items), reason: OK_REASON };
+  }
+
   return {
     VERSION,
     MAX_ITEMS,
@@ -465,5 +596,9 @@
     buildLibraryState,
     availableIds,
     itemIds,
+    filterItems,
+    setUsed,
+    removeItem,
+    INVALID_FILTER,
   };
 });

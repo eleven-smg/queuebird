@@ -35,6 +35,7 @@
   var profileEditHandle = null;
   var lastAccountsState = null;
   var lastLibraryState = null;
+  var libraryFilter = { availability: 'all', media: 'all', used: 'all', query: '' };
 
   function send(message) {
     return new Promise(function (resolve) {
@@ -725,7 +726,21 @@
       return;
     }
 
-    state.items.slice(0, 100).forEach(function (item) {
+    var filtered = libraryModel.filterItems(state.items, libraryFilter);
+    if (!filtered.ok) {
+      body.appendChild(libraryPlaceholder('The filter is not valid.'));
+      setLibraryNote('Filter refused: ' + filtered.reason + '.');
+      return;
+    }
+    if (filtered.items.length === 0) {
+      body.appendChild(libraryPlaceholder('No posts match the current filter.'));
+      setLibraryNote(
+        'No matches in ' + state.items.length + ' post(s). Change or clear the filter.'
+      );
+      return;
+    }
+
+    filtered.items.slice(0, 100).forEach(function (item) {
       var row = document.createElement('tr');
       var author = document.createElement('td');
       author.textContent = item.author ? '@' + item.author : 'unknown';
@@ -744,18 +759,39 @@
       row.appendChild(availabilityCell);
 
       var used = document.createElement('td');
-      used.textContent = item.used ? 'used' : 'unused';
-      row.appendChild(used);
+      var stateLabel = document.createElement('span');
+      stateLabel.textContent = item.used ? 'used' : 'unused';
+      used.appendChild(stateLabel);
 
+      var toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'button button-secondary';
+      toggle.setAttribute('data-library-toggle-used', item.statusId);
+      toggle.textContent = item.used ? 'Mark unused' : 'Mark used';
+      used.appendChild(toggle);
+
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'button button-secondary';
+      remove.setAttribute('data-library-remove', item.statusId);
+      remove.textContent = 'Remove';
+      used.appendChild(remove);
+
+      row.appendChild(used);
       body.appendChild(row);
     });
 
+    var shown = Math.min(filtered.items.length, 100);
     setLibraryNote(
-      state.items.length +
-        (state.items.length === 1 ? ' post' : ' posts') +
-        ' for @' +
+      'Showing ' +
+        shown +
+        ' of ' +
+        filtered.items.length +
+        ' matching post(s), ' +
+        state.items.length +
+        ' stored for @' +
         active.handle +
-        (state.items.length > 100 ? ', showing the first 100' : '') +
+        (filtered.items.length > 100 ? '; only the first 100 are rendered' : '') +
         '.'
     );
   }
@@ -961,6 +997,104 @@
     });
   }
 
+  function writeLibrary(profile, mutate, successNote) {
+    var key = libraryModel.libraryKey(profile.handle);
+    send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+      var missing = !record || record.reason === 'missing';
+      if (!record || (record.ok !== true && !missing)) {
+        setLibraryNote('Cannot update: the stored library is unreadable.');
+        return;
+      }
+      var current = record.ok === true ? record.value : libraryModel.emptyLibrary(profile.handle);
+      var next = mutate(current);
+      if (!next.ok) {
+        setLibraryNote('Not updated: ' + next.reason + '.');
+        return;
+      }
+      send({
+        type: messages.TYPES.WRITE,
+        key: key,
+        value: next.value,
+        expectedRevision: record.ok === true ? record.revision : 0,
+      }).then(function (written) {
+        if (written && written.ok === true) {
+          setLibraryNote(successNote);
+          refresh();
+        } else {
+          setLibraryNote('Not saved: ' + ((written && written.reason) || 'unknown error') + '.');
+        }
+      });
+    });
+  }
+
+  function onLibraryToggleUsed(event) {
+    if (!libraryModel) return;
+    var button = event.target.closest('[data-library-toggle-used]');
+    if (!button) return;
+    var statusId = button.getAttribute('data-library-toggle-used');
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setLibraryNote('Choose a profile first.');
+        return;
+      }
+      var state = lastLibraryState;
+      var item = state && state.items
+        ? state.items.filter(function (candidate) {
+            return candidate.statusId === statusId;
+          })[0]
+        : null;
+      if (!item) {
+        setLibraryNote('That post is no longer in the library.');
+        return;
+      }
+      var nextUsed = !item.used;
+      writeLibrary(
+        profile,
+        function (record) {
+          return libraryModel.setUsed(record, statusId, nextUsed);
+        },
+        'Marked ' + statusId + ' as ' + (nextUsed ? 'used' : 'unused') + '.'
+      );
+    });
+  }
+
+  function onLibraryRemove(event) {
+    if (!libraryModel) return;
+    var button = event.target.closest('[data-library-remove]');
+    if (!button) return;
+    var statusId = button.getAttribute('data-library-remove');
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setLibraryNote('Choose a profile first.');
+        return;
+      }
+      writeLibrary(
+        profile,
+        function (record) {
+          return libraryModel.removeItem(record, statusId);
+        },
+        'Removed ' + statusId + ' from the library.'
+      );
+    });
+  }
+
+  function readLibraryFilter() {
+    var availability = document.querySelector('[data-library-filter-availability]');
+    var media = document.querySelector('[data-library-filter-media]');
+    var used = document.querySelector('[data-library-filter-used]');
+    var query = document.querySelector('[data-library-filter-query]');
+    libraryFilter = {
+      availability: availability ? availability.value : 'all',
+      media: media ? media.value : 'all',
+      used: used ? used.value : 'all',
+      query: query ? query.value : '',
+    };
+    if (lastLibraryState) {
+      var active = lastAccountsState && lastAccountsState.active;
+      renderLibrary(lastLibraryState, active || null);
+    }
+  }
+
   function bindLibrary() {
     var harvest = document.querySelector('[data-harvest-run]');
     if (harvest) harvest.addEventListener('click', onHarvestRun);
@@ -970,6 +1104,21 @@
 
     var clear = document.querySelector('[data-library-clear]');
     if (clear) clear.addEventListener('click', onLibraryClear);
+
+    var rows = document.querySelector('[data-library-rows]');
+    if (rows) {
+      rows.addEventListener('click', onLibraryToggleUsed);
+      rows.addEventListener('click', onLibraryRemove);
+    }
+
+    ['[data-library-filter-availability]', '[data-library-filter-media]', '[data-library-filter-used]'].forEach(
+      function (selector) {
+        var node = document.querySelector(selector);
+        if (node) node.addEventListener('change', readLibraryFilter);
+      }
+    );
+    var query = document.querySelector('[data-library-filter-query]');
+    if (query) query.addEventListener('input', readLibraryFilter);
   }
 
   function setPlanNote(text) {

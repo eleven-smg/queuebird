@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Queuebird live-shape harvest fixture</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 40rem; padding: 1.5rem; }
+    article { border-bottom: 1px solid #cfd9de; padding: 0.75rem 0; }
+    img, video { max-width: 12rem; display: block; }
+  </style>
+</head>
+<body>
+  <main>
+    <!-- A text post: no media, so availability stays unknown. -->
+    <article>
+      <div lang="en" dir="auto">Plain text post about the queue.</div>
+      <a href="/alice/status/2001">2h</a>
+    </article>
+
+    <!-- A photo post: an /media/ image proves availability. -->
+    <article>
+      <div lang="en" dir="auto">A photo post.</div>
+      <img src="./media/photo-2002.jpg" alt="">
+      <a href="/bob/status/2002">3h</a>
+    </article>
+
+    <!-- A video post: the amplify_video_thumb poster proves availability. -->
+    <article>
+      <div lang="en" dir="auto">A video post.</div>
+      <video poster="./amplify_video_thumb/2003/img/poster.jpg"></video>
+      <a href="/carol/status/2003">4h</a>
+    </article>
+
+    <!-- No status link: counted as unresolved, never invented. -->
+    <article>
+      <div lang="en" dir="auto">A promoted card with no status link.</div>
+    </article>
+  </main>
+</body>
+</html>
