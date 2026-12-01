@@ -76,6 +76,10 @@
               <button class="button button-secondary" type="submit">Add profile</button>
             </div>
           </form>
+          <label class="field" for="identity-handle">Handle shown on the X tab
+            <input id="identity-handle" type="text" data-publish-identity autocomplete="off" spellcheck="false" maxlength="16" placeholder="handle">
+          </label>
+          <p class="action-note">Confirms which account is acting. Publish and cleanup are blocked until it matches the active profile. Nothing is read from X.</p>
           <p class="action-note" id="profile-note" role="status"></p>
         </div>
 
@@ -437,11 +441,8 @@
             <label class="field">When
               <input type="datetime-local" data-publish-at>
             </label>
-            <label class="field">Detected handle on this X tab
-              <input type="text" data-publish-identity maxlength="16" autocomplete="off" spellcheck="false" placeholder="handle">
-            </label>
           </div>
-          <p class="action-note">Preview only. The link must be an absolute http(s) URL; nothing is posted.</p>
+          <p class="action-note">Preview only. The link must be an absolute http(s) URL; nothing is posted. Confirm the acting account in Accounts first.</p>
         </form>
 
         <p class="action-note" id="publish-identity" role="status"></p>

@@ -31,7 +31,7 @@ Documentation alone never closes a behaviour issue.
 | Runtime | Tampermonkey userscript on `x.com` / `twitter.com`; desktop and Firefox Android | Shipped |
 | Extension adapter | MV3 manifest, storage adapter, worker, message bus, generated dashboard and content-script launcher; unpacked load verified in headless Chromium; Firefox 161 temporary add-on, worker, storage and harvest verified; zips packaged | Shipped (#104) |
 | Headless runner | None; unattended posting is out of scope | Out of scope |
-| Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
+| Build | Deterministic core bundle in `dist/`; the userscript artifact is generated from `adapters/userscript/main.js` + core + adapters, with a drift check | Shipped | `scripts/build-userscript.js` + `npm run build:check` (#103); the monolith still keeps its own storage/queue code |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
 | Test suite | 598 Node tests (`npm test`) + 43 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
@@ -49,8 +49,8 @@ copies keep auto-updating.
 | Handle detection | Reads the profile link or account-switcher link and lowercases the handle | Shipped | `detectAccount()` |
 | Per-account pool | Namespaces queue, posted IDs and last-harvest by `::handle` | Shipped, unverified | Real switching untested (#5, #94) |
 | Legacy pool migration | One-time move of the old shared pool into the first detected account | Shipped | `migrateLegacyPool()` |
-| Unknown identity fallback | Falls back to the shared key instead of guessing | Shipped, risky | Should block, not share (#4) |
-| Profile model and identity guard | Validated profiles; blocks unknown or mismatched identity; scoped keys with no shared fallback; ordered profile book with selection and export/import | Module ready | `core/profiles.js`, 51 tests (#94); book persists through `adapters/userscript/profiles.js` (26 tests); the dashboard switcher, profile editor and profile import are wired |
+| Unknown identity fallback | The extension blocks publish and cleanup until the detected handle matches the active profile; the legacy userscript still reads the unscoped key when no account is detected | Extension guarded, legacy fallback | `identityGate` + `browser-smoke/extension.cjs` (#94); the legacy path is dry-run only and live scheduling is blocked |
+| Profile model and identity guard | Validated profiles; blocks unknown or mismatched identity; scoped keys with no shared fallback; ordered profile book with selection and export/import | Shipped | `core/profiles.js`, 51 tests (#94); book persists through `adapters/userscript/profiles.js` (26 tests); the dashboard switcher, profile editor, profile import and the publish/cleanup identity gate are wired |
 | Visible-account guard | Stops actions when the visible account cannot be confirmed; detects A→B→A | Experimental | `0.13.1-test.4+` |
 | Profile list / switch UI | Dashboard Accounts workspace lists stored profiles, shows the active one in the status strip, and adds/switches through the worker with an expected revision | Partial | `extension/dashboard/accounts-model.js` (22 tests) + `browser-smoke/extension.cjs`; creation, switching, editing the zone/limits, importing a pasted export and the identity check verified in headless Chromium (#94) |
 | Warm-up plan and guardrails | Per-day targets, allowance capped by profile limits, risk level, CSV report | Partial | `core/warmup.js`, 26 tests; `extension/dashboard/warmup-model.js` (17 tests); the Accounts plan editor saves/exports and the manual Record post/reply/follow check-off writes locally in `browser-smoke/extension.cjs` (#95); the Guardrails panel previews `core/ratelimit.js` decisions, but automated enforcement of caps is not wired |
@@ -135,7 +135,7 @@ no availability field or per-item edit UI. Tagging and filtering are not built.
 | Build | Stamps `scheduledAt`, day, session and slot; idempotent | Shipped | `buildSchedule()` |
 | Photo parking | Photos excluded unless Mix Pics is on | Shipped | #33 |
 | Free shuffle | Fully random reorder of un-posted items | Shipped | #29 |
-| Spread shuffle | Groups by N and deals one from a different group at a time | Shipped | #30; pure module `core/spread.js` (#132) pending integration |
+| Spread shuffle | Groups by N and deals one from a different group at a time; seeded and edge-case covered | Module ready | `core/spread.js`, 6 tests (#30); the Plan workspace previews spread; userscript queue wiring is part of #90 |
 | Timing form | In-page prompts for preset, start, gap, days, cap | Shipped | Native prompts (#51) |
 | Future-only times | Rolls to the next WAT day if the start time has passed | Experimental | `0.13.1-test.4+` |
 | Invalid-time rejection | Blocks `24:00`, malformed reservations instead of normalizing | Experimental | `0.13.1-test.6+` |
@@ -241,7 +241,7 @@ settings screen, no channel indicator and no accessible confirmation panel.
 | Spread shuffle | Seeded group dealing with duplicate preservation | Module ready | `core/spread.js`, 6 tests (#132) |
 | Availability module | Pure state machine with provider evidence | Module ready | `core/availability.js`, 8 tests (#110) |
 | Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 22 tests (#150); defaults refreshed from the 2026-12-01 live X probe (`docs/LIVE-X-PROBE-2026-12-01.md`); adapters not rewired |
-| Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
+| Build step | Bundle `core/` and the userscript adapters into the committed artifact at an unchanged path | Shipped | `scripts/build-userscript.js`; deterministic output and `--check` drift in `npm run build:check` (#103) |
 | MV3 extension | Desktop shell with dashboard | Shipped | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); unpacked load verified in headless Chromium and as a Firefox temporary add-on, with Chrome and Firefox zips on each release |
 | Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts, Sources and Library wired in the extension | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#93, #94, #95, #96, #97); Sources and Library real in the extension, synthetic in the shipped userscript |
 | Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); userscript internals importable with parity tests (#88) |

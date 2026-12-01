@@ -260,12 +260,27 @@
     });
   }
 
+  /**
+   * Blocks an action unless the active profile's identity is confirmed.
+   *
+   * `state` is a `buildAccountsState` result and `detectedHandle` is what the
+   * X tab shows. Publish and cleanup both go through this, so an unknown or
+   * mismatched account cannot act even when the action itself is only a
+   * preview today. No profile, an unknown profile and an unconfirmed handle all
+   * block with the reason from `core/profiles.identityGuard`.
+   */
+  function identityGate(state, detectedHandle) {
+    const active = isRecord(state) && isRecord(state.active) ? state.active : null;
+    return checkIdentity(active, detectedHandle);
+  }
+
   return {
     buildAccountsState,
     addProfile,
     selectProfile,
     updateProfile,
     checkIdentity,
+    identityGate,
     toStorageValue,
     exportProfileData,
     importProfileData,

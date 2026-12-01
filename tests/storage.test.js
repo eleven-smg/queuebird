@@ -388,3 +388,17 @@ test('an unusable adapter is reported instead of throwing', () => {
     assert.equal(result.reason, 'invalid-adapter');
   }
 });
+
+test('two accounts never read each other queue through scoped keys', () => {
+  const { scopeKey } = require('../core/queue.js');
+  const store = createStore(memoryAdapter());
+  const alice = scopeKey('queue', '@Alice');
+  const bob = scopeKey('queue', 'bob');
+
+  assert.notEqual(alice, bob);
+  assert.equal(store.write(alice, [{ id: 'a' }]).ok, true);
+  assert.equal(store.write(bob, [{ id: 'b' }]).ok, true);
+
+  assert.deepEqual(store.read(alice).value, [{ id: 'a' }]);
+  assert.deepEqual(store.read(bob).value, [{ id: 'b' }]);
+});

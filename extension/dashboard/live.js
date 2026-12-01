@@ -400,6 +400,22 @@
     if (node) node.textContent = text;
   }
 
+  function detectedIdentity() {
+    var input = document.querySelector('[data-publish-identity]');
+    return input ? input.value.trim() : '';
+  }
+
+  function identityBlockText(reason) {
+    var known = {
+      'no-profile': 'Choose a profile first.',
+      'identity-unconfirmed': 'Enter the handle shown on the X tab before acting.',
+      'identity-mismatch': 'The X tab shows a different account. Confirm it before acting.',
+      'profile-unknown': 'The active profile status is unknown. Confirm it first.',
+      'invalid-input': 'The profile could not be read.',
+    };
+    return known[reason] || 'Identity is not confirmed (' + reason + ').';
+  }
+
   function renderPublishIdentity(accountsState) {
     var node = document.getElementById('publish-identity');
     if (!node) return;
@@ -469,6 +485,19 @@
     activeProfile().then(function (profile) {
       if (!profile) {
         setPublishNote('Choose a profile first.');
+        return;
+      }
+
+      var guard = accounts.identityGate({ active: profile }, detectedIdentity());
+      if (!guard.ok) {
+        publishBadge('blocked', 'badge-unavailable');
+        publishText('[data-publish-when]', 'no time');
+        publishText(
+          '[data-publish-body]',
+          'Publishing is blocked until the account is confirmed.'
+        );
+        publishText('[data-publish-linkout]', 'no link');
+        setPublishNote(identityBlockText(guard.reason));
         return;
       }
 
@@ -558,51 +587,77 @@
     return line + (known[preview.reason] || 'refused: ' + preview.reason + '.');
   }
 
-  function onCleanupPreview() {
-    if (!cleanupModel) return;
-    var editor = document.querySelector('[data-cleanup-text]');
-    var preview = cleanupModel.previewScanText(editor ? editor.value : '');
-
-    if (!preview.ok) {
-      cleanupBadge('invalid', 'badge-unavailable');
-      setCleanupStat('mode', '-');
-      setCleanupStat('actions', '-');
-      setCleanupStat('blocked', '-');
-      setCleanupStat('next', '-');
-      publishText('[data-cleanup-detail]', 'No preview was built.');
-      setCleanupNote(cleanupReason(preview));
-      return;
-    }
-
-    var blocked = preview.blocked
-      .slice(0, 10)
-      .map(function (item) {
-        return item.id + ' (' + item.reason + ')';
-      })
-      .join(', ');
-    var more = preview.blocked.length > 10 ? ' and ' + (preview.blocked.length - 10) + ' more' : '';
-
-    cleanupBadge('dry run', 'badge-preview');
-    setCleanupStat('mode', preview.mode);
-    setCleanupStat('actions', String(preview.actions.length));
-    setCleanupStat('blocked', String(preview.blocked.length));
-    setCleanupStat(
-      'next',
-      preview.next ? preview.next.id + ' (' + preview.next.kind + ')' : 'none'
-    );
+  function blockCleanupPreview(reason) {
+    cleanupBadge('blocked', 'badge-unavailable');
+    setCleanupStat('mode', '-');
+    setCleanupStat('actions', '-');
+    setCleanupStat('blocked', '-');
+    setCleanupStat('next', '-');
     publishText(
       '[data-cleanup-detail]',
-      preview.blocked.length > 0
-        ? 'Blocked: ' + blocked + more + '. These are never actioned.'
-        : 'No blocked items. Every item has a verified save proof.'
+      'Cleanup is blocked until the account is confirmed.'
     );
-    setCleanupNote(
-      'Preview built: ' +
-        preview.actions.length +
-        ' actionable, ' +
-        preview.blocked.length +
-        ' blocked. Nothing was removed.'
-    );
+    setCleanupNote(identityBlockText(reason));
+  }
+
+  function onCleanupPreview() {
+    if (!cleanupModel) return;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        blockCleanupPreview('no-profile');
+        return;
+      }
+
+      var guard = accounts.identityGate({ active: profile }, detectedIdentity());
+      if (!guard.ok) {
+        blockCleanupPreview(guard.reason);
+        return;
+      }
+
+      var editor = document.querySelector('[data-cleanup-text]');
+      var preview = cleanupModel.previewScanText(editor ? editor.value : '');
+
+      if (!preview.ok) {
+        cleanupBadge('invalid', 'badge-unavailable');
+        setCleanupStat('mode', '-');
+        setCleanupStat('actions', '-');
+        setCleanupStat('blocked', '-');
+        setCleanupStat('next', '-');
+        publishText('[data-cleanup-detail]', 'No preview was built.');
+        setCleanupNote(cleanupReason(preview));
+        return;
+      }
+
+      var blocked = preview.blocked
+        .slice(0, 10)
+        .map(function (item) {
+          return item.id + ' (' + item.reason + ')';
+        })
+        .join(', ');
+      var more = preview.blocked.length > 10 ? ' and ' + (preview.blocked.length - 10) + ' more' : '';
+
+      cleanupBadge('dry run', 'badge-preview');
+      setCleanupStat('mode', preview.mode);
+      setCleanupStat('actions', String(preview.actions.length));
+      setCleanupStat('blocked', String(preview.blocked.length));
+      setCleanupStat(
+        'next',
+        preview.next ? preview.next.id + ' (' + preview.next.kind + ')' : 'none'
+      );
+      publishText(
+        '[data-cleanup-detail]',
+        preview.blocked.length > 0
+          ? 'Blocked: ' + blocked + more + '. These are never actioned.'
+          : 'No blocked items. Every item has a verified save proof.'
+      );
+      setCleanupNote(
+        'Preview built: ' +
+          preview.actions.length +
+          ' actionable, ' +
+          preview.blocked.length +
+          ' blocked. Nothing was removed.'
+      );
+    });
   }
 
   function onCleanupClear() {
