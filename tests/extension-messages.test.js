@@ -126,3 +126,22 @@ test('extra fields are dropped from the normalized request', () => {
   });
   assert.deepEqual(request, { ok: true, type: TYPES.READ, key: 'plan' });
 });
+
+test('harvest requests carry an optional bounded limit', () => {
+  assert.deepEqual(normalizeRequest({ type: TYPES.HARVEST }), {
+    ok: true,
+    type: TYPES.HARVEST,
+    limit: undefined,
+  });
+  assert.deepEqual(normalizeRequest({ type: TYPES.HARVEST, limit: 50 }), {
+    ok: true,
+    type: TYPES.HARVEST,
+    limit: 50,
+  });
+  for (const limit of [0, 201, 1.5, '50']) {
+    assert.equal(
+      normalizeRequest({ type: TYPES.HARVEST, limit }).reason,
+      REASONS.INVALID_VALUE
+    );
+  }
+});

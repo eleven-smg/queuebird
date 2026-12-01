@@ -1,0 +1,180 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { collect, DEFAULT_LIMIT, MAX_LIMIT } = require('../core/harvest.js');
+const { DEFAULT_SELECTORS } = require('../core/selectors.js');
+
+const SEL = DEFAULT_SELECTORS.harvest;
+
+function link(href) {
+  return { getAttribute: (name) => (name === 'href' ? href : null) };
+}
+
+function text(value) {
+  return { textContent: value };
+}
+
+/**
+ * A fake article. `match` maps a selector to the node returned for it; a
+ * selector mapped to `null` is treated as absent and anything else as a throw.
+ */
+function article(match) {
+  return {
+    querySelector(selector) {
+      if (!(selector in match)) return null;
+      const value = match[selector];
+      if (value instanceof Error) throw value;
+      return value;
+    },
+  };
+}
+
+function root(articles) {
+  return {
+    querySelectorAll(selector) {
+      assert.equal(selector, SEL.article);
+      return articles;
+    },
+  };
+}
+
+function videoArticle(href, value) {
+  return article({
+    [SEL.statusLink]: link(href),
+    [SEL.tweetText]: text(value),
+    [SEL.videoPlayer]: { tag: 'video' },
+    [SEL.tweetPhoto]: null,
+  });
+}
+
+function photoArticle(href, value) {
+  return article({
+    [SEL.statusLink]: link(href),
+    [SEL.tweetText]: text(value),
+    [SEL.videoPlayer]: null,
+    [SEL.tweetPhoto]: { tag: 'img' },
+  });
+}
+
+test('collect returns one observation per article in page order', () => {
+  const result = collect(
+    root([
+      videoArticle('/alice/status/1001', 'first'),
+      photoArticle('/bob/status/1002', 'second'),
+    ]),
+    { selectors: SEL }
+  );
+
+  assert.equal(result.ok, true);
+  assert.equal(result.reason, 'ok');
+  assert.deepEqual(result.observations, [
+    { href: '/alice/status/1001', text: 'first', hasVideo: true, hasPhoto: false },
+    { href: '/bob/status/1002', text: 'second', hasVideo: false, hasPhoto: true },
+  ]);
+  assert.deepEqual(result.stats, {
+    articles: 2,
+    collected: 2,
+    unresolved: 0,
+    errors: 0,
+    truncated: false,
+  });
+});
+
+test('collect counts an article without a status link as unresolved', () => {
+  const result = collect(
+    root([
+      article({
+        [SEL.statusLink]: null,
+        [SEL.tweetText]: text('no link'),
+        [SEL.videoPlayer]: null,
+        [SEL.tweetPhoto]: null,
+      }),
+      videoArticle('/alice/status/1001', 'ok'),
+    ]),
+    { selectors: SEL }
+  );
+
+  assert.equal(result.ok, true);
+  assert.equal(result.observations.length, 1);
+  assert.equal(result.stats.unresolved, 1);
+});
+
+test('collect stops at the limit and reports truncation', () => {
+  const articles = Array.from({ length: 4 }, (_, index) =>
+    videoArticle('/alice/status/100' + index, 'post ' + index)
+  );
+  const result = collect(root(articles), { selectors: SEL, limit: 2 });
+
+  assert.equal(result.observations.length, 2);
+  assert.equal(result.stats.articles, 4);
+  assert.equal(result.stats.truncated, true);
+});
+
+test('collect defaults to a bounded limit', () => {
+  assert.equal(DEFAULT_LIMIT, 50);
+  const articles = Array.from({ length: DEFAULT_LIMIT + 3 }, (_, index) =>
+    videoArticle('/alice/status/10' + index, 'post')
+  );
+  const result = collect(root(articles), { selectors: SEL });
+
+  assert.equal(result.observations.length, DEFAULT_LIMIT);
+  assert.equal(result.stats.truncated, true);
+});
+
+test('collect refuses invalid input without throwing', () => {
+  assert.equal(collect(null, { selectors: SEL }).reason, 'invalid-root');
+  assert.equal(collect({}, { selectors: SEL }).reason, 'invalid-root');
+  assert.equal(collect(root([]), {}).reason, 'invalid-selectors');
+  assert.equal(collect(root([]), { selectors: { article: 'article' } }).reason, 'invalid-selectors');
+  assert.equal(collect(root([]), { selectors: SEL, limit: 0 }).reason, 'invalid-limit');
+  assert.equal(collect(root([]), { selectors: SEL, limit: MAX_LIMIT + 1 }).reason, 'invalid-limit');
+  assert.equal(collect(root([]), { selectors: SEL, limit: 1.5 }).reason, 'invalid-limit');
+});
+
+test('collect trims and caps long text', () => {
+  const result = collect(
+    root([videoArticle('/alice/status/1001', '  ' + 'x'.repeat(2500) + '  ')]),
+    { selectors: SEL }
+  );
+
+  assert.equal(result.observations[0].text.length, 2000);
+  assert.equal(result.observations[0].text.startsWith(' '), false);
+});
+
+test('collect records a throwing lookup instead of throwing', () => {
+  const result = collect(
+    root([
+      article({
+        [SEL.statusLink]: link('/alice/status/1001'),
+        [SEL.tweetText]: text('hello'),
+        [SEL.videoPlayer]: new Error('bad selector'),
+        [SEL.tweetPhoto]: null,
+      }),
+    ]),
+    { selectors: SEL }
+  );
+
+  assert.equal(result.ok, true);
+  assert.equal(result.reason, 'lookup-error');
+  assert.equal(result.observations.length, 0);
+  assert.equal(result.stats.errors, 1);
+  assert.equal(result.stats.unresolved, 1);
+});
+
+test('collect never mutates the article list', () => {
+  const articles = [videoArticle('/alice/status/1001', 'one')];
+  const before = articles.slice();
+  collect(root(articles), { selectors: SEL });
+
+  assert.deepEqual(articles, before);
+});
+
+test('collect reports zero articles as a successful empty harvest', () => {
+  const result = collect(root([]), { selectors: SEL });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.observations, []);
+  assert.equal(result.stats.collected, 0);
+});

@@ -212,53 +212,41 @@
         <p class="lead">Pick a harvest surface. Harvesting is read-only and paced; duplicates and wrapper links are reported, not hidden.</p>
 
         <div class="primary-action">
-          <button class="button button-primary" type="button">Run harvest</button>
-          <p class="action-note">Primary action. Read-only collection.</p>
+          <button class="button button-primary" type="button" data-harvest-run>Harvest open X tab</button>
+          <p class="action-note">Read-only. It reads the posts already rendered in your open x.com tab and never clicks, likes or follows.</p>
         </div>
 
         <div class="card-grid">
           <article class="source-card">
+            <h3>Home timeline</h3>
+            <p>Open x.com/home, then harvest.</p>
+          </article>
+          <article class="source-card">
             <h3>Bookmarks</h3>
-            <p>Saved posts from the active profile.</p>
+            <p>Open your bookmarks page, then harvest.</p>
           </article>
           <article class="source-card">
             <h3>Likes</h3>
-            <p>Opt-in, capped and paced.</p>
+            <p>Opt in by opening your likes page.</p>
           </article>
           <article class="source-card">
-            <h3>Search</h3>
-            <p>Synthetic query surface.</p>
-          </article>
-          <article class="source-card">
-            <h3>List</h3>
-            <p>A named list, read-only.</p>
+            <h3>Search or list</h3>
+            <p>Any page that renders posts works.</p>
           </article>
         </div>
 
-        <ul class="stat-list">
-          <li><span>Items found</span><strong>128</strong></li>
-          <li><span>Duplicates skipped</span><strong>34</strong></li>
-          <li><span>Wrappers unresolved</span><strong>2</strong></li>
-          <li><span>Estimated time</span><strong>6 min</strong></li>
+        <ul class="stat-list" aria-label="Last harvest">
+          <li><span>Collected</span><strong data-harvest="collected">-</strong></li>
+          <li><span>Duplicates skipped</span><strong data-harvest="duplicates">-</strong></li>
+          <li><span>Unresolved</span><strong data-harvest="unresolved">-</strong></li>
+          <li><span>Captured</span><strong data-harvest="captured">-</strong></li>
         </ul>
 
+        <p class="action-note" id="harvest-note" role="status"></p>
+
         <details class="advanced">
-          <summary>Advanced</summary>
-          <div class="control-grid">
-            <label class="field">Depth
-              <select>
-                <option>Recent</option>
-                <option>Deep</option>
-              </select>
-            </label>
-            <label class="field">Fast-forward past collected
-              <input type="number" value="0" min="0" step="1">
-            </label>
-            <label class="field field-inline">
-              <input type="checkbox">
-              Photo mode
-            </label>
-          </div>
+          <summary>How harvesting works</summary>
+          <p class="note">The collector reads the posts currently rendered in the open X tab, up to 50 per run. It parses each status link, classifies availability from the rendered media and stores the result in the Library for the active profile. Duplicates are counted and skipped. Nothing is sent anywhere.</p>
         </details>
       </section>
 
@@ -267,96 +255,43 @@
         <p class="lead">Collected posts with their availability and tags. Unknown availability stays unknown until it is verified.</p>
 
         <div class="primary-action">
-          <button class="button button-primary" type="button">Review and tag</button>
-          <p class="action-note">Primary action. Local edits only.</p>
+          <div class="button-row">
+            <button class="button button-primary" type="button" data-library-to-plan>Send available to Plan</button>
+            <button class="button button-secondary" type="button" data-library-clear>Clear library</button>
+          </div>
+          <p class="action-note">Local only. It fills the Plan textarea with unused ids; nothing is scheduled.</p>
         </div>
+
+        <ul class="stat-list" aria-label="Library summary">
+          <li><span>Collected</span><strong data-library="collected">-</strong></li>
+          <li><span>Available</span><strong data-library="available">-</strong></li>
+          <li><span>Unknown</span><strong data-library="unknown">-</strong></li>
+          <li><span>Used</span><strong data-library="used">-</strong></li>
+        </ul>
+
+        <p class="action-note" id="library-note" role="status"></p>
 
         <div class="table-wrap">
           <table class="data-table">
-            <caption>Collected posts (synthetic)</caption>
+            <caption>Collected posts</caption>
             <thead>
               <tr>
-                <th scope="col"><span class="visually-hidden">Thumbnail</span></th>
                 <th scope="col">Author</th>
                 <th scope="col">Post</th>
                 <th scope="col">Media</th>
                 <th scope="col">Availability</th>
-                <th scope="col">Tags</th>
                 <th scope="col">Used</th>
               </tr>
             </thead>
-            <tbody>
-              <tr>
-                <td><span class="thumb" aria-hidden="true"></span></td>
-                <td>@maker</td>
-                <td>status 1001</td>
-                <td>video</td>
-                <td><span class="badge badge-available">available</span></td>
-                <td>desk, light</td>
-                <td>unused</td>
-              </tr>
-              <tr>
-                <td><span class="thumb" aria-hidden="true"></span></td>
-                <td>@studio</td>
-                <td>status 1002</td>
-                <td>photo</td>
-                <td><span class="badge badge-unavailable">unavailable</span></td>
-                <td>parked</td>
-                <td>unused</td>
-              </tr>
-              <tr>
-                <td><span class="thumb" aria-hidden="true"></span></td>
-                <td>@archive</td>
-                <td>status 1003</td>
-                <td>video</td>
-                <td><span class="badge badge-unknown">unknown</span></td>
-                <td>queue</td>
-                <td>used</td>
-              </tr>
+            <tbody data-library-rows>
+              <tr><td colspan="5">Harvest the open X tab to collect posts.</td></tr>
             </tbody>
           </table>
         </div>
 
         <details class="advanced">
-          <summary>Advanced</summary>
-          <div class="control-grid">
-            <label class="field">Availability
-              <select>
-                <option>All</option>
-                <option>Available</option>
-                <option>Unavailable</option>
-                <option>Unknown</option>
-              </select>
-            </label>
-            <label class="field">Media
-              <select>
-                <option>All</option>
-                <option>Video</option>
-                <option>Photo</option>
-              </select>
-            </label>
-            <label class="field">Source
-              <select>
-                <option>All</option>
-                <option>Bookmarks</option>
-                <option>Likes</option>
-                <option>Search</option>
-                <option>List</option>
-              </select>
-            </label>
-            <label class="field">Used state
-              <select>
-                <option>All</option>
-                <option>Used</option>
-                <option>Unused</option>
-              </select>
-            </label>
-          </div>
-          <div class="button-row">
-            <button class="button button-secondary" type="button">Edit captions</button>
-            <button class="button button-secondary" type="button">Move to queue</button>
-            <button class="button button-secondary" type="button">Bulk remove</button>
-          </div>
+          <summary>Availability rules</summary>
+          <p class="note">A rendered photo or video proves the post is available. A text-only post stays unknown; wording such as "deleted" is never proof. Unavailable items are skipped when sending to Plan.</p>
         </details>
       </section>
 
@@ -435,8 +370,18 @@
             <label class="field">Timezone
               <input type="text" data-plan-timezone value="UTC" spellcheck="false">
             </label>
+            <label class="field field-inline">
+              <input type="checkbox" data-plan-spread>
+              Spread similar posts
+            </label>
+            <label class="field">Group size
+              <input type="number" data-plan-group value="3" min="2" step="1">
+            </label>
+            <label class="field">Shuffle seed
+              <input type="number" data-plan-seed value="1" min="0" step="1">
+            </label>
           </div>
-          <p class="note">The zone comes from the active profile. Slots are resolved in that zone, so a DST change is handled by <code>core/plan.js</code>. Shuffle is applied by the queue, not this preview.</p>
+          <p class="note">The zone comes from the active profile. Slots are resolved in that zone, so a DST change is handled by <code>core/plan.js</code>. Spread groups consecutive harvest-order ids and deals them apart with a seeded shuffle; the same seed gives the same order.</p>
         </details>
       </section>
 
@@ -634,6 +579,7 @@
   <script src="settings-model.js"></script>
   <script src="guardrails-model.js"></script>
   <script src="audit-model.js"></script>
+  <script src="library-model.js"></script>
   <script src="live.js"></script>
 </body>
 </html>

@@ -21,6 +21,7 @@
   var settingsModel = globalThis.QueuebirdSettingsModel;
   var guardrails = globalThis.QueuebirdGuardrailsModel;
   var audit = globalThis.QueuebirdAuditModel;
+  var libraryModel = globalThis.QueuebirdLibraryModel;
   if (!messages || !model) return;
 
   var HYDRATION_RETRY_MS = 250;
@@ -33,6 +34,7 @@
   var planProfile = null;
   var profileEditHandle = null;
   var lastAccountsState = null;
+  var lastLibraryState = null;
 
   function send(message) {
     return new Promise(function (resolve) {
@@ -622,6 +624,354 @@
     if (clearButton) clearButton.addEventListener('click', onCleanupClear);
   }
 
+  function setHarvestNote(text) {
+    var node = document.getElementById('harvest-note');
+    if (node) node.textContent = text;
+  }
+
+  function setLibraryNote(text) {
+    var node = document.getElementById('library-note');
+    if (node) node.textContent = text;
+  }
+
+  function formatCaptured(at) {
+    if (typeof at !== 'number' || !Number.isFinite(at)) return '-';
+    try {
+      return new Intl.DateTimeFormat('en-GB', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      }).format(new Date(at));
+    } catch (_) {
+      return '-';
+    }
+  }
+
+  function renderSources(state) {
+    if (!libraryModel) return;
+    var corrupt = !state || state.state === libraryModel.CORRUPT;
+    setText('[data-harvest="collected"]', corrupt ? 'unreadable' : String(state.stats.collected));
+    setText(
+      '[data-harvest="duplicates"]',
+      corrupt ? '-' : String(state.harvest.duplicates)
+    );
+    setText(
+      '[data-harvest="unresolved"]',
+      corrupt ? '-' : String(state.harvest.unresolved)
+    );
+    setText('[data-harvest="captured"]', corrupt ? '-' : formatCaptured(state.capturedAt));
+  }
+
+  function availabilityBadge(value) {
+    var span = document.createElement('span');
+    if (value === 'available') {
+      span.className = 'badge badge-available';
+      span.textContent = 'available';
+    } else if (value === 'unavailable') {
+      span.className = 'badge badge-unavailable';
+      span.textContent = 'unavailable';
+    } else {
+      span.className = 'badge badge-unknown';
+      span.textContent = 'unknown';
+    }
+    return span;
+  }
+
+  function libraryPlaceholder(text) {
+    var row = document.createElement('tr');
+    var cell = document.createElement('td');
+    cell.colSpan = 5;
+    cell.textContent = text;
+    row.appendChild(cell);
+    return row;
+  }
+
+  function renderLibrary(state, active) {
+    lastLibraryState = state;
+    var body = document.querySelector('[data-library-rows]');
+    var toPlan = document.querySelector('[data-library-to-plan]');
+    var clear = document.querySelector('[data-library-clear]');
+
+    var usable = !!active && state && state.state === libraryModel.OK;
+    if (toPlan) toPlan.disabled = !usable || state.stats.unused === 0;
+    if (clear) {
+      clear.disabled = !active;
+      clear.removeAttribute('data-confirm');
+      clear.textContent = 'Clear library';
+    }
+
+    setText('[data-library="collected"]', state ? String(state.stats.collected) : '-');
+    setText('[data-library="available"]', state ? String(state.stats.available) : '-');
+    setText('[data-library="unknown"]', state ? String(state.stats.unknown) : '-');
+    setText('[data-library="used"]', state ? String(state.stats.used) : '-');
+
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+
+    if (!active) {
+      body.appendChild(libraryPlaceholder('Choose a profile to see its library.'));
+      setLibraryNote('Choose a profile first.');
+      return;
+    }
+    if (!state || state.state === libraryModel.CORRUPT) {
+      body.appendChild(
+        libraryPlaceholder('Stored library could not be read. It was left untouched.')
+      );
+      setLibraryNote('Stored library could not be read; it was left untouched.');
+      return;
+    }
+    if (state.state === libraryModel.EMPTY || state.items.length === 0) {
+      body.appendChild(libraryPlaceholder('Harvest the open X tab to collect posts.'));
+      setLibraryNote('No posts yet for @' + active.handle + '.');
+      return;
+    }
+
+    state.items.slice(0, 100).forEach(function (item) {
+      var row = document.createElement('tr');
+      var author = document.createElement('td');
+      author.textContent = item.author ? '@' + item.author : 'unknown';
+      row.appendChild(author);
+
+      var post = document.createElement('td');
+      post.textContent = item.text.length > 0 ? item.text.slice(0, 80) : 'status ' + item.statusId;
+      row.appendChild(post);
+
+      var media = document.createElement('td');
+      media.textContent = item.media === null ? 'none' : item.media;
+      row.appendChild(media);
+
+      var availabilityCell = document.createElement('td');
+      availabilityCell.appendChild(availabilityBadge(item.availability));
+      row.appendChild(availabilityCell);
+
+      var used = document.createElement('td');
+      used.textContent = item.used ? 'used' : 'unused';
+      row.appendChild(used);
+
+      body.appendChild(row);
+    });
+
+    setLibraryNote(
+      state.items.length +
+        (state.items.length === 1 ? ' post' : ' posts') +
+        ' for @' +
+        active.handle +
+        (state.items.length > 100 ? ', showing the first 100' : '') +
+        '.'
+    );
+  }
+
+  function renderLibraryWorkspace(snapshot, accountsState) {
+    if (!libraryModel) return;
+    var active = accountsState && accountsState.active;
+    if (!active) {
+      renderLibrary(libraryModel.buildLibraryState({ record: null, handle: null }), null);
+      renderSources(libraryModel.buildLibraryState({ record: null, handle: null }));
+      return;
+    }
+    var key = libraryModel.libraryKey(active.handle);
+    var record = snapshot.entries ? snapshot.entries[key] : null;
+    var state = libraryModel.buildLibraryState({
+      record: record ? record.value : null,
+      handle: active.handle,
+    });
+    renderLibrary(state, active);
+    renderSources(state);
+  }
+
+  function findXTab() {
+    return new Promise(function (resolve) {
+      try {
+        if (typeof chrome === 'undefined' || !chrome.tabs || !chrome.tabs.query) {
+          resolve(null);
+          return;
+        }
+        chrome.tabs.query(
+          { url: ['https://x.com/*', 'https://twitter.com/*'] },
+          function (tabs) {
+            void chrome.runtime.lastError;
+            resolve(Array.isArray(tabs) && tabs.length > 0 ? tabs[0] : null);
+          }
+        );
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  }
+
+  function askHarvest(tab, limit) {
+    return new Promise(function (resolve) {
+      try {
+        chrome.tabs.sendMessage(
+          tab.id,
+          { type: messages.TYPES.HARVEST, limit: limit },
+          function (response) {
+            void chrome.runtime.lastError;
+            resolve(response && typeof response === 'object' ? response : null);
+          }
+        );
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  }
+
+  function onHarvestRun() {
+    if (!libraryModel) return;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setHarvestNote('Choose a profile first.');
+        return;
+      }
+
+      setHarvestNote('Reading the open X tab...');
+      findXTab().then(function (tab) {
+        if (!tab) {
+          setHarvestNote('Open x.com in a tab first, then harvest. Nothing was read.');
+          return;
+        }
+
+        askHarvest(tab, 50).then(function (result) {
+          if (!result || result.ok !== true) {
+            setHarvestNote(
+              'Harvest failed: ' +
+                ((result && result.reason) || 'no response from the X tab') +
+                '. Nothing was saved.'
+            );
+            return;
+          }
+
+          var key = libraryModel.libraryKey(profile.handle);
+          send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+            var missing = !record || record.reason === 'missing';
+            if (!record || (record.ok !== true && !missing)) {
+              setHarvestNote('Cannot save: the stored library is unreadable.');
+              return;
+            }
+
+            var merged = libraryModel.mergeHarvest({
+              record: record.ok === true ? record.value : null,
+              observations: result.observations,
+              handle: profile.handle,
+              now: Date.now(),
+            });
+            if (!merged.ok) {
+              setHarvestNote('Not saved: ' + merged.reason + '.');
+              return;
+            }
+
+            send({
+              type: messages.TYPES.WRITE,
+              key: key,
+              value: merged.value,
+              expectedRevision: record.ok === true ? record.revision : 0,
+            }).then(function (written) {
+              if (written && written.ok === true) {
+                setHarvestNote(
+                  'Collected ' +
+                    merged.added +
+                    ', skipped ' +
+                    merged.duplicates +
+                    ' duplicate(s), ' +
+                    merged.unresolved +
+                    ' unresolved.'
+                );
+                recordAudit('harvest-completed', 'info', 'Harvested ' + merged.added + ' post(s)', {
+                  added: merged.added,
+                  duplicates: merged.duplicates,
+                  unresolved: merged.unresolved,
+                });
+                refresh();
+              } else {
+                setHarvestNote(
+                  'Not saved: ' + ((written && written.reason) || 'unknown error') + '.'
+                );
+              }
+            });
+          });
+        });
+      });
+    });
+  }
+
+  function onLibraryToPlan() {
+    if (!libraryModel) return;
+    var state = lastLibraryState;
+    if (!state || state.state !== libraryModel.OK) {
+      setLibraryNote('Harvest the open X tab first.');
+      return;
+    }
+
+    var ids = libraryModel.availableIds(state);
+    if (ids.length === 0) {
+      setLibraryNote('No unused, non-dead ids to send. Harvest again or clear the library.');
+      return;
+    }
+
+    var textarea = document.querySelector('[data-plan-items]');
+    if (textarea) textarea.value = ids.join('\n');
+    setLibraryNote('Sent ' + ids.length + ' id(s) to Plan. Nothing was scheduled.');
+
+    var link = document.querySelector('[data-workspace-link][href="#plan"]');
+    if (link) link.click();
+  }
+
+  function onLibraryClear() {
+    if (!libraryModel) return;
+    var button = document.querySelector('[data-library-clear]');
+    if (!button) return;
+
+    if (button.getAttribute('data-confirm') !== 'yes') {
+      button.setAttribute('data-confirm', 'yes');
+      button.textContent = 'Confirm clear';
+      setLibraryNote('Click again to clear the stored library for this profile.');
+      return;
+    }
+
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setLibraryNote('Choose a profile first.');
+        return;
+      }
+      var key = libraryModel.libraryKey(profile.handle);
+      send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+        var missing = !record || record.reason === 'missing';
+        if (!record || (record.ok !== true && !missing)) {
+          setLibraryNote('Cannot clear: the stored library is unreadable.');
+          return;
+        }
+        send({
+          type: messages.TYPES.WRITE,
+          key: key,
+          value: libraryModel.emptyLibrary(profile.handle),
+          expectedRevision: record.ok === true ? record.revision : 0,
+        }).then(function (written) {
+          if (written && written.ok === true) {
+            setLibraryNote('Library cleared for @' + profile.handle + '.');
+            recordAudit('library-cleared', 'info', 'Cleared library for @' + profile.handle, {
+              handle: profile.handle,
+            });
+            refresh();
+          } else {
+            setLibraryNote(
+              'Not cleared: ' + ((written && written.reason) || 'unknown error') + '.'
+            );
+          }
+        });
+      });
+    });
+  }
+
+  function bindLibrary() {
+    var harvest = document.querySelector('[data-harvest-run]');
+    if (harvest) harvest.addEventListener('click', onHarvestRun);
+
+    var toPlan = document.querySelector('[data-library-to-plan]');
+    if (toPlan) toPlan.addEventListener('click', onLibraryToPlan);
+
+    var clear = document.querySelector('[data-library-clear]');
+    if (clear) clear.addEventListener('click', onLibraryClear);
+  }
+
   function setPlanNote(text) {
     var node = document.getElementById('plan-note');
     if (node) node.textContent = text;
@@ -669,6 +1019,7 @@
       'invalid-id': 'the status id must be digits only.',
       'invalid-availability': 'the second value must be available or unavailable.',
       'invalid-settings': 'check the timing fields.',
+      'invalid-spread': 'check the spread group size and seed.',
       'invalid-now': 'the clock could not be read.',
       'invalid-input': 'the items could not be read.',
     };
@@ -678,9 +1029,16 @@
       spacingMinutes: 'The gap must be a whole number of at least 1.',
       windowStart: 'The window needs a start and an end, with the start before the end.',
       windowEnd: 'The window needs a start and an end, with the start before the end.',
+      groupSize: 'The spread group size must be a whole number of at least 2.',
+      seed: 'The shuffle seed must be a whole number between 0 and 4294967295.',
       now: 'The clock could not be read.',
     };
-    if (state.reason === 'invalid-settings' && field[state.field]) return field[state.field];
+    if (
+      (state.reason === 'invalid-settings' || state.reason === 'invalid-spread') &&
+      field[state.field]
+    ) {
+      return field[state.field];
+    }
     return line + (known[state.reason] || 'refused: ' + state.reason + '.');
   }
 
@@ -692,6 +1050,17 @@
     var gap = document.querySelector('[data-plan-gap]');
     var cap = document.querySelector('[data-plan-cap]');
     var timezone = document.querySelector('[data-plan-timezone]');
+    var spreadToggle = document.querySelector('[data-plan-spread]');
+    var group = document.querySelector('[data-plan-group]');
+    var seed = document.querySelector('[data-plan-seed]');
+
+    var spread =
+      spreadToggle && spreadToggle.checked
+        ? {
+            groupSize: group ? Number(group.value) : NaN,
+            seed: seed ? Number(seed.value) : NaN,
+          }
+        : undefined;
 
     var state = planModel.buildPlanState({
       text: items ? items.value : '',
@@ -703,6 +1072,7 @@
         windowStart: start ? start.value : '',
         windowEnd: end ? end.value : '',
       },
+      spread: spread,
       reservations: [],
     });
 
@@ -747,6 +1117,17 @@
     }
     if (state.skipped.length > 0) {
       detail.push(state.skipped.length + ' skipped as unavailable.');
+    }
+    if (state.spread && state.spread.applied) {
+      detail.push(
+        'Spread applied in groups of ' +
+          state.spread.groupSize +
+          ' with seed ' +
+          state.spread.seed +
+          (state.spread.adjacentSameGroup > 0
+            ? '; ' + state.spread.adjacentSameGroup + ' group boundary(ies) were unavoidable.'
+            : '.')
+      );
     }
     if (state.conflicts.length > 0) {
       detail.push(
@@ -840,7 +1221,7 @@
       }
     }
 
-    ['[data-plan-items]', '[data-plan-start]', '[data-plan-end]', '[data-plan-gap]', '[data-plan-cap]', '[data-plan-timezone]', '[data-plan-preset]'].forEach(
+    ['[data-plan-items]', '[data-plan-start]', '[data-plan-end]', '[data-plan-gap]', '[data-plan-cap]', '[data-plan-timezone]', '[data-plan-preset]', '[data-plan-spread]', '[data-plan-group]', '[data-plan-seed]'].forEach(
       function (selector) {
         var node = document.querySelector(selector);
         if (node) {
@@ -1159,6 +1540,7 @@
         renderWarmup(snapshot, accountsState);
         renderPublish(accountsState);
         renderPlan(accountsState);
+        renderLibraryWorkspace(snapshot, accountsState);
         renderSettings(snapshot, accountsState);
         renderGuardrails();
         renderAudit(snapshot);
@@ -1681,6 +2063,7 @@
     bindCleanup();
     bindPlan();
     bindSettings();
+    bindLibrary();
     refresh();
     try {
       chrome.storage.onChanged.addListener(refresh);
