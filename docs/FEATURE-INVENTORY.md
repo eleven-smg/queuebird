@@ -29,7 +29,7 @@ Documentation alone never closes a behaviour issue.
 | Layer | What exists | Status |
 |---|---|---|
 | Runtime | Tampermonkey userscript on `x.com` / `twitter.com`; desktop and Firefox Android | Shipped |
-| Extension adapter | MV3 manifest, storage adapter, worker, message bus, generated dashboard and content-script launcher; unpacked load verified in headless Chromium, Firefox and packaging pending | Partial (#104) |
+| Extension adapter | MV3 manifest, storage adapter, worker, message bus, generated dashboard and content-script launcher; unpacked load verified in headless Chromium; Firefox 161 temporary add-on, worker, storage and harvest verified; zips packaged | Shipped (#104) |
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Userscript served raw and auto-updated; deterministic `core/` bundle in `dist/` | Partial (#103) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
@@ -242,7 +242,7 @@ settings screen, no channel indicator and no accessible confirmation panel.
 | Availability module | Pure state machine with provider evidence | Module ready | `core/availability.js`, 8 tests (#110) |
 | Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 22 tests (#150); defaults refreshed from the 2026-12-01 live X probe (`docs/LIVE-X-PROBE-2026-12-01.md`); adapters not rewired |
 | Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
-| MV3 extension | Desktop shell with dashboard | Partial | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); unpacked load verified in headless Chromium, Firefox and packaging pending |
+| MV3 extension | Desktop shell with dashboard | Shipped | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); unpacked load verified in headless Chromium and as a Firefox temporary add-on, with Chrome and Firefox zips on each release |
 | Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts, Sources and Library wired in the extension | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#93, #94, #95, #96, #97); Sources and Library real in the extension, synthetic in the shipped userscript |
 | Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); userscript internals importable with parity tests (#88) |
 | Release hardening | Versioning, changelog, tags, migration | Planned | #89 |

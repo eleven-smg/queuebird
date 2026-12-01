@@ -8,12 +8,14 @@
  * lives in router.js, messages.js or core/.
  */
 
-importScripts(
-  '../vendor/queuebird-core.js',
-  'storage-adapter.js',
-  'messages.js',
-  'router.js'
-);
+if (typeof importScripts === 'function') {
+  importScripts(
+    '../vendor/queuebird-core.js',
+    'storage-adapter.js',
+    'messages.js',
+    'router.js'
+  );
+}
 
 const adapter = QueuebirdStorageAdapter.createStorageAdapter({
   storage: chrome.storage.local,

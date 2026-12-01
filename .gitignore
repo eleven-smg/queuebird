@@ -19,6 +19,7 @@
 
 # Packaged extension zips are build artifacts, not source.
 /dist/*.zip
+/dist/firefox-extension/
 
 # Never publish the MCP config: it points at a token env var.
 /.mcp.json
