@@ -1,9 +1,10 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) {
-    module.exports = factory();
-  } else {
-    root.QueuebirdUserScriptStorage = factory();
-  }
+  // Always publish the global: the generated userscript injects this module at
+  // top level, where `module` may exist under Node but the browser-style
+  // globals are still the contract main.js uses.
+  const storageApi = factory();
+  if (typeof module === 'object' && module.exports) module.exports = storageApi;
+  root.QueuebirdUserScriptStorage = storageApi;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 

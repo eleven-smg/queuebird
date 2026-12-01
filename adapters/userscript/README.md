@@ -53,15 +53,34 @@ these adapter modules. The artifact path and update URL are unchanged, and the
 generated file is committed so `npm run build:check` can fail on drift. Edit
 `main.js`, not the artifact.
 
+## Pool wiring (#190)
+
+`pool.js` maps the queue and the posted-id set onto `core/storage.js` with
+`core/queue.js` scope keys and imports the legacy arrays once:
+
+```js
+const pool = QueuebirdUserScriptPool.createPool({
+  store: QueuebirdCore.storage.createStore(adapter),
+  adapter,
+  scopeKey: QueuebirdCore.queue.scopeKey,
+  account: () => currentHandle,
+  legacyKeyFor: (base) => scopedLegacyKey(base),
+});
+pool.migrate();          // copies xbs_queue / xbs_posted_ids once
+pool.getQueue();         // reads qb:queue::<handle>
+pool.setQueue(items);    // writes a revisioned envelope
+```
+
+The legacy keys are read but never rewritten or deleted. A corrupt value is
+skipped and preserved. `tests/userscript-pool.test.js` covers the adapter in
+isolation and `tests/userscript-storage.test.js` seeds an installed copy's
+legacy values and requires the real artifact.
+
 ## Not wired yet
 
-The shipped userscript still reads and writes its own JSON arrays directly.
-`insertIntoComposer` already uses `QueuebirdCore.composer` when the bundle is
-present, and the profile book can be stored through `profiles.js`. Wiring
-`createStore(adapter)` into `store.getQueue()` / `store.setQueue()` is a
-separate integration change, because it changes the storage format of the
-installed artifact. This module is the seam for that change and is covered by
-`tests/userscript-adapter.test.js`.
+`main.js` still owns queue dedupe and spread ordering; moving those onto
+`core/queue.js` and `core/spread.js` is #193, and shrinking the rest of the
+monolith is #192.
 
 ## Profile book persistence
 

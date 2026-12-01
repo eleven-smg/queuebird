@@ -168,6 +168,41 @@
   let ACCOUNT = GM_getValue(ACCOUNT_KEY, '') || '';
   const scopedKey = (base) => (ACCOUNT ? `${base}::${ACCOUNT}` : base);
 
+  // QUEUE/POSTED POOL v2. Reads and writes go through `core/storage.js` under
+  // `qb:` keys with revisions. The legacy arrays below are imported once and
+  // left in place for an older tab. A copy built without the core bundle keeps
+  // using the old keys.
+  const v2Key = (base) =>
+    (typeof globalThis === 'object' && globalThis.QueuebirdCore
+      ? globalThis.QueuebirdCore.queue.scopeKey(base, ACCOUNT)
+      : base);
+  const pool = (() => {
+    if (typeof globalThis !== 'object') return null;
+    const core = globalThis.QueuebirdCore;
+    const storage = globalThis.QueuebirdUserScriptStorage;
+    const factory = globalThis.QueuebirdUserScriptPool;
+    if (!core || !storage || !factory) return null;
+    const adapter = storage.createGMAdapter({
+      getValue: GM_getValue,
+      setValue: GM_setValue,
+      prefix: 'qb:',
+      onError: ({ op, key, error }) => console.warn('Queuebird storage', op, key, error),
+    });
+    return factory.createPool({
+      store: core.storage.createStore(adapter),
+      adapter,
+      scopeKey: core.queue.scopeKey,
+      account: () => ACCOUNT,
+      legacyKeyFor: scopedKey,
+    });
+  })();
+
+  function migrateStorage() {
+    return pool ? pool.migrate() : { ok: false, migrated: [], skipped: [] };
+  }
+  // Import whatever the installed copy already has, before the panel reads it.
+  migrateStorage();
+
   const KEYS = { log: 'xbs_log', captions: 'xbs_captions',
     delcand: 'xbs_delete_candidates', settings: 'xbs_settings' };
   // queue / posted / last-harvest resolve through scopedKey at CALL time, so a
@@ -220,10 +255,11 @@
 
   function setAccount(handle, announce) {
     const h = (handle || '').toLowerCase();
-    if (!h || h === ACCOUNT) return;
+    if (!h || h === ACCOUNT) { migrateStorage(); return; }
     ACCOUNT = h;
     GM_setValue(ACCOUNT_KEY, h);
     const carried = migrateLegacyPool();
+    migrateStorage();
     if (announce !== false) {
       log(carried
         ? `Account scope ON for @${h} — carried ${carried} existing link(s) into this pool.`
@@ -232,12 +268,26 @@
   }
 
   const store = {
-    getQueue() { return JSON.parse(GM_getValue(KEYS.queue, '[]')); },
-    setQueue(q) { GM_setValue(KEYS.queue, JSON.stringify(q)); },
-    getPosted() { return new Set(JSON.parse(GM_getValue(KEYS.posted, '[]'))); },
+    getQueue() {
+      if (pool) return pool.getQueue();
+      return JSON.parse(GM_getValue(KEYS.queue, '[]'));
+    },
+    setQueue(q) {
+      if (pool) { pool.setQueue(q); return; }
+      GM_setValue(KEYS.queue, JSON.stringify(q));
+    },
+    getPosted() {
+      const list = pool ? pool.getPosted() : JSON.parse(GM_getValue(KEYS.posted, '[]'));
+      return new Set(list);
+    },
+    setPosted(ids) {
+      const list = [...ids];
+      if (pool) { pool.setPosted(list); return; }
+      GM_setValue(KEYS.posted, JSON.stringify(list));
+    },
     addPosted(id) {
       const s = this.getPosted(); s.add(id);
-      GM_setValue(KEYS.posted, JSON.stringify([...s]));
+      this.setPosted(s);
     },
     // Persist a single item change immediately (idempotency / crash recovery).
     upsert(item) {
@@ -1240,8 +1290,8 @@
     const ok = (name, cond) => results.push({ name, pass: !!cond });
     const eqSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
     const snap = {
-      queue: GM_getValue(KEYS.queue, '[]'),
-      posted: GM_getValue(KEYS.posted, '[]'),
+      queue: JSON.parse(JSON.stringify(store.getQueue())),
+      posted: [...store.getPosted()],
       settings: GM_getValue(KEYS.settings, '{}'),
       general: GM_getValue(GENERAL_KEY, '[]'),
       account: ACCOUNT,
@@ -1353,11 +1403,20 @@
       const prevAcct = ACCOUNT;
       setAccount('alice', false);
       ok('scopedKey namespaced', scopedKey('xbs_queue') === 'xbs_queue::alice');
+      ok('v2 key namespaced', v2Key('queue') === 'queue::alice');
       setAccount('bob', false);
       ok('scopedKey switches account', scopedKey('xbs_queue') === 'xbs_queue::bob');
+      ok('v2 key switches account', v2Key('queue') === 'queue::bob');
       ACCOUNT = '';
       ok('scopedKey unscoped fallback', scopedKey('xbs_queue') === 'xbs_queue');
+      ok('v2 key defaults when unscoped', v2Key('queue') === 'queue::default');
       setAccount(prevAcct, false);
+      // -- v2 pool round-trip through the shipped store --
+      ok('v2 store roundtrip', (() => {
+        store.setQueue([{ id: 'V2', state: 'queued' }]);
+        const out = store.getQueue();
+        return out.length === 1 && out[0].id === 'V2';
+      })());
       // -- general queue: dedupe on add, skip posted/queued on pull --
       setGeneral([]);
       const g1 = mk(1, 'video'), g2 = mk(2, 'video');
@@ -1393,11 +1452,11 @@
     } catch (e) {
       results.push({ name: 'EXCEPTION: ' + (e && e.message || e), pass: false });
     } finally {
-      GM_setValue(KEYS.queue, snap.queue);
-      GM_setValue(KEYS.posted, snap.posted);
+      setAccount(snap.account, false);
+      store.setQueue(snap.queue);
+      store.setPosted(snap.posted);
       GM_setValue(KEYS.settings, snap.settings);
       GM_setValue(GENERAL_KEY, snap.general);
-      setAccount(snap.account, false);
       CONFIG.active = snap.active; CONFIG.mixPictures = snap.mix;
       CONFIG.daysAhead = snap.days; CONFIG.dailyCap = snap.cap; CONFIG.startTime = snap.start;
       CONFIG.gapMinutes = snap.gap;
@@ -2148,6 +2207,7 @@
     // Route storage to the signed-in account before anything reads the pool.
     const h = detectAccount();
     if (h) setAccount(h, false);
+    else migrateStorage();
     buildPanel();
   }
 
@@ -2183,6 +2243,7 @@
       statusSummary,
       // v0.11.0: account scoping + general queue + community planner
       scopedKey, setAccount, getAccount: () => ACCOUNT,
+      v2Key, pool, migrateStorage,
       getGeneral, setGeneral, generalAdd, generalPull,
       planCommunityPosts, getCollections, setCollections, SETTABLE,
     };

@@ -5080,11 +5080,12 @@ module.exports = {
 
 /* >>> Queuebird adapter modules (generated) >>> */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) {
-    module.exports = factory();
-  } else {
-    root.QueuebirdUserScriptStorage = factory();
-  }
+  // Always publish the global: the generated userscript injects this module at
+  // top level, where `module` may exist under Node but the browser-style
+  // globals are still the contract main.js uses.
+  const storageApi = factory();
+  if (typeof module === 'object' && module.exports) module.exports = storageApi;
+  root.QueuebirdUserScriptStorage = storageApi;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
@@ -5329,11 +5330,9 @@ module.exports = {
 });
 
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) {
-    module.exports = factory();
-  } else {
-    root.QueuebirdUserScriptProfiles = factory();
-  }
+  const profilesApi = factory();
+  if (typeof module === 'object' && module.exports) module.exports = profilesApi;
+  root.QueuebirdUserScriptProfiles = profilesApi;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
@@ -5555,6 +5554,138 @@ module.exports = {
     DEFAULT_KEY,
   };
 });
+
+(function (root, factory) {
+  const poolApi = factory();
+  if (typeof module === 'object' && module.exports) module.exports = poolApi;
+  root.QueuebirdUserScriptPool = poolApi;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  /**
+   * Userscript pool wiring for `core/storage.js`.
+   *
+   * The queue and the posted-id set are list values. This layer gives them
+   * revisioned v2 keys under the `qb:` prefix, using `core/queue.js` scope
+   * keys, and imports the legacy JSON arrays exactly once. The legacy keys are
+   * read but never written or deleted, so an older tab that is still running
+   * keeps the format it understands.
+   *
+   * No DOM, no network, no clock, no randomness. The store, adapter and key
+   * functions are injected, so this runs under Node with a Map.
+   */
+
+  const BASES = ['queue', 'posted'];
+  const MISSING = 'missing';
+  const UNUSABLE = 'unusable';
+
+  function isRecord(value) {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  }
+
+  function createPool(options) {
+    const opts = isRecord(options) ? options : {};
+    const store = opts.store;
+    const adapter = opts.adapter;
+    const scopeKey = typeof opts.scopeKey === 'function' ? opts.scopeKey : null;
+    const account = typeof opts.account === 'function' ? opts.account : () => '';
+    const legacyKeyFor =
+      typeof opts.legacyKeyFor === 'function' ? opts.legacyKeyFor : (base) => base;
+    const legacyBases = isRecord(opts.legacyBases)
+      ? opts.legacyBases
+      : { queue: 'xbs_queue', posted: 'xbs_posted_ids' };
+
+    let usable = false;
+    try {
+      usable =
+        isRecord(store) &&
+        typeof store.read === 'function' &&
+        typeof store.write === 'function' &&
+        typeof scopeKey === 'function';
+    } catch (_) {
+      usable = false;
+    }
+
+    function key(base) {
+      return usable ? scopeKey(base, account()) : base;
+    }
+
+    function legacyKey(base) {
+      return legacyKeyFor(legacyBases[base] || base);
+    }
+
+    function readList(base) {
+      if (!usable) return [];
+      const result = store.read(key(base));
+      if (result.ok) return Array.isArray(result.value) ? result.value : [];
+      // A malformed v2 record is preserved: if it still holds a bare legacy
+      // array, expose it without rewriting. Anything else reads as empty.
+      if (result.reason === 'malformed' && Array.isArray(result.value)) {
+        return result.value;
+      }
+      return [];
+    }
+
+    function writeList(base, list) {
+      if (!usable) return { ok: false, revision: 0, reason: UNUSABLE };
+      return store.write(key(base), Array.isArray(list) ? list : []);
+    }
+
+    /**
+     * Copies the legacy list for each base into its v2 key once. An existing
+     * v2 record wins; a missing or unreadable legacy value is skipped, not
+     * guessed. Returns the bases that actually moved.
+     */
+    function migrate() {
+      if (!usable || !adapter || typeof adapter.migrate !== 'function') {
+        return { ok: false, migrated: [], skipped: BASES.slice(), reason: UNUSABLE };
+      }
+
+      const migrated = [];
+      const skipped = [];
+
+      for (const base of BASES) {
+        let result;
+        try {
+          result = adapter.migrate({ key: key(base), legacyKey: legacyKey(base) });
+        } catch (_) {
+          skipped.push({ base, reason: 'adapter-error' });
+          continue;
+        }
+
+        if (result.ok && result.migrated) {
+          migrated.push(base);
+        } else if (!result.ok && result.reason !== MISSING) {
+          skipped.push({ base, reason: result.reason });
+        }
+      }
+
+      return { ok: true, migrated, skipped };
+    }
+
+    return {
+      key,
+      legacyKey,
+      readList,
+      writeList,
+      migrate,
+      getQueue() {
+        return readList('queue');
+      },
+      setQueue(list) {
+        return writeList('queue', list);
+      },
+      getPosted() {
+        return readList('posted');
+      },
+      setPosted(list) {
+        return writeList('posted', list);
+      },
+    };
+  }
+
+  return { createPool, BASES };
+});
 /* <<< Queuebird adapter modules <<< */
 
 /*
@@ -5709,6 +5840,41 @@ module.exports = {
   let ACCOUNT = GM_getValue(ACCOUNT_KEY, '') || '';
   const scopedKey = (base) => (ACCOUNT ? `${base}::${ACCOUNT}` : base);
 
+  // QUEUE/POSTED POOL v2. Reads and writes go through `core/storage.js` under
+  // `qb:` keys with revisions. The legacy arrays below are imported once and
+  // left in place for an older tab. A copy built without the core bundle keeps
+  // using the old keys.
+  const v2Key = (base) =>
+    (typeof globalThis === 'object' && globalThis.QueuebirdCore
+      ? globalThis.QueuebirdCore.queue.scopeKey(base, ACCOUNT)
+      : base);
+  const pool = (() => {
+    if (typeof globalThis !== 'object') return null;
+    const core = globalThis.QueuebirdCore;
+    const storage = globalThis.QueuebirdUserScriptStorage;
+    const factory = globalThis.QueuebirdUserScriptPool;
+    if (!core || !storage || !factory) return null;
+    const adapter = storage.createGMAdapter({
+      getValue: GM_getValue,
+      setValue: GM_setValue,
+      prefix: 'qb:',
+      onError: ({ op, key, error }) => console.warn('Queuebird storage', op, key, error),
+    });
+    return factory.createPool({
+      store: core.storage.createStore(adapter),
+      adapter,
+      scopeKey: core.queue.scopeKey,
+      account: () => ACCOUNT,
+      legacyKeyFor: scopedKey,
+    });
+  })();
+
+  function migrateStorage() {
+    return pool ? pool.migrate() : { ok: false, migrated: [], skipped: [] };
+  }
+  // Import whatever the installed copy already has, before the panel reads it.
+  migrateStorage();
+
   const KEYS = { log: 'xbs_log', captions: 'xbs_captions',
     delcand: 'xbs_delete_candidates', settings: 'xbs_settings' };
   // queue / posted / last-harvest resolve through scopedKey at CALL time, so a
@@ -5761,10 +5927,11 @@ module.exports = {
 
   function setAccount(handle, announce) {
     const h = (handle || '').toLowerCase();
-    if (!h || h === ACCOUNT) return;
+    if (!h || h === ACCOUNT) { migrateStorage(); return; }
     ACCOUNT = h;
     GM_setValue(ACCOUNT_KEY, h);
     const carried = migrateLegacyPool();
+    migrateStorage();
     if (announce !== false) {
       log(carried
         ? `Account scope ON for @${h} — carried ${carried} existing link(s) into this pool.`
@@ -5773,12 +5940,26 @@ module.exports = {
   }
 
   const store = {
-    getQueue() { return JSON.parse(GM_getValue(KEYS.queue, '[]')); },
-    setQueue(q) { GM_setValue(KEYS.queue, JSON.stringify(q)); },
-    getPosted() { return new Set(JSON.parse(GM_getValue(KEYS.posted, '[]'))); },
+    getQueue() {
+      if (pool) return pool.getQueue();
+      return JSON.parse(GM_getValue(KEYS.queue, '[]'));
+    },
+    setQueue(q) {
+      if (pool) { pool.setQueue(q); return; }
+      GM_setValue(KEYS.queue, JSON.stringify(q));
+    },
+    getPosted() {
+      const list = pool ? pool.getPosted() : JSON.parse(GM_getValue(KEYS.posted, '[]'));
+      return new Set(list);
+    },
+    setPosted(ids) {
+      const list = [...ids];
+      if (pool) { pool.setPosted(list); return; }
+      GM_setValue(KEYS.posted, JSON.stringify(list));
+    },
     addPosted(id) {
       const s = this.getPosted(); s.add(id);
-      GM_setValue(KEYS.posted, JSON.stringify([...s]));
+      this.setPosted(s);
     },
     // Persist a single item change immediately (idempotency / crash recovery).
     upsert(item) {
@@ -6781,8 +6962,8 @@ module.exports = {
     const ok = (name, cond) => results.push({ name, pass: !!cond });
     const eqSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
     const snap = {
-      queue: GM_getValue(KEYS.queue, '[]'),
-      posted: GM_getValue(KEYS.posted, '[]'),
+      queue: JSON.parse(JSON.stringify(store.getQueue())),
+      posted: [...store.getPosted()],
       settings: GM_getValue(KEYS.settings, '{}'),
       general: GM_getValue(GENERAL_KEY, '[]'),
       account: ACCOUNT,
@@ -6894,11 +7075,20 @@ module.exports = {
       const prevAcct = ACCOUNT;
       setAccount('alice', false);
       ok('scopedKey namespaced', scopedKey('xbs_queue') === 'xbs_queue::alice');
+      ok('v2 key namespaced', v2Key('queue') === 'queue::alice');
       setAccount('bob', false);
       ok('scopedKey switches account', scopedKey('xbs_queue') === 'xbs_queue::bob');
+      ok('v2 key switches account', v2Key('queue') === 'queue::bob');
       ACCOUNT = '';
       ok('scopedKey unscoped fallback', scopedKey('xbs_queue') === 'xbs_queue');
+      ok('v2 key defaults when unscoped', v2Key('queue') === 'queue::default');
       setAccount(prevAcct, false);
+      // -- v2 pool round-trip through the shipped store --
+      ok('v2 store roundtrip', (() => {
+        store.setQueue([{ id: 'V2', state: 'queued' }]);
+        const out = store.getQueue();
+        return out.length === 1 && out[0].id === 'V2';
+      })());
       // -- general queue: dedupe on add, skip posted/queued on pull --
       setGeneral([]);
       const g1 = mk(1, 'video'), g2 = mk(2, 'video');
@@ -6934,11 +7124,11 @@ module.exports = {
     } catch (e) {
       results.push({ name: 'EXCEPTION: ' + (e && e.message || e), pass: false });
     } finally {
-      GM_setValue(KEYS.queue, snap.queue);
-      GM_setValue(KEYS.posted, snap.posted);
+      setAccount(snap.account, false);
+      store.setQueue(snap.queue);
+      store.setPosted(snap.posted);
       GM_setValue(KEYS.settings, snap.settings);
       GM_setValue(GENERAL_KEY, snap.general);
-      setAccount(snap.account, false);
       CONFIG.active = snap.active; CONFIG.mixPictures = snap.mix;
       CONFIG.daysAhead = snap.days; CONFIG.dailyCap = snap.cap; CONFIG.startTime = snap.start;
       CONFIG.gapMinutes = snap.gap;
@@ -7689,6 +7879,7 @@ module.exports = {
     // Route storage to the signed-in account before anything reads the pool.
     const h = detectAccount();
     if (h) setAccount(h, false);
+    else migrateStorage();
     buildPanel();
   }
 
@@ -7724,6 +7915,7 @@ module.exports = {
       statusSummary,
       // v0.11.0: account scoping + general queue + community planner
       scopedKey, setAccount, getAccount: () => ACCOUNT,
+      v2Key, pool, migrateStorage,
       getGeneral, setGeneral, generalAdd, generalPull,
       planCommunityPosts, getCollections, setCollections, SETTABLE,
     };

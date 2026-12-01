@@ -85,11 +85,11 @@ test('the userscript imports without a DOM and exposes its internals', () => {
   }
 });
 
-test('the in-panel self-test still passes 43/43 off-device', () => {
+test('the in-panel self-test still passes 47/47 off-device', () => {
   const result = userscript.selfTest();
 
-  assert.equal(result.total, 43);
-  assert.equal(result.passed, 43);
+  assert.equal(result.total, 47);
+  assert.equal(result.passed, 47);
   assert.deepEqual(result.failed, []);
 });
 
