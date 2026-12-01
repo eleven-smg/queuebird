@@ -369,10 +369,11 @@
     return !!article.querySelector(CONFIG.selectors.videoPlayer);
   }
 
-  // Dead posts render as "tombstones" with no media and unavailable text.
-  const TOMBSTONE_RE = /(this post was deleted|this post is unavailable|no longer exists|account.*suspended)/i;
-  function isTombstone(article) {
-    return !isVideoPost(article) && TOMBSTONE_RE.test(article.innerText || '');
+  // Article text can be authored or belong to a quoted post. It is not
+  // reliable evidence that the parent is deleted. Until a verified classifier
+  // exists, treat all such cases as unknown rather than dead.
+  function isTombstone(_article) {
+    return false;
   }
 
   function collectFromView(source, seen, out, stats) {
@@ -607,9 +608,9 @@
   // ------------------------------------------------- DEAD-LINK CHECK (oEmbed)
   // Layer 2: ping oEmbed; dead posts historically returned 404. No API key.
   // 2026-09-23: publish.x.com/oembed now returns 402 (paywalled) to our tests,
-  // so this is OFF by default (CONFIG.useOembedCheck). Layer 1 (tombstone during
-  // harvest) is the free primary check. Re-verify from a logged-in browser in
-  // DESKTOP-TESTING.md; if it works there, flip useOembedCheck on.
+  // so this is OFF by default (CONFIG.useOembedCheck). Article text is not a
+  // reliable deletion signal; no confirmed-dead classifier is currently active.
+  // A failed lookup does not establish deletion.
   function oembedCheck(id, author) {
     return new Promise((resolve) => {
       if (!CONFIG.useOembedCheck) { resolve(true); return; } // skip → treat alive
@@ -1248,9 +1249,10 @@
       ok('synToken format', (() => { const t = synToken('1234567890123456789');
         return typeof t === 'string' && t.length > 0 && !/[0.]/.test(t); })());
       // -- dead-link (tombstone) regex --
+      // -- untrusted article text does not prove parent deletion --
       const fakeArt = (txt, hasVideo) => ({
         querySelector: (s) => (hasVideo && /video/i.test(s)) ? {} : null, innerText: txt });
-      ok('tombstone dead', isTombstone(fakeArt('This post was deleted.', false)) === true);
+      ok('unavailable wording is inconclusive', isTombstone(fakeArt('This post was deleted.', false)) === false);
       ok('tombstone alive', isTombstone(fakeArt('This post was deleted.', true)) === false);
       // -- picture parking / isSchedulable --
       CONFIG.mixPictures = false;

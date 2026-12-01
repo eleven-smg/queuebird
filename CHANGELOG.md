@@ -16,6 +16,10 @@ not tagged yet; a released section is what users actually have.
 
 ### Changed
 
+- The userscript no longer treats article text as proof that a post is deleted.
+  `isTombstone` returns false, and the self-test asserts that "deleted",
+  "unavailable" and "suspended" wording is inconclusive. The oEmbed comment now
+  says a failed lookup does not establish deletion either (#106).
 - The MV3 extension is documented as the primary target; the userscript remains
   shipped and auto-updating as legacy.
 
