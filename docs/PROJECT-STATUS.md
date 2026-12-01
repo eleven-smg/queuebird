@@ -57,7 +57,7 @@ This distinction caused most of the existing backlog.
 | "Timezone is WAT" | Planning is tested in WAT; the actual X picker selection is unverified. |
 | "Multi-account safe" | Key scoping exists in source; the dashboard adds and switches stored profiles, but real X account switching is untested. |
 | "Accessible" | No manual audit. The generated shell passes automated axe (no critical/serious WCAG A/AA), keyboard-only and 360/1440 px checks; the shipped panel is still not keyboard-complete. |
-| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 598 Node tests; nothing in it has run against live X. The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, checks the detected handle against the active profile, shows and clears a local activity log, downloads value-free diagnostics, and exports and restores a private backup; they do not prove it publishes. |
+| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 598 Node tests; only `core/selectors.js` has been checked against live X (a read-only probe on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, checks the detected handle against the active profile, shows and clears a local activity log, downloads value-free diagnostics, and exports and restores a private backup; they do not prove it publishes. |
 
 **Rule going forward:** an item is only "done" with a reproducible command or a
 recorded manual check, linked from the issue. Documentation alone never closes
@@ -133,8 +133,11 @@ Consequences:
    (#95), scan persistence and execution (#97) and the userscript integration
    (#103).
 
-Nothing in `core/` has been exercised against live X yet. Composer, picker
-timezone and multi-account switching stay unverified until the owner runs them.
+`core/selectors.js` was checked against a signed-in X session on 2026-12-01 and
+its defaults now match the live DOM (`docs/LIVE-X-PROBE-2026-12-01.md`). No other
+`core/` module has run against live X. Composer insertion, submit detection,
+picker timezone and multi-account switching stay unverified until the owner runs
+them.
 
 ## 8. How we work
 
