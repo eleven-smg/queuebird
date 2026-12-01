@@ -107,3 +107,73 @@ test('instantPair encodes equal wall-clock readings equally', () => {
   assert.notEqual(later.selected, later.intended);
   assert.equal(adapter.instantPair(null, parts), null);
 });
+
+test('nearestQuarter rounds to the 15-minute steps the picker offers', () => {
+  const base = { year: 2026, month: 12, day: 2, second: 0 };
+  assert.deepEqual(adapter.nearestQuarter({ ...base, hour: 9, minute: 18 }), {
+    ...base,
+    hour: 9,
+    minute: 15,
+  });
+  assert.deepEqual(adapter.nearestQuarter({ ...base, hour: 9, minute: 8 }), {
+    ...base,
+    hour: 9,
+    minute: 15,
+  });
+  assert.deepEqual(adapter.nearestQuarter({ ...base, hour: 9, minute: 7 }), {
+    ...base,
+    hour: 9,
+    minute: 0,
+  });
+  assert.deepEqual(adapter.nearestQuarter({ ...base, hour: 9, minute: 38 }), {
+    ...base,
+    hour: 9,
+    minute: 45,
+  });
+  assert.deepEqual(adapter.nearestQuarter({ ...base, hour: 9, minute: 22 }), {
+    ...base,
+    hour: 9,
+    minute: 15,
+  });
+  assert.equal(adapter.nearestQuarter(null), null);
+  assert.equal(adapter.nearestQuarter({ year: 2026 }), null);
+});
+
+test('nearestQuarter rolls the date when rounding past midnight', () => {
+  assert.deepEqual(
+    adapter.nearestQuarter({
+      year: 2026,
+      month: 12,
+      day: 31,
+      hour: 23,
+      minute: 55,
+      second: 0,
+    }),
+    { year: 2027, month: 1, day: 1, hour: 0, minute: 0, second: 0 }
+  );
+  assert.deepEqual(
+    adapter.nearestQuarter({
+      year: 2026,
+      month: 3,
+      day: 1,
+      hour: 0,
+      minute: 0,
+      second: 0,
+    }),
+    { year: 2026, month: 3, day: 1, hour: 0, minute: 0, second: 0 }
+  );
+});
+
+test('wallClockDeltaMs reports the shift the rounding caused', () => {
+  const requested = { year: 2026, month: 12, day: 2, hour: 9, minute: 18, second: 0 };
+  const applied = adapter.nearestQuarter(requested);
+  assert.equal(adapter.wallClockDeltaMs(requested, applied), -3 * 60 * 1000);
+  assert.equal(
+    adapter.wallClockDeltaMs(
+      { year: 2026, month: 12, day: 2, hour: 9, minute: 58, second: 0 },
+      { year: 2026, month: 12, day: 2, hour: 10, minute: 0, second: 0 }
+    ),
+    2 * 60 * 1000
+  );
+  assert.equal(adapter.wallClockDeltaMs(null, applied), null);
+});

@@ -9,6 +9,28 @@ not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-01
+
+### Fixed
+
+- The guarded live publish path now matches the picker X actually serves. The
+  time picker only offers 15-minute steps and ignores a synthetic `value` write,
+  so the adapter chooses the real listbox option, re-reads the (possibly
+  replaced) input, and rounds the requested instant to the nearest quarter hour.
+  The chip is verified against that rounded value, and the result reports
+  `appliedAt` and `roundedByMs`; the dashboard names the slot that was used.
+- The scheduled chip is a button whose **text** starts with `Will send on`; it
+  has no `aria-label`. Reading only the label made a correct chip look missing.
+  Hidden chips are ignored, and the picker's `Update` text is accepted as a
+  confirm.
+
+### Changed
+
+- `browser-smoke/publish-fixture.cjs` models the live picker: it keeps its own
+  time state, ignores synthetic value writes, offers quarter-hour options and
+  renders the chip as button text. The expected schedule for a `09:18` request
+  is now `09:15`.
+
 ## [0.18.0] - 2026-12-01
 
 ### Added

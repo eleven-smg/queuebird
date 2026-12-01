@@ -1,6 +1,6 @@
 # Project status
 
-**Snapshot:** 2026-12-01 · `main` at the `v0.18.0` tag · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
+**Snapshot:** 2026-12-01 · `main` at the `v0.18.1` tag · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
 
 This document is the maintainer view. It is deliberately short. The test matrix
 and the legacy issue queue remain as history, not as the current plan.
@@ -13,10 +13,10 @@ and the legacy issue queue remain as history, not as the current plan.
 |---|---|---|
 | Product shape | Pure `core/` (15 modules) + userscript adapter + MV3 extension; the extension is the primary target, the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
 | Build | Deterministic `dist/queuebird-core.js` and extension bundle; CI fails on drift | `npm run build`, `npm run build:check` |
-| Unit tests | 670 Node tests passing + 51 in-panel self-tests | `npm test` |
+| Unit tests | 673 Node tests passing + 51 in-panel self-tests | `npm test` |
 | Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
 | CI | `verify` required on `main`, about 10 s | `.github/workflows/ci.yml` |
-| Release | Tag-triggered release workflow, changelog and a panel version readout; `v0.14.0` through `v0.18.0` published | #89 |
+| Release | Tag-triggered release workflow, changelog and a panel version readout; `v0.14.0` through `v0.18.1` published | #89 |
 | License | MIT | `LICENSE` (#113) |
 | Backlog | 13 trackers + #30; 59 legacy issues closed as superseded (#99) | `docs/LEGACY-MAP.md` |
 | Board | *Queuebird* (project #1) with milestones M0–M7 | GitHub Projects |
@@ -61,7 +61,7 @@ This distinction caused most of the existing backlog.
 | "Timezone is WAT" | Planning converts in the profile IANA zone. The live picker showed `GMT+1` and the selected instant read back correctly once (2026-12-01). |
 | "Multi-account safe" | Key scoping exists in source; the dashboard adds and switches stored profiles, and publish and cleanup previews are blocked until the detected handle matches the active profile. Real X account switching is untested. |
 | "Accessible" | No manual audit. The generated shell passes automated axe (no critical/serious WCAG A/AA), keyboard-only and 360/1440 px checks; the shipped panel is still not keyboard-complete. |
-| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 670 Node tests; only `core/selectors.js` and the composer/picker contract have been checked against live X (read-only probes and one deleted scheduled post on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, blocks publish and cleanup on unconfirmed identity, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. `browser-smoke/publish-fixture.cjs` drives the guarded live path dashboard -> worker -> content script on a DOM fixture: one insertion, picker day/time/chip verification, one submit, a second-attempt lock, draft preservation, identity refusal and a dry run that leaves the composer alone. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. |
+| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 673 Node tests; only `core/selectors.js` and the composer/picker contract have been checked against live X (read-only probes and one deleted scheduled post on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, blocks publish and cleanup on unconfirmed identity, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. `browser-smoke/publish-fixture.cjs` drives the guarded live path dashboard -> worker -> content script on a DOM fixture: one insertion, picker day/time/chip verification, one submit, a second-attempt lock, draft preservation, identity refusal and a dry run that leaves the composer alone. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. |
 
 **Rule going forward:** an item is only "done" with a reproducible command or a
 recorded manual check, linked from the issue. Documentation alone never closes
@@ -128,7 +128,7 @@ Consequences:
    userscript under stubbed globals (#88, #140).
 3. ~~Triage the legacy backlog and close the draft PRs~~ Done (#99,
    `docs/LEGACY-MAP.md`).
-4. Extract `core/` behind tests - done (#90, #91): 15 modules and 670 tests.
+4. Extract `core/` behind tests - done (#90, #91): 15 modules and 673 tests.
    The userscript build (#103), storage (#190), dedupe/spread (#193) and the
    panel/DOM/slot split (#192) are wired; the userscript source is now adapter
    code plus the generated core bundle.
@@ -137,7 +137,7 @@ Consequences:
    (#191, fixture only), the cleanup preview (#97), the Plan workspace preview
    with optional spread, Settings diagnostics, backup/restore and the local
    activity log (#93), the read-only Sources harvest and Library table in the
-   extension (#93) and the release workflow with tags through `v0.18.0` (#89).
+   extension (#93) and the release workflow with tags through `v0.18.1` (#89).
    Next: live X acceptance (#191), rate-limit wiring (#95) and scan persistence
    and execution (#97).
 

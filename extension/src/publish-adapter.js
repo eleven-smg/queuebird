@@ -184,6 +184,68 @@
     return hour + ':' + pad2(parts.minute) + ' ' + (parts.hour < 12 ? 'AM' : 'PM');
   }
 
+  /**
+   * Rounds wall-clock parts to the nearest quarter hour.
+   *
+   * X's native picker lists times in 15-minute steps, so a requested 09:18
+   * cannot be chosen: the live adapter schedules 09:15 and reports the shift
+   * instead of claiming the exact minute was accepted.
+   */
+  function nearestQuarter(parts) {
+    if (!parts) return null;
+    if (
+      !Number.isSafeInteger(parts.year) ||
+      !Number.isSafeInteger(parts.month) ||
+      !Number.isSafeInteger(parts.day) ||
+      !Number.isSafeInteger(parts.hour) ||
+      !Number.isSafeInteger(parts.minute)
+    ) {
+      return null;
+    }
+
+    const at = Date.UTC(
+      parts.year,
+      parts.month - 1,
+      parts.day,
+      parts.hour,
+      parts.minute,
+      parts.second || 0
+    );
+    const step = 15 * 60 * 1000;
+    const rounded = new Date(Math.round(at / step) * step);
+    return {
+      year: rounded.getUTCFullYear(),
+      month: rounded.getUTCMonth() + 1,
+      day: rounded.getUTCDate(),
+      hour: rounded.getUTCHours(),
+      minute: rounded.getUTCMinutes(),
+      second: 0,
+    };
+  }
+
+  /** Signed wall-clock difference in ms (`to - from`), ignoring time zones. */
+  function wallClockDeltaMs(fromParts, toParts) {
+    if (!fromParts || !toParts) return null;
+    return (
+      Date.UTC(
+        toParts.year,
+        toParts.month - 1,
+        toParts.day,
+        toParts.hour,
+        toParts.minute,
+        toParts.second || 0
+      ) -
+      Date.UTC(
+        fromParts.year,
+        fromParts.month - 1,
+        fromParts.day,
+        fromParts.hour,
+        fromParts.minute,
+        fromParts.second || 0
+      )
+    );
+  }
+
   function normalizeLabel(value) {
     return String(value || '')
       .replace(/\s+/g, ' ')
@@ -285,6 +347,8 @@
     dayLabel,
     timeValue,
     clockLabel,
+    nearestQuarter,
+    wallClockDeltaMs,
     normalizeLabel,
     dayLabelMatches,
     parseMonthLabel,

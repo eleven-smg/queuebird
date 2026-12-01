@@ -5,7 +5,7 @@ resolves wrapper posts to the original status, keeps a per-account library, and
 drives X's native scheduler.
 
 > **Status: in restructuring.** The MV3 extension is the primary target. The
-> tested engine lives in `core/` (15 modules, 670 Node tests) with userscript
+> tested engine lives in `core/` (15 modules, 673 Node tests) with userscript
 > and extension adapters. The extension previews accounts, warm-up, plan,
 > publish, cleanup, diagnostics and a read-only Sources/Library harvest; live X
 > behaviour is still unverified. The single-file userscript is still shipped and

@@ -33,9 +33,9 @@ Documentation alone never closes a behaviour issue.
 | Headless runner | None; unattended posting is out of scope | Out of scope |
 | Build | Deterministic core bundle in `dist/`; the userscript artifact is generated from `adapters/userscript/main.js` + core + adapters, with a drift check | Shipped | `scripts/build-userscript.js` + `npm run build:check` (#103); panel markup, harvest/scan DOM helpers and slot math are adapter modules (#192) |
 | Storage | Tampermonkey `GM_setValue` / `GM_getValue`, per browser profile | Shipped |
-| Test suite | 670 Node tests (`npm test`) + 51 in-panel self-tests | Shipped |
+| Test suite | 673 Node tests (`npm test`) + 51 in-panel self-tests | Shipped |
 | CI | GitHub Actions `verify` on every PR; branch protection on `main` | Shipped |
-| Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; tags `v0.14.0` through `v0.18.0` |
+| Release | Changelog, MIT license, release procedure, tag-triggered release workflow and a version readout in the panel | Partial (#89) | #113, #119; tags `v0.14.0` through `v0.18.1` |
 
 The userscript filename and `@namespace` are intentionally unchanged so installed
 copies keep auto-updating.

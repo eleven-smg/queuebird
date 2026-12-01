@@ -668,11 +668,17 @@
 
         if (result && result.ok === true && result.mode === 'live') {
           publishBadge('live sent', 'badge-scheduled');
-          setPublishNote(
-            'Live attempt submitted once for @' +
-              preview.handle +
-              '. Reload the X tab before another attempt.'
-          );
+          var note = 'Live attempt submitted once for @' + preview.handle;
+          if (typeof result.chip === 'string' && result.chip.length > 0) {
+            note += '. ' + result.chip;
+            if (typeof result.roundedByMs === 'number' && result.roundedByMs !== 0) {
+              note +=
+                ' (X\'s picker uses 15-minute steps; nearest slot to ' +
+                (publishModel.formatWhen(preview) || 'the requested time') +
+                ')';
+            }
+          }
+          setPublishNote(note + '. Reload the X tab before another attempt.');
         } else if (result && result.ok === true) {
           publishBadge('preview', 'badge-preview');
           setPublishNote('The X tab only previewed; nothing was submitted.');

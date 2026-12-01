@@ -46,9 +46,10 @@ const FIXTURE = `<!doctype html>
     <button type="button" data-date="2026-12-03" aria-label="Thursday, December 3, 2026">3</button>
   </div>
   <input type="time" value="00:00">
+  <div role="listbox" aria-label="Time" id="time-list" hidden></div>
   <button type="button" data-slot="xds-button" class="bg-btn-primary" id="picker-confirm">Schedule</button>
 </div>
-<button type="button" id="chip" aria-label="Will send on" hidden></button>
+<button type="button" id="chip" hidden></button>
 <script>
   (function () {
     var editor = document.getElementById('editor');
@@ -56,7 +57,39 @@ const FIXTURE = `<!doctype html>
     var picker = document.getElementById('picker');
     var chip = document.getElementById('chip');
     var timeInput = picker.querySelector('input[type="time"]');
+    var timeList = document.getElementById('time-list');
     var selectedDate = null;
+
+    // The live picker keeps its own time state: writing input.value does not
+    // move it, only choosing a listbox option does. This fixture copies that
+    // behaviour so a synthetic set is not mistaken for a selected time.
+    var state = { time: timeInput.value };
+
+    function pad(value) {
+      return (value < 10 ? '0' : '') + value;
+    }
+
+    for (var minutes = 0; minutes < 24 * 60; minutes += 15) {
+      var option = document.createElement('div');
+      var hour = Math.floor(minutes / 60);
+      var minute = minutes % 60;
+      option.setAttribute('role', 'option');
+      option.setAttribute('data-time', pad(hour) + ':' + pad(minute));
+      option.textContent =
+        (hour % 12 === 0 ? 12 : hour % 12) + ':' + pad(minute) + ' ' +
+        (hour < 12 ? 'AM' : 'PM');
+      option.addEventListener('click', function () {
+        state.time = this.getAttribute('data-time');
+        timeInput.value = state.time;
+        timeList.hidden = true;
+      });
+      timeList.appendChild(option);
+    }
+
+    timeInput.addEventListener('click', function () {
+      timeList.hidden = false;
+    });
+
     var scheduled = [];
 
     function updateSubmit() {
@@ -67,7 +100,9 @@ const FIXTURE = `<!doctype html>
     editor.addEventListener('input', updateSubmit);
 
     document.getElementById('schedule-option').addEventListener('click', function () {
+      state.time = timeInput.value;
       picker.hidden = false;
+      timeList.hidden = true;
     });
 
     Array.prototype.forEach.call(
@@ -82,7 +117,7 @@ const FIXTURE = `<!doctype html>
     document.getElementById('picker-confirm').addEventListener('click', function () {
       if (!selectedDate) return;
       var date = new Date(selectedDate + 'T00:00:00Z');
-      var parts = timeInput.value.split(':');
+      var parts = state.time.split(':');
       var hour = Number(parts[0]);
       var minute = Number(parts[1]);
       var ampm = hour < 12 ? 'AM' : 'PM';
@@ -93,7 +128,7 @@ const FIXTURE = `<!doctype html>
         months[date.getUTCMonth()] + ' ' + date.getUTCDate() + ', ' +
         date.getUTCFullYear() + ' at ' + h12 + ':' +
         (minute < 10 ? '0' : '') + minute + ' ' + ampm;
-      chip.setAttribute('aria-label', label);
+      chip.textContent = label;
       chip.hidden = false;
       picker.hidden = true;
       updateSubmit();
@@ -101,11 +136,11 @@ const FIXTURE = `<!doctype html>
 
     submit.addEventListener('click', function () {
       if (submit.disabled) return;
-      scheduled.push({ text: editor.value, chip: chip.getAttribute('aria-label') });
+      scheduled.push({ text: editor.value, chip: chip.textContent });
       window.__scheduled = scheduled;
       editor.value = '';
       chip.hidden = true;
-      chip.setAttribute('aria-label', 'Will send on');
+      chip.textContent = '';
       selectedDate = null;
       updateSubmit();
     });
@@ -265,14 +300,15 @@ test('the guarded live publish path runs dashboard -> worker -> content script',
 
     const first = await xpage.evaluate(() => ({
       text: document.getElementById('editor').value,
-      chip: document.getElementById('chip').getAttribute('aria-label'),
+      chip: document.getElementById('chip').textContent,
       scheduled: window.__scheduled || [],
     }));
     assert.equal(first.scheduled.length, 1);
     assert.equal(first.scheduled[0].text, 'A queued post');
     assert.equal(first.text, '');
-    assert.equal(first.chip, 'Will send on');
-    assert.match(first.scheduled[0].chip, /^Will send on Wed, Dec 2, 2026 at 9:18 AM$/);
+    assert.equal(first.chip, '');
+    // The picker only offers 15-minute steps: 09:18 is scheduled at 09:15.
+    assert.match(first.scheduled[0].chip, /^Will send on Wed, Dec 2, 2026 at 9:15 AM$/);
 
     // After a possible submit, a second live request is locked even with a
     // fresh confirmation string.
@@ -344,6 +380,10 @@ test('the guarded live publish path runs dashboard -> worker -> content script',
     assert.equal(retry.ok, true);
     assert.equal(retry.mode, 'live');
     assert.equal(retry.inserted, false);
+    // 09:18 was scheduled at the nearest 15-minute slot and reported as such.
+    assert.equal(retry.roundedByMs, -3 * 60 * 1000);
+    assert.equal(retry.appliedAt, AT - 3 * 60 * 1000);
+    assert.match(retry.chip, /at 9:15 AM$/);
     assert.equal(await xpage.evaluate(() => (window.__scheduled || []).length), 1);
     assert.equal(
       await xpage.evaluate(() => document.getElementById('editor').value),
