@@ -25,10 +25,11 @@
  *    so scheduled links are the live source, not a re-share that reads as dead.
  *  - Optional photo harvesting (panel "Photos" toggle, /photo/1 suffix).
  *  - Undo-last-harvest + Remove-by-link + Inspect (DOM dump) for bad links.
- * Picker MAPPED + implemented (native <select>s + Confirm on /compose/post/
- * schedule); timezone = WAT. Live posting still gated by CONFIG.dryRun (default
- * ON) — flip off only for the first confirmed 1-post live test. Delete tool
- * remains DRY-RUN scan only. See PROJECT.md / ROADMAP.md.
+ * Live check 2026-12-01: the composer is a textarea, one scheduled post was
+ * inserted and verified once, then deleted. The native picker is now a dialog
+ * with a day grid and a Time listbox, so the old #SELECTOR_1..6 mapping is
+ * stale and SCHEDULER_MAPPED is false: live scheduling is blocked. Dry-run is
+ * still the default. See docs/LIVE-PUBLISH-CHECK-2026-12-01.md.
  */
 
 (function () {
@@ -131,7 +132,7 @@
       videoPlayer: '[data-testid="videoPlayer"], video, [data-testid="previewInterstitial"]',
       tweetPhoto: '[data-testid="tweetPhoto"]',
       statusLink: 'a[href*="/status/"]',
-      composerBox: '[data-testid="tweetTextarea_0"]',
+      composerBox: 'textarea[aria-label="What\'s happening?"], [data-testid="tweetTextarea_0"]',
       scheduleButton: '[data-testid="scheduleOption"]',
       tweetButton: '[data-testid="tweetButton"]',
       likeButton: '[data-testid="like"]',     // unliked heart; becomes "unlike" once liked
@@ -145,10 +146,12 @@
     },
   };
 
-  // Picker mapped on-device 2026-09-26 (native selects + Confirm). Live posting
-  // is STILL gated by CONFIG.dryRun (default ON): flip that off only for the
-  // one confirmed live test. Setting this true just means the DOM path exists.
-  const SCHEDULER_MAPPED = true;
+  // Picker mapping checked against live X on 2026-12-01: the picker is now a
+  // dialog with a day grid, an input[type="time"] and a Time listbox. The
+  // #SELECTOR_1..6 <select> ids below are stale placeholders, so live
+  // scheduling is blocked instead of failing after text insertion. Dry-run is
+  // unaffected. Re-map the picker in #96 before setting this true again.
+  const SCHEDULER_MAPPED = false;
 
   // The bookmark-remove control isn't DOM-mapped yet (needs an on-device Inspect
   // of the "•••" menu). Until it is, unbookmark-after-post only PREVIEWS in the
@@ -984,21 +987,22 @@
   }
 
   // ---------------------------------------------------- COMPOSER INSERT
-  // Draft.js contenteditable: el.value fails. Try execCommand, then a native
-  // InputEvent fallback. Final method is confirmed by TESTING.md Check 1.
+  // Live X (2026-12-01) uses a textarea now, not Draft.js contenteditable.
+  // Setting .value through the prototype setter and firing input shows text but
+  // leaves React's state empty, so the Post button stays disabled. Use the
+  // browser's own insertText command and verify the editor afterwards. Never
+  // append: any existing, different draft aborts so the user's work survives.
   function insertIntoComposer(box, text) {
+    if (!box) return false;
+    const isTextarea = box.tagName === 'TEXTAREA';
+    const read = () => (isTextarea ? box.value : box.innerText) || '';
+    const before = read();
+    if (before === text) return true;
+    if (before.trim()) return false;
     box.focus();
     let ok = false;
     try { ok = document.execCommand('insertText', false, text); } catch (e) { ok = false; }
-    if (!ok || !(box.innerText || '').includes(text)) {
-      box.dispatchEvent(new InputEvent('beforeinput', {
-        inputType: 'insertText', data: text, bubbles: true, cancelable: true,
-      }));
-      box.dispatchEvent(new InputEvent('input', {
-        inputType: 'insertText', data: text, bubbles: true,
-      }));
-    }
-    return (box.innerText || '').includes(text);
+    return ok && read() === text;
   }
 
   // ------------------------------------------------- SCHEDULE PICKER (DOM)
@@ -1099,7 +1103,7 @@
     const text = item.text || item.url;   // caption items carry .text, links .url
     log(`${CONFIG.dryRun ? '[dryRun] ' : ''}scheduling ${item.kind || 'link'} ${item.id} for ${item.scheduledAt}`);
     if (CONFIG.dryRun) { item.state = 'scheduled'; store.upsert(item); return true; }
-    if (!SCHEDULER_MAPPED) { log('Live run blocked: run TESTING.md first.', 'warn'); return false; }
+    if (!SCHEDULER_MAPPED) { log('Live scheduling blocked: native picker mapping stale (#96).', 'warn'); return false; }
     // Live path (enabled only after tests) --------------------------------
     location.assign('https://x.com/compose/post');
     await sleep(jitter(2500, 1500));
@@ -2155,7 +2159,8 @@
     module.exports = {
       CONFIG, store, selfTest, buildSchedule, shuffleQueue, spreadShuffleQueue,
       spreadSameAuthor, authorOf, isSchedulable, isPhotoItem, buildSearchUrl,
-      synToken, originalFromSyndication, isTombstone, buildUrl, extractStatusId,
+      synToken, originalFromSyndication, isTombstone, insertIntoComposer,
+      buildUrl, extractStatusId,
       statusSummary,
       // v0.11.0: account scoping + general queue + community planner
       scopedKey, setAccount, getAccount: () => ACCOUNT,
