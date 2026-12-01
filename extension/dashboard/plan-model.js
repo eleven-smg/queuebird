@@ -1,10 +1,13 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('../../core/plan.js'));
+    module.exports = factory(
+      require('../../core/plan.js'),
+      require('../../core/spread.js')
+    );
   } else {
-    root.QueuebirdPlanModel = factory(root.QueuebirdCore.plan);
+    root.QueuebirdPlanModel = factory(root.QueuebirdCore.plan, root.QueuebirdCore.spread);
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (plan) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (plan, spread) {
   'use strict';
 
   /**
@@ -29,6 +32,7 @@
   const INVALID_LINE = 'invalid-line';
   const INVALID_ID = 'invalid-id';
   const INVALID_AVAILABILITY = 'invalid-availability';
+  const INVALID_SPREAD = 'invalid-spread';
 
   const STATUS_ID = /^\d{1,25}$/;
   const AVAILABILITY = new Set(['available', 'unavailable']);
@@ -128,6 +132,7 @@
       summary: { slots: 0, skipped: 0, conflicts: 0, days: 0 },
       first: null,
       last: null,
+      spread: null,
       timezone: extra && extra.timezone ? extra.timezone : null,
     };
   }
@@ -152,10 +157,35 @@
     const timezone =
       typeof settings.timezone === 'string' ? settings.timezone.trim() : '';
 
+    let items = parsed.items;
+    let spreadInfo = null;
+    if (source.spread !== undefined && source.spread !== null) {
+      const request = isRecord(source.spread) ? source.spread : {};
+      const groupSize = request.groupSize;
+      const seed = request.seed;
+      if (!Number.isSafeInteger(groupSize) || groupSize < 2) {
+        return invalidState(INVALID_SPREAD, { field: 'groupSize', timezone });
+      }
+      if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
+        return invalidState(INVALID_SPREAD, { field: 'seed', timezone });
+      }
+      const shuffled = spread.spread(items, { groupSize, seed });
+      if (!shuffled.ok) {
+        return invalidState(INVALID_SPREAD, { field: 'groupSize', timezone });
+      }
+      items = shuffled.items;
+      spreadInfo = {
+        applied: true,
+        groupSize,
+        seed,
+        adjacentSameGroup: shuffled.adjacentSameGroup,
+      };
+    }
+
     const result = plan.buildPlan({
       settings,
       now: source.now,
-      items: parsed.items,
+      items,
       reservations: Array.isArray(source.reservations)
         ? source.reservations
         : [],
@@ -213,6 +243,7 @@
       },
       first: slots.length > 0 ? slots[0] : null,
       last: slots.length > 0 ? slots[slots.length - 1] : null,
+      spread: spreadInfo,
       timezone,
     };
   }
@@ -227,5 +258,6 @@
     INVALID_LINE,
     INVALID_ID,
     INVALID_AVAILABILITY,
+    INVALID_SPREAD,
   };
 });

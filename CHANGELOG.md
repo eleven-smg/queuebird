@@ -9,6 +9,26 @@ not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
+### Added
+
+- `core/harvest.js`: read-only collector over an injected root that returns one
+  observation per rendered article (`href`, `text`, `hasVideo`, `hasPhoto`). It
+  takes the `harvest` selector group from `core/selectors.js`, defaults to 50
+  items and caps at 200, and reports unresolved and truncated counts without
+  throwing (9 tests, #93).
+- Extension Sources and Library workspaces are wired for real. The Sources
+  button asks the open X tab for a read-only harvest through a new
+  `queuebird:harvest` message, `extension/dashboard/library-model.js` parses the
+  links with `core/url.js`, classifies availability with
+  `core/availability.js` and deduplicates by status id, and the result is stored
+  per profile under `qb:library:<handle>`. The Library table shows author, text,
+  media, availability and used state; "Send available to Plan" fills the Plan
+  textarea with unused, non-dead ids. Nothing is clicked, liked, followed or
+  posted (11 unit tests, 10th MV3 browser case, #93).
+- Plan preview can apply `core/spread.js` to the pasted ids with a group size and
+  seed, reporting unavoidable group boundaries. The same seed gives the same
+  order; nothing is scheduled (#30).
+
 ### Changed
 
 - `core/selectors.js` defaults refreshed from a read-only live X probe on

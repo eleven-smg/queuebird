@@ -146,8 +146,11 @@ dashboard and checks that:
   items, names an unverified save, rejects a malformed line with its number and
   clears the card;
 - the Plan workspace builds a schedule from pasted status ids and timing, skips
-  an unavailable post, follows the profile zone, marks an edited preview stale
-  and rejects a malformed line with its number;
+  an unavailable post, follows the profile zone, applies a seeded spread order
+  when asked, marks an edited preview stale and rejects a malformed line with
+  its number;
+- the Library renders a seeded collection with real availability badges, offers
+  only unused non-dead ids to Plan, and clears after a two-step confirmation;
 - the Settings workspace shows the manifest version, locked dry-run, active
   profile and key count, then downloads a diagnostics bundle whose key list has
   no stored values and whose log summary carries counts but no messages;

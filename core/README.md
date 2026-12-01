@@ -429,6 +429,27 @@ buildPublishPreview({ text, link, at, handle, timezone, dryRun }) -> { ok, previ
 
 ## Bundle
 
+## `core/harvest.js` - issue #93
+
+```js
+collect(root, { selectors, limit }) -> { ok, observations, stats, reason }
+```
+
+- Read-only extraction over an injected root that has `querySelectorAll`. There
+  is no DOM global, so it runs under Node against a fake root and in the content
+  script against the live page.
+- `selectors` is the `harvest` group from `core/selectors.js`; the caller passes
+  it in so there is exactly one selector registry and no second copy of X's DOM
+  strings. A missing or empty selector is refused with `invalid-selectors`.
+- Each observation is `{ href, text, hasVideo, hasPhoto }` in page order. `href`
+  is the raw `href` attribute; parsing into a status id is left to `core/url.js`.
+  `text` is trimmed and capped at 2000 characters.
+- `limit` defaults to 50 and is capped at 200. More rendered articles than the
+  limit sets `stats.truncated`. An article with no status link is counted in
+  `stats.unresolved` and skipped; a throwing lookup is counted in `stats.errors`
+  and never throws.
+- Nothing here clicks, follows, likes, posts or stores anything.
+
 `npm run build` writes `dist/queuebird-core.js`, a deterministic IIFE exposing
 every module as `QueuebirdCore.<module>`. `npm run build:check` fails when the
 committed bundle is stale. Do not edit the bundle by hand; it is generated from

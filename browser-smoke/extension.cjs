@@ -1169,3 +1169,172 @@ test('the Settings workspace shows live facts and downloads value-free diagnosti
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('the Library renders harvested posts and sends available ids to Plan', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-library-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const book = {
+      profiles: {
+        alice: {
+          handle: 'alice',
+          displayName: 'Alice',
+          timezone: 'UTC',
+          createdAt: null,
+          warmupStage: 1,
+          limits: { posts: 6, replies: 0, follows: 0 },
+          status: 'active',
+        },
+      },
+      order: ['alice'],
+      selected: 'alice',
+    };
+    const library = {
+      version: 1,
+      handle: 'alice',
+      capturedAt: Date.UTC(2026, 11, 1, 9, 0, 0),
+      harvest: { found: 3, duplicates: 1, unresolved: 0 },
+      items: [
+        {
+          statusId: '1001',
+          author: 'alice',
+          url: 'https://x.com/alice/status/1001',
+          text: 'first video',
+          media: 'video',
+          availability: 'available',
+          used: false,
+        },
+        {
+          statusId: '1002',
+          author: 'bob',
+          url: 'https://x.com/bob/status/1002',
+          text: 'second photo',
+          media: 'photo',
+          availability: 'unavailable',
+          used: false,
+        },
+        {
+          statusId: '1003',
+          author: null,
+          url: 'https://x.com/i/status/1003',
+          text: 'third text',
+          media: null,
+          availability: 'unknown',
+          used: true,
+        },
+      ],
+    };
+
+    await worker.evaluate(
+      async ({ book, library }) => {
+        await chrome.storage.local.set({
+          'qb:profiles': { value: book, revision: 1 },
+          'qb:library:alice': { value: library, revision: 1 },
+        });
+      },
+      { book, library }
+    );
+
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // Sources reports the last harvest, not invented numbers.
+    await page.locator('a[href="#sources"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#sources').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-harvest="collected"]'), '3');
+    assert.equal(await page.textContent('[data-harvest="duplicates"]'), '1');
+    assert.equal(await page.textContent('[data-harvest="unresolved"]'), '0');
+
+    // With no X tab, harvesting refuses instead of pretending.
+    await page.click('[data-harvest-run]');
+    await page.waitForFunction(
+      () => /Open x.com in a tab first/.test(document.getElementById('harvest-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.locator('a[href="#library"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#library').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    assert.equal(await page.textContent('[data-library="collected"]'), '3');
+    assert.equal(await page.textContent('[data-library="available"]'), '1');
+    assert.equal(await page.textContent('[data-library="unknown"]'), '1');
+    assert.equal(await page.textContent('[data-library="used"]'), '1');
+    assert.equal(await page.locator('[data-library-rows] tr').count(), 3);
+    assert.match(
+      await page.textContent('[data-library-rows]'),
+      /available[\s\S]*unavailable[\s\S]*unknown/
+    );
+
+    // Only the unused, non-dead id is offered to Plan.
+    await page.click('[data-library-to-plan]');
+    await page.waitForFunction(
+      () => document.querySelector('#plan').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.inputValue('[data-plan-items]'), '1001');
+
+    // Clearing is a two-step action, then the stored library is empty.
+    await page.locator('a[href="#library"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#library').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.click('[data-library-clear]');
+    assert.equal(await page.textContent('[data-library-clear]'), 'Confirm clear');
+    await page.click('[data-library-clear]');
+    await page.waitForFunction(
+      () => /Library cleared/.test(document.getElementById('library-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    const stored = await worker.evaluate(async () => {
+      const record = await chrome.storage.local.get('qb:library:alice');
+      return record['qb:library:alice'];
+    });
+    assert.equal(stored.value.items.length, 0);
+    assert.equal(stored.value.handle, 'alice');
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,191 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const model = require('../extension/dashboard/library-model.js');
+
+const NOW = Date.UTC(2026, 11, 1, 9, 0, 0);
+
+function observation(href, text, media) {
+  return {
+    href,
+    text: text === undefined ? 'hello' : text,
+    hasVideo: media === 'video',
+    hasPhoto: media === 'photo',
+  };
+}
+
+function merge(overrides) {
+  return model.mergeHarvest({
+    record: null,
+    observations: [
+      observation('/alice/status/1001', 'video post', 'video'),
+      observation('/bob/status/1002', 'photo post', 'photo'),
+      observation('/carol/status/1003', 'text post'),
+    ],
+    handle: 'alice',
+    now: NOW,
+    ...overrides,
+  });
+}
+
+test('mergeHarvest turns observations into a stored library', () => {
+  const result = merge();
+
+  assert.equal(result.ok, true);
+  assert.equal(result.added, 3);
+  assert.equal(result.duplicates, 0);
+  assert.equal(result.unresolved, 0);
+  assert.equal(result.value.version, 1);
+  assert.equal(result.value.handle, 'alice');
+  assert.equal(result.value.capturedAt, NOW);
+  assert.deepEqual(result.value.harvest, { found: 3, duplicates: 0, unresolved: 0 });
+  assert.deepEqual(
+    result.value.items.map((item) => item.statusId),
+    ['1001', '1002', '1003']
+  );
+  assert.equal(result.value.items[0].media, 'video');
+  assert.equal(result.value.items[0].availability, 'available');
+  assert.equal(result.value.items[0].url, 'https://x.com/alice/status/1001');
+  assert.equal(result.value.items[2].availability, 'unknown');
+  assert.equal(result.value.items[0].used, false);
+});
+
+test('a second harvest keeps existing items and counts duplicates', () => {
+  const first = merge();
+  const second = model.mergeHarvest({
+    record: first.value,
+    observations: [
+      observation('/alice/status/1001'),
+      observation('/dave/status/1004', 'new'),
+    ],
+    handle: 'alice',
+    now: NOW + 1000,
+  });
+
+  assert.equal(second.ok, true);
+  assert.equal(second.added, 1);
+  assert.equal(second.duplicates, 1);
+  assert.deepEqual(
+    second.value.items.map((item) => item.statusId),
+    ['1001', '1002', '1003', '1004']
+  );
+  assert.equal(second.value.capturedAt, NOW + 1000);
+});
+
+test('duplicates inside one batch are counted, not stored twice', () => {
+  const result = model.mergeHarvest({
+    record: null,
+    observations: [
+      observation('/alice/status/1001'),
+      observation('/alice/status/1001'),
+    ],
+    handle: 'alice',
+    now: NOW,
+  });
+
+  assert.equal(result.added, 1);
+  assert.equal(result.duplicates, 1);
+  assert.equal(result.value.items.length, 1);
+});
+
+test('unparseable hrefs are reported, never invented', () => {
+  const result = model.mergeHarvest({
+    record: null,
+    observations: [
+      observation('/alice/status/not-a-number'),
+      observation('https://example.com/alice/status/1001'),
+      { href: null },
+    ],
+    handle: 'alice',
+    now: NOW,
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.added, 0);
+  assert.equal(result.unresolved, 3);
+  assert.deepEqual(result.value.items, []);
+});
+
+test('a corrupt stored library is refused, not overwritten', () => {
+  const result = merge({ record: { version: 1, handle: 'alice', items: 'nope' } });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, model.CORRUPT_LIBRARY);
+  assert.equal(result.value, null);
+});
+
+test('a library for another handle is refused', () => {
+  const first = merge();
+  const result = model.mergeHarvest({
+    record: first.value,
+    observations: [observation('/dave/status/1004')],
+    handle: 'bob',
+    now: NOW,
+  });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, model.INVALID_HANDLE);
+});
+
+test('mergeHarvest refuses bad input without throwing', () => {
+  assert.equal(merge({ observations: null }).reason, model.INVALID_OBSERVATIONS);
+  assert.equal(merge({ now: NaN }).reason, model.INVALID_NOW);
+  assert.equal(merge({ handle: '' }).reason, model.INVALID_HANDLE);
+  assert.equal(model.mergeHarvest(null).reason, model.INVALID_INPUT);
+});
+
+test('parseLibrary is strict about shape', () => {
+  const good = merge().value;
+  assert.deepEqual(model.parseLibrary(good), good);
+
+  assert.equal(model.parseLibrary(null), null);
+  assert.equal(model.parseLibrary({ ...good, version: 2 }), null);
+  assert.equal(model.parseLibrary({ ...good, handle: 'Not A Handle' }), null);
+  assert.equal(model.parseLibrary({ ...good, items: [{}] }), null);
+  assert.equal(
+    model.parseLibrary({
+      ...good,
+      items: [{ ...good.items[0], availability: 'maybe' }],
+    }),
+    null
+  );
+});
+
+test('buildLibraryState reports empty, ok and corrupt', () => {
+  const empty = model.buildLibraryState({ record: null, handle: 'alice' });
+  assert.equal(empty.state, model.EMPTY);
+  assert.equal(empty.stats.collected, 0);
+
+  const ok = model.buildLibraryState({ record: merge().value, handle: 'alice' });
+  assert.equal(ok.state, model.OK);
+  assert.deepEqual(ok.stats, {
+    collected: 3,
+    available: 2,
+    unavailable: 0,
+    unknown: 1,
+    used: 0,
+    unused: 3,
+  });
+  assert.equal(ok.harvest.found, 3);
+
+  const corrupt = model.buildLibraryState({ record: { version: 1 }, handle: 'alice' });
+  assert.equal(corrupt.state, model.CORRUPT);
+  assert.equal(corrupt.reason, model.CORRUPT_LIBRARY);
+});
+
+test('availableIds skips unavailable and used items', () => {
+  const value = merge().value;
+  value.items[1].availability = 'unavailable';
+  value.items[2].used = true;
+
+  const state = model.buildLibraryState({ record: value, handle: 'alice' });
+  assert.deepEqual(model.availableIds(state), ['1001']);
+});
+
+test('libraryKey is per handle and lowercased', () => {
+  assert.equal(model.libraryKey('Alice'), 'library:alice');
+  assert.equal(model.libraryKey('@alice'), 'library:alice');
+  assert.equal(model.libraryKey(''), null);
+});

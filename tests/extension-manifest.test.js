@@ -44,6 +44,7 @@ test('content scripts run only on X and load packaged files', () => {
   const [entry] = scripts;
   assert.deepEqual(entry.matches, ['https://x.com/*', 'https://twitter.com/*']);
   assert.deepEqual(entry.js, [
+    'vendor/queuebird-core.js',
     'src/messages.js',
     'src/launcher.js',
     'src/content.js',

@@ -85,6 +85,8 @@ is currently shared too, which can suppress a legitimate post on a second accoun
 | List source | Harvest from an X List | Planned | Not in current IA beyond “List” card |
 | Confirmed-dead skip | Skip only confirmed-dead originals during collection | Planned | #60 |
 | Source filters / depth UI | Per-source filters, depth and time estimate | Planned | #93 |
+| Read-only DOM collector | Extracts status href, text and media presence from rendered articles | Module ready | `core/harvest.js`, 9 tests (#93); extension content script wired, userscript pending |
+| Extension harvest | Sources button reads the open X tab and stores items in the Library | Extension only | `extension/src/content.js`, `extension/dashboard/library-model.js` (#93); no clicks, likes or follows |
 
 **Harvest limits:** X virtualises the feed, so “next 100” still loads the earlier
 posts. Fast-forward makes that cheap; unbookmark-after-post is the permanent fix.
@@ -108,12 +110,15 @@ posts. Fast-forward makes that cheap; unbookmark-after-post is the permanent fix
 | Clear queue | Drops only `queued` items; keeps scheduled/posted | Shipped | `clearQueued()` |
 | Full reset | Wipes queue and the harvested-ID checkpoint after confirmation | Shipped | `resetHarvest()` |
 | Tags and filters | Tag, filter by availability/media/source/used state | Planned | #92, #93 |
-| Availability state | `available` / `unavailable` / `unknown` per item | Module ready | `core/availability.js` (#92, #110); UI wiring pending |
+| Availability state | `available` / `unavailable` / `unknown` per item | Extension only | `core/availability.js` (#92, #110) read by `library-model.js`; userscript UI pending |
 | Provenance / thumbnails | Show where each item came from and its preview media | Planned | #92, #93 |
 | Post history / retention | Delivered history, retention window, analytics | Planned | #97 |
+| Library table | Collected items per profile with availability and used state | Extension only | `extension/dashboard/library-model.js`, `qb:library:<handle>` (#93); userscript pending |
+| Send to Plan | Fills the Plan textarea with unused, non-dead ids | Extension only | `library-model.availableIds` (#93); dry-run, nothing scheduled |
 
-**Gap:** there is no library table, no tag model, no availability field and no
-per-item edit UI. The pool is a JSON array behind a status line.
+**Gap:** the extension has a real Library table backed by `core/harvest.js` and
+`core/availability.js`, but the shipped userscript still keeps a JSON pool with
+no availability field or per-item edit UI. Tagging and filtering are not built.
 
 ---
 
@@ -238,7 +243,7 @@ settings screen, no channel indicator and no accessible confirmation panel.
 | Selector registry | Versioned X selectors, validated overrides and a presence probe | Module ready | `core/selectors.js`, 22 tests (#150); defaults refreshed from the 2026-12-01 live X probe (`docs/LIVE-X-PROBE-2026-12-01.md`); adapters not rewired |
 | Build step | Bundle `core/` + adapters into the userscript artifact | Partial | Deterministic core bundle + drift check (#103); userscript artifact integration pending |
 | MV3 extension | Desktop shell with dashboard | Partial | Manifest, storage adapter, worker, message bus, generated dashboard and launcher (#104); unpacked load verified in headless Chromium, Firefox and packaging pending |
-| Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts workspace wired to the profile book | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#93, #94, #95, #96, #97); Sources and Library still synthetic |
+| Dashboard shell | Seven-workspace prototype; axe-core, 360/1440 px, rail and keyboard-only checks automated; Accounts, Sources and Library wired in the extension | Partial | `docs/prototype/` (#125); `browser-smoke/accessibility.cjs` (#93); `browser-smoke/extension.cjs` (#93, #94, #95, #96, #97); Sources and Library real in the extension, synthetic in the shipped userscript |
 | Real test harness | Fixtures and browser smoke suite | Partial | Fixtures + `docs/TESTING.md` (#117); optional Playwright smoke (#131); userscript internals importable with parity tests (#88) |
 | Release hardening | Versioning, changelog, tags, migration | Planned | #89 |
 | Board and labels | Queuebird project, 29 labels, M0–M7 milestones | Shipped | Project #1 |

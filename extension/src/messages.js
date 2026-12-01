@@ -20,6 +20,7 @@
     READ: 'queuebird:read',
     WRITE: 'queuebird:write',
     OPEN: 'queuebird:open',
+    HARVEST: 'queuebird:harvest',
   });
 
   const REASONS = Object.freeze({
@@ -65,6 +66,17 @@
 
     if (type === TYPES.PING || type === TYPES.LIST || type === TYPES.OPEN) {
       return { ok: true, type };
+    }
+
+    if (type === TYPES.HARVEST) {
+      const limit = message.limit;
+      if (limit === undefined || limit === null) {
+        return { ok: true, type, limit: undefined };
+      }
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      return { ok: true, type, limit };
     }
 
     if (type === TYPES.READ) {

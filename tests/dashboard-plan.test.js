@@ -171,3 +171,55 @@ test('buildPlanState does not mutate its input', () => {
   model.buildPlanState(source);
   assert.equal(JSON.stringify(source), before);
 });
+
+test('optional spread reorders slots deterministically by harvest groups', () => {
+  const { spread } = require('../core/spread.js');
+  const text = '1001\n1002\n1003\n1004\n1005\n1006';
+  const expected = spread(
+    text.split('\n').map((statusId) => ({ statusId })),
+    { groupSize: 2, seed: 7 }
+  );
+
+  const state = build({ text, spread: { groupSize: 2, seed: 7 } });
+
+  assert.equal(state.ok, true);
+  assert.equal(state.spread.applied, true);
+  assert.equal(state.spread.groupSize, 2);
+  assert.equal(state.spread.seed, 7);
+  assert.equal(typeof state.spread.adjacentSameGroup, 'number');
+  assert.deepEqual(
+    state.slots.map((slot) => slot.statusId),
+    expected.items.map((item) => item.statusId)
+  );
+});
+
+test('the same spread seed gives the same order and a different seed does not have to', () => {
+  const text = '1001\n1002\n1003\n1004\n1005\n1006\n1007\n1008';
+  const first = build({ text, spread: { groupSize: 3, seed: 11 } });
+  const again = build({ text, spread: { groupSize: 3, seed: 11 } });
+  assert.deepEqual(
+    first.slots.map((slot) => slot.statusId),
+    again.slots.map((slot) => slot.statusId)
+  );
+});
+
+test('spread without a group size or seed is refused, not ignored', () => {
+  const noGroup = build({ text: '1001\n1002', spread: { seed: 1 } });
+  assert.equal(noGroup.ok, false);
+  assert.equal(noGroup.reason, model.INVALID_SPREAD);
+  assert.equal(noGroup.field, 'groupSize');
+
+  const noSeed = build({ text: '1001\n1002', spread: { groupSize: 2 } });
+  assert.equal(noSeed.ok, false);
+  assert.equal(noSeed.reason, model.INVALID_SPREAD);
+  assert.equal(noSeed.field, 'seed');
+});
+
+test('without a spread request the order is unchanged', () => {
+  const state = build({ text: '1001\n1002\n1003' });
+  assert.equal(state.spread, null);
+  assert.deepEqual(
+    state.slots.map((slot) => slot.statusId),
+    ['1001', '1002', '1003']
+  );
+});
