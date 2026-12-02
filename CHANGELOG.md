@@ -9,6 +9,33 @@ not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-02
+
+### Fixed
+
+- The live publish path no longer loses a run to X's re-render. On 2026-12-02 a
+  live attempt inserted the text, confirmed the picker and read back the chip,
+  then reported `submit-not-found`: the chip had painted while the composer's
+  submit button had not re-rendered yet, and the adapter queried the button
+  once. The adapter now waits up to 3 s for an enabled submit after the chip
+  check, and still reports `submit-disabled` when only a disabled candidate is
+  present.
+- `browser-smoke/publish-fixture.cjs` models that gap (`__qbLateSubmit` paints
+  the chip 300 ms before the button re-renders), so the race is covered by the
+  fixture test.
+
+### Verified
+
+- One live scheduled post on `@winniegoonx`:
+  `docs/LIVE-PUBLISH-CHECK-2026-12-02.md`. Requested `15:39:53` was scheduled at
+  `15:45` (`roundedByMs` `+307000`), the chip read
+  `Will send on Wed, Dec 2, 2026 at 3:45 PM`, the scheduled list held exactly
+  one entry, and it was deleted afterwards. Nothing was published.
+- The live run loaded the extension's own content-script modules into the
+  signed-in page rather than the packaged extension, because the in-app browser
+  cannot load unpacked extensions. The packaged dashboard → worker → content
+  script hop is covered by the fixture test. The note records that difference.
+
 ## [0.18.1] - 2026-12-01
 
 ### Fixed

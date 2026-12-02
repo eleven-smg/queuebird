@@ -475,29 +475,49 @@
               });
             }
 
-            var submit = findSubmit(editor);
-            if (!submit) return refuse(token, 'submit-not-found', detected);
-            if (submit.disabled || submit.getAttribute('aria-disabled') === 'true') {
-              return refuse(token, 'submit-disabled', detected);
-            }
+            // The chip can paint before the composer's submit button
+            // re-renders: a live run on 2026-12-02 read the button once, found
+            // nothing, and reported submit-not-found with the chip already
+            // set. Wait for an enabled submit instead of sampling once.
+            return waitFor(function () {
+              var candidate = findSubmit(editor);
+              if (!candidate) return null;
+              if (
+                candidate.disabled ||
+                candidate.getAttribute('aria-disabled') === 'true'
+              ) {
+                return null;
+              }
+              return candidate;
+            }, 3000).then(function (submit) {
+              if (!submit) {
+                var seen = findSubmit(editor);
+                return refuse(
+                  token,
+                  seen ? 'submit-disabled' : 'submit-not-found',
+                  detected,
+                  { chip: label }
+                );
+              }
 
-            // A click may have submitted. Lock the guard before returning, so
-            // a lost response can never lead to a second post.
-            submit.click();
-            publishGuard.resolve(token, 'submitted');
-            return {
-              ok: true,
-              mode: 'live',
-              inserted: didInsert,
-              submitted: true,
-              chip: label,
-              appliedAt:
-                typeof roundedByMs === 'number' ? preview.at + roundedByMs : null,
-              roundedByMs: roundedByMs,
-              detectedHandle: detected,
-              selectorVersion: set.version,
-              preview: publicPreview(preview),
-            };
+              // A click may have submitted. Lock the guard before returning, so
+              // a lost response can never lead to a second post.
+              submit.click();
+              publishGuard.resolve(token, 'submitted');
+              return {
+                ok: true,
+                mode: 'live',
+                inserted: didInsert,
+                submitted: true,
+                chip: label,
+                appliedAt:
+                  typeof roundedByMs === 'number' ? preview.at + roundedByMs : null,
+                roundedByMs: roundedByMs,
+                detectedHandle: detected,
+                selectorVersion: set.version,
+                preview: publicPreview(preview),
+              };
+            });
           });
         });
       });

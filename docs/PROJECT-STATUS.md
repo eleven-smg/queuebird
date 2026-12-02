@@ -1,6 +1,6 @@
 # Project status
 
-**Snapshot:** 2026-12-01 · `main` at the `v0.18.1` tag · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
+**Snapshot:** 2026-12-02 · `main` at the `v0.18.2` tag · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
 
 This document is the maintainer view. It is deliberately short. The test matrix
 and the legacy issue queue remain as history, not as the current plan.
@@ -16,7 +16,8 @@ and the legacy issue queue remain as history, not as the current plan.
 | Unit tests | 673 Node tests passing + 51 in-panel self-tests | `npm test` |
 | Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
 | CI | `verify` required on `main`, about 10 s | `.github/workflows/ci.yml` |
-| Release | Tag-triggered release workflow, changelog and a panel version readout; `v0.14.0` through `v0.18.1` published | #89 |
+| Release | Tag-triggered release workflow, changelog and a panel version readout; `v0.14.0` through `v0.18.2` published | #89 |
+| Live publish | One live scheduled post created and deleted on `@winniegoonx`; a submit re-render race found there and fixed in 0.18.2 | #191, `docs/LIVE-PUBLISH-CHECK-2026-12-02.md` |
 | License | MIT | `LICENSE` (#113) |
 | Backlog | 13 trackers + #30; 59 legacy issues closed as superseded (#99) | `docs/LEGACY-MAP.md` |
 | Board | *Queuebird* (project #1) with milestones M0–M7 | GitHub Projects |
