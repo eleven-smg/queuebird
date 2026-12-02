@@ -131,7 +131,15 @@ const FIXTURE = `<!doctype html>
       chip.textContent = label;
       chip.hidden = false;
       picker.hidden = true;
-      updateSubmit();
+      if (window.__qbLateSubmit) {
+        // X paints the chip a beat before the submit button re-renders, so the
+        // button is briefly missing or still disabled. Model that gap.
+        submit.disabled = true;
+        submit.textContent = 'Post';
+        setTimeout(updateSubmit, 300);
+      } else {
+        updateSubmit();
+      }
     });
 
     submit.addEventListener('click', function () {
@@ -393,6 +401,26 @@ test('the guarded live publish path runs dashboard -> worker -> content script',
     const lockedAfterRetry = await sendPublish(page, BASE);
     assert.equal(lockedAfterRetry.ok, false);
     assert.equal(lockedAfterRetry.reason, 'locked');
+
+    // X re-renders the chip before the submit button. A live run on 2026-12-02
+    // returned submit-not-found with the chip already set, so the adapter must
+    // wait for an enabled submit instead of reading the composer once.
+    await xpage.reload();
+    await xpage.waitForFunction(
+      () => document.getElementById('queuebird-launcher') !== null,
+      undefined,
+      { timeout: 15000 }
+    );
+    await xpage.evaluate(() => {
+      window.__qbLateSubmit = true;
+    });
+    const late = await sendPublish(page, BASE);
+    assert.equal(late.ok, true);
+    assert.equal(late.mode, 'live');
+    assert.equal(late.submitted, true);
+    assert.equal(late.roundedByMs, -3 * 60 * 1000);
+    assert.match(late.chip, /at 9:15 AM$/);
+    assert.equal(await xpage.evaluate(() => (window.__scheduled || []).length), 1);
 
     // Dry run never touches the composer, even with a complete payload.
     await xpage.reload();
