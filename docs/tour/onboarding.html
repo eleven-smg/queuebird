@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Queuebird — guided tour</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #05080d;
+    --panel: #0d131b;
+    --panel-2: #111a24;
+    --line: #1e2b38;
+    --text: #e7edf3;
+    --muted: #94a3b3;
+    --accent: #7cc4ff;
+    --accent-ink: #04202f;
+    --warn: #ffd479;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; min-height: 100vh; }
+  a { color: var(--accent); }
+  code { font: 13px ui-monospace, SFMono-Regular, Consolas, monospace; color: #cfe6ff; }
+  .top {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 14px 22px; border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; background: rgba(5, 8, 13, 0.94); backdrop-filter: blur(6px); z-index: 20;
+  }
+  .brand { font-weight: 700; letter-spacing: 0.4px; }
+  .brand span { color: var(--muted); font-weight: 400; margin-left: 8px; letter-spacing: 0; }
+  .grow { flex: 1 1 auto; }
+  .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+  button.nav {
+    font: inherit; color: var(--text); background: var(--panel-2);
+    border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer;
+  }
+  button.nav:hover { border-color: #2f4457; }
+  button.nav:disabled { opacity: 0.45; cursor: default; }
+  button.nav.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .toc { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 22px; border-bottom: 1px solid var(--line); }
+  .toc button {
+    font: inherit; font-size: 13px; color: var(--muted); background: transparent;
+    border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; cursor: pointer;
+  }
+  .toc button[aria-current="true"] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+  main { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr); gap: 22px; padding: 22px; align-items: start; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  .stage { position: relative; border: 1px solid var(--line); border-radius: 14px; background: #000; }
+  .frame { position: relative; }
+  .frame img { display: block; width: 100%; height: auto; border-radius: 13px 13px 0 0; }
+  .box {
+    position: absolute; border: 2px solid rgba(124, 196, 255, 0.95); border-radius: 9px;
+    background: rgba(124, 196, 255, 0.10);
+    box-shadow: 0 0 0 3px rgba(124, 196, 255, 0.16), 0 0 22px rgba(124, 196, 255, 0.22);
+    pointer-events: none;
+  }
+  .badge {
+    position: absolute; left: 0; top: 0; transform: translate(-50%, calc(-100% - 8px));
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--accent); color: var(--accent-ink);
+    border: 2px solid #031018;
+    font: 700 15px/29px system-ui, sans-serif; text-align: center;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+  }
+  .box.below .badge { top: 100%; transform: translate(-50%, 8px); }
+  .box.left .badge { top: 50%; transform: translate(calc(-100% - 8px), -50%); }
+  .box.in .badge { left: auto; right: 6px; top: 6px; transform: none; }
+  .caption { padding: 10px 16px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); background: var(--panel); }
+  .panel { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 20px 22px; position: sticky; top: 84px; }
+  @media (max-width: 1000px) { .panel { position: static; } }
+  .kicker { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; margin: 0 0 6px; }
+  h1 { font-size: 25px; margin: 0 0 10px; line-height: 1.2; }
+  .lead { margin: 0 0 16px; color: #cdd8e3; }
+  ol.points { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; }
+  ol.points li { display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: start; }
+  ol.points .num {
+    width: 30px; height: 30px; border-radius: 50%; background: rgba(124, 196, 255, 0.14);
+    border: 1px solid rgba(124, 196, 255, 0.45); color: var(--accent);
+    font-weight: 700; font-size: 14px; line-height: 28px; text-align: center;
+  }
+  ol.points b { display: block; }
+  .note {
+    margin: 18px 0 0; padding: 12px 14px; border-radius: 10px;
+    border: 1px solid #3a2f14; background: #1b1508; color: #f0dfb4; font-size: 13.5px;
+  }
+  .note strong { color: var(--warn); }
+  .foot { display: flex; gap: 10px; align-items: center; margin-top: 20px; }
+  .dots { display: flex; gap: 6px; flex: 1; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; background: #2a3a49; }
+  .dots i.on { background: var(--accent); }
+  footer { padding: 8px 22px 40px; color: var(--muted); font-size: 12.5px; }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Queuebird <span>guided tour</span></div>
+  <div class="grow"></div>
+  <span class="count" id="count">Step 1 of 13</span>
+  <button class="nav" id="prev" type="button">Back</button>
+  <button class="nav primary" id="next" type="button">Next</button>
+</header>
+
+<nav class="toc" id="toc" aria-label="Tour steps"></nav>
+
+<main>
+  <section class="stage">
+    <div class="frame" id="frame">
+      <img id="shot" alt="" width="1280" height="1061">
+    </div>
+    <p class="caption" id="caption"></p>
+  </section>
+
+  <aside class="panel" aria-live="polite">
+    <p class="kicker" id="kicker"></p>
+    <h1 id="title"></h1>
+    <p class="lead" id="lead"></p>
+    <ol class="points" id="points"></ol>
+    <p class="note" id="note" hidden></p>
+    <div class="foot">
+      <div class="dots" id="dots"></div>
+      <button class="nav" id="prev2" type="button">Back</button>
+      <button class="nav primary" id="next2" type="button">Next</button>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  Screenshots are from the packaged extension v0.18.2 loaded in Chrome 158 on 2026-12-02, with a local demo profile.
+  Nothing in these screens posted to X. Keyboard: <kbd>←</kbd> <kbd>→</kbd> to move, <kbd>Home</kbd> <kbd>End</kbd> to jump.
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  // Each pin is [number, x%, y%, width%, height%] measured from the live dashboard
+  // at 1280px wide, so the highlight box sits exactly over the real control.
+  var STEPS = [
+    {
+      id: '01-open',
+      img: 'img/01-open.png',
+      kicker: 'Start here',
+      title: 'One tab, seven workspaces',
+      lead: 'Click the Queuebird toolbar button, or the Queuebird chip on x.com, to open the dashboard. Every workspace works the same way: build a preview first, then take one explicit action.',
+      pins: [
+        [1, 1.88, 9.58, 17.5, 34.07, 'Workspaces', 'Accounts, Sources, Library, Plan, Publish, Cleanup, Settings. One is shown at a time; the current one is highlighted.', 'in'],
+        [2, 40.77, 1.51, 4.77, 4.24, 'Status strip', 'Acting account, dry-run, queued, next slot, then <i>N stored keys</i> on the right. Queued and next slot read the shared queue record, while the Library and Plan keep their own records, so both usually stay at 0 / not planned here.', 'left']
+      ],
+      caption: 'The Accounts workspace as it opens. The strip is the same on every workspace.',
+      note: 'Dry-run is locked <strong>on</strong> in this build. Live scheduling is a separate, per-run decision on the Publish workspace.'
+    },
+    {
+      id: '02-accounts',
+      img: 'img/02-accounts.png',
+      kicker: 'Workspace 1',
+      title: 'Accounts: who is acting',
+      lead: 'Queuebird keeps one local profile book. A profile is a name, a timezone and daily limits, stored in this browser only. It does not sign you in and it never reads your X profile.',
+      pins: [
+        [1, 23.8, 37.37, 17.01, 6.03, 'Acting as', 'Switches the active profile. Library records, warm-up plans and previews are kept per handle.'],
+        [2, 60.31, 37.37, 17.01, 6.03, 'Handle shown on the X tab', 'The identity gate. Type the handle you expect the open X tab to show. Publish and Cleanup refuse to run until this matches the handle the page actually displays.'],
+        [3, 24.79, 53.61, 15.49, 2.34, 'Profile summary', 'Warm-up stage, status, timezone and daily post cap for the selected profile.']
+      ],
+      caption: 'Add profile only writes locally; Refresh profile re-reads the local book.',
+      note: 'If this field is empty or wrong, the Publish and Cleanup actions stay blocked. That is the guard working, not a bug.'
+    },
+    {
+      id: '03-warmup',
+      img: 'img/03-warmup.png',
+      kicker: 'Accounts · detail',
+      title: 'Warm-up plan',
+      lead: 'A per-day allowance for a new account: posts, replies and follows. Open <b>Warm-up plan</b> on the Accounts workspace to edit it.',
+      pins: [
+        [1, 23.8, 51.93, 70.57, 7.44, 'Days', 'One line per day: <code>posts,replies,follows</code>. The example is 5,3,1 then 8,5,2 then 12,8,3.'],
+        [2, 23.8, 60.23, 8.22, 3.14, 'Save plan / Export CSV', 'Saving stores the plan locally for the active profile. Export writes a CSV of the plan and its check-offs.'],
+        [3, 60.39, 67.27, 15.2, 1.77, 'Day status', 'Day number, risk level and what is left today, capped by the profile limits. Record post / reply / follow is a manual check-off for activity you did by hand.']
+      ],
+      caption: 'Nothing here is posted or followed; it is bookkeeping only.',
+      note: 'The check-offs are manual on purpose. Queuebird does not count your real X activity, so do not treat the remaining numbers as live truth.'
+    },
+    {
+      id: '04-guardrails',
+      img: 'img/04-guardrails.png',
+      kicker: 'Accounts · detail',
+      title: 'Guardrails',
+      lead: 'The rate-limit policy the tool would apply, plus a dry preview of a single decision. It cannot raise a cap and it records nothing.',
+      pins: [
+        [1, 23.85, 57.2, 70.47, 10.96, 'Effective policy', 'Per day, per run, hard ceiling and spacing for posts, likes, cleanup and harvest, with the circuit breaker state underneath.'],
+        [2, 23.8, 70.92, 70.57, 17.51, 'Check one more', 'Pick an action, enter what you already used today and this run, minutes since the last action and recent failures. The answer is allow or deny with a reason.']
+      ],
+      caption: 'A preview of the rate-limit module, not a live counter.',
+      note: 'The table shows the policy; this build does not enforce the caps automatically yet. Treat it as a planning aid.'
+    },
+    {
+      id: '05-sources',
+      img: 'img/05-sources.png',
+      kicker: 'Workspace 2',
+      title: 'Sources: collect what you already see',
+      lead: 'Harvesting is read-only. Queuebird reads the posts already rendered in your open x.com tab, up to 50 per run, and stores them in the Library. It never clicks, likes or follows.',
+      pins: [
+        [1, 25.1, 34.49, 13.92, 5.79, 'Harvest open X tab', 'Reads the rendered posts in the active X tab. Duplicates are counted and skipped; unresolvable links are reported, not hidden.'],
+        [2, 23.8, 45.63, 17.24, 12.1, 'Where to harvest from', 'Home timeline, Bookmarks, Likes (opt in by opening the page) or any search or list that renders posts.']
+      ],
+      caption: 'Open x.com in another tab, scroll to what you want, then press Harvest.',
+      note: 'If the X tab has no posts on screen (or you are on a settings page), the run reports zero. Scroll the timeline first.'
+    },
+    {
+      id: '06-library',
+      img: 'img/06-library.png',
+      kicker: 'Workspace 3',
+      title: 'Library: the collected posts',
+      lead: 'Every harvested post lands here with its availability and used state. Availability stays <i>unknown</i> until it is verified; unknown items are never removed or scheduled automatically.',
+      pins: [
+        [1, 25.1, 26.34, 15.54, 4.23, 'Send available to Plan', 'Fills the Plan textarea with the unused, non-dead ids. Local only; nothing is scheduled by this click.'],
+        [2, 23.8, 46, 71.77, 6.31, 'Filters', 'Filter by availability, media (video / photo / none), used state, or search author, text and id.'],
+        [3, 23.85, 61.27, 71.67, 23.28, 'Rows', 'Each row shows author, text, media, availability and used. Mark used / Mark unused flips the flag; Remove deletes that one item from the local library.']
+      ],
+      caption: 'Counts above the filters: collected, available, unknown, used. Clear library asks for a second click.',
+      note: 'Media is read from the rendered page. A video that no longer loads is marked unavailable, not deleted, so you can decide.'
+    },
+    {
+      id: '07-plan',
+      img: 'img/07-plan.png',
+      kicker: 'Workspace 4',
+      title: 'Plan: preview a schedule',
+      lead: 'Paste status ids, choose timing, and Queuebird shows the exact slots it would use. It is a preview: no post is created and no X dialog opens.',
+      pins: [
+        [1, 25.1, 23.04, 10.64, 3.7, 'Build preview', 'Resolves the ids into slots. Every timing change marks the preview stale until you build it again.'],
+        [2, 23.8, 32.31, 71.77, 8.75, 'Status ids', 'One per line. Append <code>,unavailable</code> to a known-dead post and it is skipped, never scheduled.'],
+        [3, 23.8, 48.18, 42.5, 38.28, 'Preview slots', 'Slots, days, skipped and conflicts, then a day / time / post table in the profile timezone.']
+      ],
+      caption: 'Timing (collapsed below) holds the preset, window, gap, cap, timezone, spread and shuffle seed.',
+      note: 'The same shuffle seed always gives the same order, so a preview can be reproduced exactly.'
+    },
+    {
+      id: '08-publish',
+      img: 'img/08-publish.png',
+      kicker: 'Workspace 5',
+      title: 'Publish: build the exact payload',
+      lead: 'Caption, link and a wall-clock time in the profile timezone. Build preview shows the payload that would be typed into X: the caption plus the link, and the exact scheduled time.',
+      pins: [
+        [1, 25.1, 19.82, 10.64, 3.18, 'Build preview', 'Refuses a link that is not an absolute http(s) URL, and marks the preview stale the moment the draft changes.'],
+        [2, 23.8, 43.92, 71.77, 1.57, 'Identity line', 'Says which handle is acting and confirms the X tab shows the same one. "No active profile" or a mismatch blocks live.'],
+        [3, 23.8, 65.27, 42.5, 11.42, 'Next post preview', 'The badge, the handle, the formatted time, the body and the link. Building a preview posts nothing.']
+      ],
+      caption: 'A built preview, before any live step.',
+      note: 'The header still reads <strong>Dry-run on</strong>: that is the build-wide state. Live is a separate per-run action in the panel directly above the preview card.'
+    },
+    {
+      id: '09-publish-live',
+      img: 'img/09-publish-live.png',
+      kicker: 'Workspace 5 · live',
+      title: 'Publish live: one guarded attempt',
+      lead: 'Live turns the preview into a real X action. It is enabled only when four things are true: a profile is active, the X tab shows that handle, a fresh preview is built, and you tick the confirmation.',
+      pins: [
+        [1, 24.11, 54.22, 1.44, 1.33, 'Confirmation', '"I understand this will schedule a post on X from the confirmed account." Unticked means the live button stays disabled.', 'left'],
+        [2, 23.8, 58.49, 10.29, 3.18, 'Schedule live', 'Types the text into the open composer, opens X\'s native scheduler, picks the day, sets the time, reads the "Will send on …" chip, then clicks Schedule once.', 'left'],
+        [3, 23.8, 62.54, 71.77, 1.57, 'Live note', 'Reports the result, including the chip text and any rounding. It never retries after a possible submit: reload the X tab before another attempt.', 'left']
+      ],
+      caption: 'Confirm plus a fresh preview = "Ready: one live attempt for @alice."',
+      note: 'X\'s picker only offers 15-minute steps, so a time like 10:07 is scheduled at the nearest slot. Queuebird reads X\'s own chip and tells you the rounded time instead of claiming the minute you typed.'
+    },
+    {
+      id: '10-cleanup',
+      img: 'img/10-cleanup.png',
+      kicker: 'Workspace 6',
+      title: 'Cleanup: preview before anything else',
+      lead: 'Paste a scan result and Queuebird splits it into actionable and blocked items. In this build Cleanup is a dry run: nothing is unliked, unbookmarked or deleted.',
+      pins: [
+        [1, 25.1, 26.83, 15.98, 4.31, 'Preview affected items', 'Reads one item per line: <code>id,kind,proof-date</code>, where kind is unlike, unbookmark or delete.'],
+        [2, 23.8, 58.23, 42.5, 26.01, 'Cleanup preview', 'Mode, actionable, blocked and next item. An empty proof date means the save is unverified, so that line is blocked and never actioned.']
+      ],
+      caption: 'One verified save and one unverified save in the same paste.',
+      note: 'The Unlike and Unbookmark buttons are deliberately disabled: execution is not wired in this build, and unknown items are never removed automatically.'
+    },
+    {
+      id: '11-settings',
+      img: 'img/11-settings.png',
+      kicker: 'Workspace 7',
+      title: 'Settings: diagnostics and backups',
+      lead: 'Local facts about this install, plus two different downloads that you should not confuse.',
+      pins: [
+        [1, 25.1, 32.65, 15.58, 5.48, 'Download diagnostics', 'A JSON with the version, hydration state, storage key <i>names</i> and counts, profile count, active handle and a value-free log summary. No stored values, no captions, no links.']
+      ],
+      caption: 'Version, channel, storage keys, dry-run, active profile and timezone.',
+      note: 'A backup is different: it contains your stored values, so keep it private. Diagnostics is the safe file to share when something goes wrong.'
+    },
+    {
+      id: '12-activity',
+      img: 'img/12-activity.png',
+      kicker: 'Settings · detail',
+      title: 'Recent activity and backup/restore',
+      lead: 'A local audit of dashboard changes, and the way to move a profile book between browsers.',
+      pins: [
+        [1, 23.8, 63.4, 71.77, 2.38, 'Recent activity', 'Profile add, select, edit and import, plus warm-up save and check-off. No captions, links or credentials are recorded.'],
+        [2, 23.8, 67.1, 10.24, 4.84, 'Clear activity', 'Empties the local log. It does not touch profiles, plans or the library.']
+      ],
+      caption: 'Backup and restore sit just below, folded away.',
+      note: 'Restore validates the whole file before writing and replaces matching keys at their current revision. A bad file writes nothing.'
+    },
+    {
+      id: '13-x-chip',
+      img: 'img/13-x-chip.png',
+      kicker: 'On x.com',
+      title: 'The Queuebird chip',
+      lead: 'On x.com and twitter.com the extension adds one control: a small Queuebird pill fixed to the bottom-right of the page. It is a launcher, not an action.',
+      pins: [
+        [1, 90.7, 93.6, 7.0, 4.0, 'Queuebird chip', 'Click it (or press Enter on it) to open the dashboard in a tab. It never touches the composer, the queue or the account.']
+      ],
+      caption: 'The chip on a real x.com page. It appears whether or not you are signed in.',
+      note: 'Live publishing needs a signed-in X tab with the post composer reachable. The chip is how you get to the dashboard from X without using the toolbar.'
+    }
+  ];
+
+  var index = 0;
+  var shot = document.getElementById('shot');
+  var frame = document.getElementById('frame');
+  var toc = document.getElementById('toc');
+  var count = document.getElementById('count');
+  var dots = document.getElementById('dots');
+  var points = document.getElementById('points');
+  var note = document.getElementById('note');
+
+  STEPS.forEach(function (step, i) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = (i + 1) + '. ' + step.title.split(':')[0];
+    b.addEventListener('click', function () { go(i); });
+    toc.appendChild(b);
+    dots.appendChild(document.createElement('i'));
+  });
+
+  function go(next) {
+    index = Math.max(0, Math.min(STEPS.length - 1, next));
+    var step = STEPS[index];
+
+    shot.src = step.img;
+    shot.alt = step.title;
+    document.getElementById('kicker').textContent = step.kicker;
+    document.getElementById('title').textContent = step.title;
+    document.getElementById('lead').innerHTML = step.lead;
+    document.getElementById('caption').textContent = step.caption;
+
+    Array.prototype.forEach.call(frame.querySelectorAll('.box'), function (b) { b.remove(); });
+    points.innerHTML = '';
+
+    step.pins.forEach(function (pin) {
+      var box = document.createElement('div');
+      box.className = 'box' + (pin[7] ? ' ' + pin[7] : '');
+      box.style.left = pin[1] + '%';
+      box.style.top = pin[2] + '%';
+      box.style.width = pin[3] + '%';
+      box.style.height = pin[4] + '%';
+      var badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = pin[0];
+      box.appendChild(badge);
+      frame.appendChild(box);
+
+      var li = document.createElement('li');
+      li.innerHTML = '<span class="num">' + pin[0] + '</span><span><b>' + pin[5] + '</b>' + pin[6] + '</span>';
+      points.appendChild(li);
+    });
+
+    note.hidden = !step.note;
+    note.innerHTML = step.note || '';
+
+    count.textContent = 'Step ' + (index + 1) + ' of ' + STEPS.length;
+    Array.prototype.forEach.call(toc.children, function (b, i) {
+      if (i === index) b.setAttribute('aria-current', 'true');
+      else b.removeAttribute('aria-current');
+    });
+    Array.prototype.forEach.call(dots.children, function (d, i) {
+      d.className = i === index ? 'on' : '';
+    });
+
+    ['prev', 'prev2'].forEach(function (id) { document.getElementById(id).disabled = index === 0; });
+    ['next', 'next2'].forEach(function (id) { document.getElementById(id).disabled = index === STEPS.length - 1; });
+    window.scrollTo(0, 0);
+  }
+
+  ['prev', 'prev2'].forEach(function (id) {
+    document.getElementById(id).addEventListener('click', function () { go(index - 1); });
+  });
+  ['next', 'next2'].forEach(function (id) {
+    document.getElementById(id).addEventListener('click', function () { go(index + 1); });
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.target && /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;
+    if (event.key === 'ArrowRight') { event.preventDefault(); go(index + 1); }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); go(index - 1); }
+    if (event.key === 'Home') { event.preventDefault(); go(0); }
+    if (event.key === 'End') { event.preventDefault(); go(STEPS.length - 1); }
+  });
+
+  var byId = STEPS.findIndex(function (s) { return s.id === window.location.hash.replace('#', ''); });
+  go(byId === -1 ? 0 : byId);
+})();
+</script>
+</body>
+</html>

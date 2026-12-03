@@ -1,6 +1,6 @@
 # Project status
 
-**Snapshot:** 2026-12-02 · `main` at the `v0.18.2` tag · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
+**Snapshot:** 2026-12-03 · `main` after the `v0.18.2` tag · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
 
 This document is the maintainer view. It is deliberately short. The test matrix
 and the legacy issue queue remain as history, not as the current plan.
@@ -17,7 +17,7 @@ and the legacy issue queue remain as history, not as the current plan.
 | Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
 | CI | `verify` required on `main`, about 10 s | `.github/workflows/ci.yml` |
 | Release | Tag-triggered release workflow, changelog and a panel version readout; `v0.14.0` through `v0.18.2` published | #89 |
-| Live publish | One live scheduled post created and deleted on `@winniegoonx`; a submit re-render race found there and fixed in 0.18.2 | #191, `docs/LIVE-PUBLISH-CHECK-2026-12-02.md` |
+| Live publish | One live scheduled post created and deleted on `@winniegoonx`; the submit re-render race found there is fixed in 0.18.2. The packaged extension also completed dashboard → worker → content script on the X fixture | #191, `docs/LIVE-PUBLISH-CHECK-2026-12-02.md`, `docs/PACKAGED-E2E-2026-12-02.md` |
 | License | MIT | `LICENSE` (#113) |
 | Backlog | 13 trackers + #30; 59 legacy issues closed as superseded (#99) | `docs/LEGACY-MAP.md` |
 | Board | *Queuebird* (project #1) with milestones M0–M7 | GitHub Projects |
@@ -57,7 +57,7 @@ This distinction caused most of the existing backlog.
 
 | Claim | Reality |
 |---|---|
-| "Live posting works" | One scheduled post was inserted, scheduled, verified once in Unsent Posts and deleted on 2026-12-01. Nothing was published. The extension now has a guarded live path behind an explicit per-run opt-in; it is fixture-tested but not yet accepted on live X (#191). The userscript blocks live scheduling (#96). |
+| "Live posting works" | One scheduled post was inserted, scheduled, verified once in Unsent Posts and deleted on 2026-12-01. Nothing was published. The extension now has a guarded live path behind an explicit per-run opt-in; it is fixture-tested and the packaged extension completed the dashboard → worker → content script path on the X fixture (`docs/PACKAGED-E2E-2026-12-02.md`), but it is not yet accepted on live X (#191). The userscript blocks live scheduling (#96). |
 | "Dead links are pruned" | No confirmed-dead classifier. Article text is no longer treated as evidence, and a failed lookup does not establish deletion. |
 | "Timezone is WAT" | Planning converts in the profile IANA zone. The live picker showed `GMT+1` and the selected instant read back correctly once (2026-12-01). |
 | "Multi-account safe" | Key scoping exists in source; the dashboard adds and switches stored profiles, and publish and cleanup previews are blocked until the detected handle matches the active profile. Real X account switching is untested. |
@@ -135,18 +135,22 @@ Consequences:
    code plus the generated core bundle.
 5. Done: the dashboard shell and Accounts workspace (#93, #94), the warm-up
    plan editor (#95), the publish preview (#96) and the guarded live path
-   (#191, fixture only), the cleanup preview (#97), the Plan workspace preview
-   with optional spread, Settings diagnostics, backup/restore and the local
-   activity log (#93), the read-only Sources harvest and Library table in the
-   extension (#93) and the release workflow with tags through `v0.18.1` (#89).
-   Next: live X acceptance (#191), rate-limit wiring (#95) and scan persistence
-   and execution (#97).
+   (#191, fixture and packaged E2E), the cleanup preview (#97), the Plan
+   workspace preview with optional spread, Settings diagnostics,
+   backup/restore and the local activity log (#93), the read-only Sources
+   harvest and Library table in the extension (#93) and the release workflow
+   with tags through `v0.18.2` (#89). The guided tour
+   (`docs/tour/onboarding.html`) and the feature guide (`docs/FEATURE-GUIDE.md`)
+   document every wired control. Next: live X acceptance (#191), rate-limit
+   wiring (#95) and scan persistence and execution (#97).
 
 `core/selectors.js` and the live composer/picker were checked against a
 signed-in X session on 2026-12-01 (`docs/LIVE-X-PROBE-2026-12-01.md`,
 `docs/LIVE-PUBLISH-CHECK-2026-12-01.md`). Composer insertion and submit
-detection worked once. The extension now has a guarded adapter for that contract,
-proven on a fixture; a live extension run is still required before calling it
+detection worked once. The packaged extension then completed the same
+dashboard → worker → content script path on the X fixture
+(`docs/PACKAGED-E2E-2026-12-02.md`), including the 0.18.2 late-submit race and
+the identity refusal. A live extension run is still required before calling it
 shipped (#191), and multi-account switching stays unverified.
 
 ## 8. How we work

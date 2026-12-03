@@ -1,0 +1,277 @@
+{
+ "01-open": {
+  "title": "One tab, seven workspaces",
+  "height": 1061,
+  "items": [
+   {
+    "sel": ".rail",
+    "x": 1.88,
+    "y": 9.58,
+    "w": 17.5,
+    "h": 34.07
+   },
+   {
+    "sel": "[data-status=\"account\"]",
+    "x": 40.77,
+    "y": 1.51,
+    "w": 4.77,
+    "h": 4.24
+   }
+  ]
+ },
+ "02-accounts": {
+  "title": "Accounts",
+  "height": 1061,
+  "items": [
+   {
+    "sel": "[data-profile-select]",
+    "x": 23.8,
+    "y": 37.37,
+    "w": 17.01,
+    "h": 6.03
+   },
+   {
+    "sel": "[data-publish-identity]",
+    "x": 60.31,
+    "y": 37.37,
+    "w": 17.01,
+    "h": 6.03
+   },
+   {
+    "sel": "[data-profile=\"stage\"]",
+    "x": 24.79,
+    "y": 53.61,
+    "w": 15.49,
+    "h": 2.34
+   }
+  ]
+ },
+ "03-warmup": {
+  "title": "Warm-up plan",
+  "height": 1400,
+  "items": [
+   {
+    "sel": "[data-warmup-days]",
+    "x": 23.8,
+    "y": 51.93,
+    "w": 70.57,
+    "h": 7.44
+   },
+   {
+    "sel": "[data-warmup-save]",
+    "x": 23.8,
+    "y": 60.23,
+    "w": 8.22,
+    "h": 3.14
+   },
+   {
+    "sel": "[data-warmup=\"posts\"]",
+    "x": 60.39,
+    "y": 67.27,
+    "w": 15.2,
+    "h": 1.77
+   }
+  ]
+ },
+ "04-guardrails": {
+  "title": "Guardrails",
+  "height": 1400,
+  "items": [
+   {
+    "sel": "[data-guardrails-rows]",
+    "x": 23.85,
+    "y": 57.2,
+    "w": 70.47,
+    "h": 10.96
+   },
+   {
+    "sel": "[data-guardrails-check]",
+    "x": 23.8,
+    "y": 70.92,
+    "w": 70.57,
+    "h": 17.51
+   }
+  ]
+ },
+ "05-sources": {
+  "title": "Sources",
+  "height": 760,
+  "items": [
+   {
+    "sel": "[data-harvest-run]",
+    "x": 25.1,
+    "y": 34.49,
+    "w": 13.92,
+    "h": 5.79
+   },
+   {
+    "sel": ".source-card",
+    "x": 23.8,
+    "y": 45.63,
+    "w": 17.24,
+    "h": 12.1
+   }
+  ]
+ },
+ "06-library": {
+  "title": "Library",
+  "height": 1041,
+  "items": [
+   {
+    "sel": "[data-library-to-plan]",
+    "x": 25.1,
+    "y": 26.34,
+    "w": 15.54,
+    "h": 4.23
+   },
+   {
+    "sel": "[data-library-filters]",
+    "x": 23.8,
+    "y": 46,
+    "w": 71.77,
+    "h": 6.31
+   },
+   {
+    "sel": "[data-library-rows]",
+    "x": 23.85,
+    "y": 61.27,
+    "w": 71.67,
+    "h": 23.28
+   }
+  ]
+ },
+ "07-plan": {
+  "title": "Plan",
+  "height": 1190,
+  "items": [
+   {
+    "sel": "[data-plan-build]",
+    "x": 25.1,
+    "y": 23.04,
+    "w": 10.64,
+    "h": 3.7
+   },
+   {
+    "sel": "[data-plan-items]",
+    "x": 23.8,
+    "y": 32.31,
+    "w": 71.77,
+    "h": 8.75
+   },
+   {
+    "sel": "[data-plan-card]",
+    "x": 23.8,
+    "y": 48.18,
+    "w": 42.5,
+    "h": 38.28
+   }
+  ]
+ },
+ "08-publish": {
+  "title": "Publish",
+  "height": 1383,
+  "items": [
+   {
+    "sel": "[data-publish-preview]",
+    "x": 25.1,
+    "y": 19.82,
+    "w": 10.64,
+    "h": 3.18
+   },
+   {
+    "sel": "#publish-identity",
+    "x": 23.8,
+    "y": 43.92,
+    "w": 71.77,
+    "h": 1.57
+   },
+   {
+    "sel": "[data-publish-card]",
+    "x": 23.8,
+    "y": 65.27,
+    "w": 42.5,
+    "h": 11.42
+   }
+  ]
+ },
+ "09-publish-live": {
+  "title": "Publish live",
+  "height": 1383,
+  "items": [
+   {
+    "sel": "[data-publish-live-confirm]",
+    "x": 24.11,
+    "y": 54.22,
+    "w": 1.44,
+    "h": 1.33
+   },
+   {
+    "sel": "[data-publish-live]",
+    "x": 23.8,
+    "y": 58.49,
+    "w": 10.29,
+    "h": 3.18
+   },
+   {
+    "sel": "#publish-live-note",
+    "x": 23.8,
+    "y": 62.54,
+    "w": 71.77,
+    "h": 1.57
+   }
+  ]
+ },
+ "10-cleanup": {
+  "title": "Cleanup",
+  "height": 1022,
+  "items": [
+   {
+    "sel": "[data-cleanup-preview]",
+    "x": 25.1,
+    "y": 26.83,
+    "w": 15.98,
+    "h": 4.31
+   },
+   {
+    "sel": "[data-cleanup-card]",
+    "x": 23.8,
+    "y": 58.23,
+    "w": 42.5,
+    "h": 26.01
+   }
+  ]
+ },
+ "11-settings": {
+  "title": "Settings",
+  "height": 803,
+  "items": [
+   {
+    "sel": "[data-settings-diagnostics]",
+    "x": 25.1,
+    "y": 32.65,
+    "w": 15.58,
+    "h": 5.48
+   }
+  ]
+ },
+ "12-activity": {
+  "title": "Recent activity",
+  "height": 910,
+  "items": [
+   {
+    "sel": "[data-audit-list]",
+    "x": 23.8,
+    "y": 63.4,
+    "w": 71.77,
+    "h": 2.38
+   },
+   {
+    "sel": "[data-audit-clear]",
+    "x": 23.8,
+    "y": 67.1,
+    "w": 10.24,
+    "h": 4.84
+   }
+  ]
+ }
+}

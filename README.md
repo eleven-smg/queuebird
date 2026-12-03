@@ -17,6 +17,15 @@ Formerly `x-bulk-scheduler`. The repository was renamed in M0; old GitHub URLs
 redirect. The userscript filename is intentionally unchanged so installed copies
 keep auto-updating.
 
+## Start here
+
+- [Guided tour](docs/tour/onboarding.html) — 13 screenshots with numbered
+  callouts, open it in a browser.
+- [Feature guide](docs/FEATURE-GUIDE.md) — every control, what it means and how
+  to use it.
+- [Project status](docs/PROJECT-STATUS.md) and
+  [roadmap](docs/ROADMAP.md) — what is verified versus claimed.
+
 ## Safety
 
 - Dry-run is the default. Nothing is posted, liked or removed until you switch

@@ -9,6 +9,24 @@ not tagged yet; a released section is what users actually have.
 
 ## [Unreleased]
 
+### Added
+
+- A 13-step guided tour at `docs/tour/onboarding.html`, built from screenshots
+  of the packaged `v0.18.2` extension with measured highlight boxes. It covers
+  every workspace and the Queuebird chip, and works offline with no build step.
+- `docs/FEATURE-GUIDE.md`, a practical guide to every wired control: what it
+  means, how to use it, and what is local versus what touches X.
+- `docs/PACKAGED-E2E-2026-12-02.md`, recording the packaged extension in Chrome
+  158: dashboard → worker → content script on the X fixture, one guarded live
+  attempt, the 0.18.2 late-submit race, and the identity refusal.
+
+### Changed
+
+- The dashboard no longer claims live posting is unwired. The Publish
+  **Advanced** section explains that live is a single guarded attempt (its
+  Stop run button is disabled), and **About this build** describes the guarded
+  live opt-in instead of "dry-run only".
+
 ## [0.18.2] - 2026-12-02
 
 ### Fixed

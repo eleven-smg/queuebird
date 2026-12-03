@@ -5,6 +5,10 @@
 in the experimental `0.13.1-test.*` packages, and every capability that is planned.
 This is the baseline for the next feature list. It is a map, not a promise.
 
+> For the shipped extension's controls and how to use them, see
+> [`FEATURE-GUIDE.md`](FEATURE-GUIDE.md). This file is the wider, historical
+> capability map across the userscript, the extension and planned work.
+
 ## How to read this
 
 | Status | Meaning |

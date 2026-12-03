@@ -480,13 +480,9 @@
 
         <details class="advanced">
           <summary>Advanced</summary>
-          <fieldset>
-            <legend>Live mode</legend>
-            <label class="choice"><input type="checkbox" disabled> Enable live mode</label>
-            <p class="note">Live mode needs the in-page confirmation panel. This build does not perform any action.</p>
-          </fieldset>
+          <p class="note">Live is a single guarded attempt, so there is no long-running job to stop. The control below is disabled in this build.</p>
           <div class="button-row">
-            <button class="button button-secondary" type="button">Stop run</button>
+            <button class="button button-secondary" type="button" disabled>Stop run</button>
           </div>
         </details>
       </section>
@@ -602,7 +598,7 @@
 
         <details class="advanced">
           <summary>About this build</summary>
-          <p class="note">The extension is unpacked and dry-run only. Live posting is not wired in this build. The activity log and backup are local to this browser profile.</p>
+          <p class="note">The extension is unpacked. Dry-run is the default; live scheduling is a separate, per-run opt-in on the Publish workspace. The activity log and backup stay in this browser profile.</p>
         </details>
       </section>
     </main>
