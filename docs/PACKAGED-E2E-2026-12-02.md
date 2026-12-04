@@ -136,16 +136,18 @@ confirmed handle.
 **Does not prove**
 
 - live acceptance on the real X site with a signed-in account (the page was a
-  fixture);
+  fixture); this was covered separately on 2026-12-04
+  (`docs/LIVE-PUBLISH-CHECK-2026-12-04.md`);
 - account switching on X;
 - harvest against live X;
 - cleanup execution (disabled by design);
 - behaviour under X UI changes beyond the selectors and contract already
   covered by `core/selectors.js` and the fixture.
 
-A live signed-in run still needs the unpacked extension loaded in the user's own
-Chrome, or that Chrome restarted with extension debugging. Neither can be done
-unattended.
+A live signed-in run through the packaged extension was recorded on 2026-12-04:
+[`docs/LIVE-PUBLISH-CHECK-2026-12-04.md`](LIVE-PUBLISH-CHECK-2026-12-04.md).
+It scheduled a real post that X's own scheduled list confirmed, and it found a
+false success on short-lead times that is still open.
 
 ## 7. Screenshots
 

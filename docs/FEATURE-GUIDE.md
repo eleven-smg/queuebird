@@ -449,6 +449,10 @@ It does not store credentials, and it does not run while the browser is closed.
 - **Live prerequisites** — a signed-in X tab showing the same handle, an open
   composer, a fresh preview and a ticked confirmation. A stale or unrelated
   x.com tab can make the worker pick the wrong tab; close it first.
+- **Live timezone** — the profile timezone must match the account and browser
+  timezone. A new profile starts on `UTC`, so on a GMT+1 account the picker shows
+  one hour later than requested and the run is refused with
+  `instant-mismatch` until Accounts holds the right zone.
 - **Live rounding** — X's picker rounds to 15 minutes; trust the chip text the
   dashboard reports.
 - **No unattended posting** — every live attempt needs a human click.

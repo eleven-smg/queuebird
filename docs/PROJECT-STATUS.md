@@ -141,17 +141,22 @@ Consequences:
    harvest and Library table in the extension (#93) and the release workflow
    with tags through `v0.18.2` (#89). The guided tour
    (`docs/tour/onboarding.html`) and the feature guide (`docs/FEATURE-GUIDE.md`)
-   document every wired control. Next: live X acceptance (#191), rate-limit
-   wiring (#95) and scan persistence and execution (#97).
+   document every wired control. Live X acceptance through the packaged
+   extension ran on 2026-12-04 (`docs/LIVE-PUBLISH-CHECK-2026-12-04.md`). Next:
+   the false live-success report that run found, rate-limit wiring (#95) and scan
+   persistence and execution (#97).
 
 `core/selectors.js` and the live composer/picker were checked against a
 signed-in X session on 2026-12-01 (`docs/LIVE-X-PROBE-2026-12-01.md`,
-`docs/LIVE-PUBLISH-CHECK-2026-12-01.md`). Composer insertion and submit
+`docs/LIVE-PUBLISH-CHECK-2026-12-02.md`). Composer insertion and submit
 detection worked once. The packaged extension then completed the same
 dashboard → worker → content script path on the X fixture
 (`docs/PACKAGED-E2E-2026-12-02.md`), including the 0.18.2 late-submit race and
-the identity refusal. A live extension run is still required before calling it
-shipped (#191), and multi-account switching stays unverified.
+the identity refusal. On 2026-12-04 the packaged extension ran that same path on
+live X and scheduled a real post that X's own scheduled list confirmed
+(`docs/LIVE-PUBLISH-CHECK-2026-12-04.md`). That run also caught a false success:
+a short-lead attempt reported "submitted once" while X held nothing. Multi-account
+switching stays unverified.
 
 ## 8. How we work
 

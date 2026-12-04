@@ -19,6 +19,9 @@ not tagged yet; a released section is what users actually have.
 - `docs/PACKAGED-E2E-2026-12-02.md`, recording the packaged extension in Chrome
   158: dashboard → worker → content script on the X fixture, one guarded live
   attempt, the 0.18.2 late-submit race, and the identity refusal.
+- `docs/LIVE-PUBLISH-CHECK-2026-12-04.md`, recording the packaged extension on
+  live X: one scheduled post confirmed in X's own scheduled list, the timezone
+  refusal, and the false "submitted once" report on a short-lead time.
 
 ### Changed
 
