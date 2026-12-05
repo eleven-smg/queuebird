@@ -23,6 +23,9 @@ not tagged yet; a released section is what users actually have.
   harvest and the like tool. It delegates every allow/deny to the rate-limit
   module, spaces the steps, holds the tail on the first refusal or a stop, and
   never performs an action itself (10 tests).
+- `browser-smoke/dashboard.cjs`, an optional real-browser check for the local
+  controls of the current rebuild stage: the Sources harvest inputs and the
+  Plan Shuffle ids button, verified end to end in Chromium.
 - `core/wrapper.js`, the wrapper → original resolver for rebuild Stage 1. It
   parses status hrefs, prefers an attribution badge over a single embedded link,
   reads X's free embed data for quotes, retweets and re-shared videos, and builds

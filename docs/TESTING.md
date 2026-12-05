@@ -198,6 +198,15 @@ foreign-draft abort, a content-script identity refusal, a missing confirmation
 and a dry run that leaves the composer alone. The fixture follows the 2026-12-01
 DOM contract but is not live X; the live acceptance run is #191.
 
+`browser-smoke/dashboard.cjs` loads the generated dashboard from `file://`
+without an extension context and checks the local, no-network controls of the
+current rebuild stage: the Sources harvest inputs (`Posts this run` default 50,
+`Scroll for more` and `Continue after saved posts` ticked), and the Plan
+**Shuffle ids** button — it reorders the ids exactly as
+`plan-model.shuffleLines` computes for the seed in the Timing panel, reports the
+seed in the note, refuses a malformed list with its line number without
+changing the text box, and asks for at least two ids.
+
 Install Playwright and axe-core locally without changing the project manifest or
 lockfile, then install Chromium and run the suites explicitly:
 
@@ -209,6 +218,7 @@ node --test browser-smoke/extension.cjs
 node --test browser-smoke/publish-fixture.cjs
 node --test browser-smoke/accessibility.cjs
 node --test browser-smoke/userscript-panel.cjs
+node --test browser-smoke/dashboard.cjs
 ```
 
 Alternatively, point `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` at a compatible local
