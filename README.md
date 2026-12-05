@@ -4,14 +4,19 @@ A Tampermonkey userscript that collects video links from X bookmarks and Likes,
 resolves wrapper posts to the original status, keeps a per-account library, and
 drives X's native scheduler.
 
-> **Status: in restructuring.** The MV3 extension is the primary target. The
-> tested engine lives in `core/` (15 modules, 673 Node tests) with userscript
-> and extension adapters. The extension previews accounts, warm-up, plan,
-> publish, cleanup, diagnostics and a read-only Sources/Library harvest; live X
-> behaviour is still unverified. The single-file userscript is still shipped and
-> auto-updates, but it carries the older monolith. Read
-> [project status](docs/PROJECT-STATUS.md) and [roadmap](docs/ROADMAP.md) before
-> relying on it.
+> **Status: rebuild in progress, not at parity with the original brief.** The
+> MV3 extension is the current target. The tested engine lives in `core/` (15
+> modules, 673 Node tests) with userscript and extension adapters. The extension
+> implements accounts, warm-up previews, a read-only Sources/Library harvest, a
+> plan preview, one-at-a-time live publishing through X's scheduler, a cleanup
+> preview, diagnostics and backup. It does **not** yet implement most of the
+> original mobile-first workflow: batch/session scheduling, next-N harvest with a
+> resume checkpoint, unbookmark-after-schedule, multi-account general queue,
+> captions, communities or analytics. The owner's original asks, recovered
+> verbatim from the earlier Claude chat, are in
+> [the original brief](docs/ORIGINAL-BRIEF.md); the gap sheet is
+> [the requirements audit](docs/REQUIREMENTS-AUDIT.md). The single-file userscript
+> is still shipped and auto-updates, but it carries the older monolith.
 
 Formerly `x-bulk-scheduler`. The repository was renamed in M0; old GitHub URLs
 redirect. The userscript filename is intentionally unchanged so installed copies
@@ -19,6 +24,10 @@ keep auto-updating.
 
 ## Start here
 
+- [Original brief, recovered](docs/ORIGINAL-BRIEF.md) — the owner's original
+  asks in their own words, beside what exists today.
+- [Requirements audit](docs/REQUIREMENTS-AUDIT.md) — the ask → build → verdict
+  sheet, including the contradictions.
 - [Guided tour](docs/tour/onboarding.html) — 13 screenshots with numbered
   callouts, open it in a browser.
 - [Feature guide](docs/FEATURE-GUIDE.md) — every control, what it means and how
@@ -28,10 +37,11 @@ keep auto-updating.
 
 ## Safety
 
-- Dry-run is the default. Nothing is posted, liked or removed until you switch
-  the relevant mode to live.
-- Earlier live tests of this source duplicated composer text and the schedule
-  picker's selected instant is unverified. Do not use it for unattended posting.
+- Dry-run is the default. Nothing is posted, liked or removed until you make the
+  relevant per-run live decision.
+- Live scheduling was verified once on 2026-12-04: one real post, confirmed in
+  X's scheduled list. The same run found a false "submitted once" report on a
+  short-lead time; verify every live result in X before trusting it.
 - The tool only runs while an X tab is open. It is assistive, not a bot farm.
 - Account automation carries a real risk of limits or bans. See
   [safety policy](docs/SAFETY-POLICY.md).
@@ -48,8 +58,9 @@ store-style upload.
 It reads the open X tab read-only, stores a per-profile Library, and previews
 accounts, warm-up, plan, publish, cleanup and diagnostics. Live scheduling is a
 separate per-run opt-in in Publish: it inserts once, verifies the selected time
-and clicks Schedule once, then locks. It is covered by a fixture test but not yet
-accepted against live X, and it never deletes anything.
+and clicks Schedule once, then locks. It scheduled one real post on 2026-12-04
+that X's own scheduled list confirmed; that run also found a false-success case
+on a short-lead time, which is still open. It never deletes anything.
 
 ### Firefox
 
