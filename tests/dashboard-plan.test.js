@@ -5,6 +5,10 @@ const assert = require('node:assert/strict');
 
 const model = require('../extension/dashboard/plan-model.js');
 
+function shuffle(text, seed, authors) {
+  return model.shuffleLines({ text, seed, authors });
+}
+
 const NOW = Date.UTC(2026, 10, 30, 9, 0, 30);
 
 function settings(overrides) {
@@ -222,4 +226,77 @@ test('without a spread request the order is unchanged', () => {
     state.slots.map((slot) => slot.statusId),
     ['1001', '1002', '1003']
   );
+});
+
+test('shuffleLines keeps every line and is reproducible from the seed', () => {
+  const text = '1001\n1002\n1003\n1004\n1005,unavailable';
+  const first = shuffle(text, 7);
+  const second = shuffle(text, 7);
+  assert.equal(first.ok, true);
+  assert.equal(first.reason, model.OK);
+  assert.deepEqual(first.lines, second.lines);
+  assert.equal(first.lines.length, 5);
+  assert.deepEqual(first.lines.slice().sort(), ['1001', '1002', '1003', '1004', '1005,unavailable'].sort());
+  assert.equal(first.text, first.lines.join('\n'));
+  assert.equal(first.seed, 7);
+});
+
+test('shuffleLines pulls same-creator neighbours apart using the Library authors', () => {
+  const text = '101\n102\n103\n104\n105\n106';
+  const authors = {
+    '101': 'creatorA',
+    '102': 'creatorA',
+    '103': 'creatorA',
+    '104': 'creatorB',
+    '105': 'creatorC',
+    '106': 'creatorD',
+  };
+  const result = shuffle(text, 42, authors);
+  assert.equal(result.ok, true);
+  assert.equal(result.adjacentSame, 0);
+});
+
+test('shuffleLines reports unavoidable same-creator neighbours', () => {
+  const result = shuffle('201\n202\n203', 9, { '201': 'a', '202': 'a', '203': 'a' });
+  assert.equal(result.ok, true);
+  assert.equal(result.adjacentSame, 2);
+});
+
+test('shuffleLines refuses a bad list with the same reason as the plan parse', () => {
+  const invalid = shuffle('1001\nnot-an-id\n1003', 1);
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.reason, model.INVALID_ID);
+  assert.equal(invalid.line, 2);
+
+  const malformed = shuffle('1001\n1002,used-up', 1);
+  assert.equal(malformed.ok, false);
+  assert.equal(malformed.reason, model.INVALID_AVAILABILITY);
+  assert.equal(malformed.line, 2);
+});
+
+test('shuffleLines refuses one id and an invalid seed', () => {
+  const one = shuffle('1001', 1);
+  assert.equal(one.ok, false);
+  assert.equal(one.reason, model.TOO_FEW);
+
+  const empty = shuffle('   \n  ', 1);
+  assert.equal(empty.ok, false);
+  assert.equal(empty.reason, model.EMPTY);
+
+  for (const seed of [undefined, null, -1, 1.5, 0x100000000, '7']) {
+    const badSeed = shuffle('1001\n1002', seed);
+    assert.equal(badSeed.ok, false);
+    assert.equal(badSeed.reason, model.INVALID_SEED);
+    assert.equal(badSeed.seed, null);
+  }
+});
+
+test('shuffleLines rebuilds text the plan can parse and preview', () => {
+  const text = '3001\n3002,unavailable\n3003\n3004\n3005';
+  const result = shuffle(text, 3);
+  assert.equal(result.ok, true);
+  const state = build({ text: result.text });
+  assert.equal(state.ok, true);
+  assert.equal(state.summary.slots, 4);
+  assert.equal(state.summary.skipped, 1);
 });

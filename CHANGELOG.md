@@ -16,6 +16,9 @@ not tagged yet; a released section is what users actually have.
   everything already stored instead of re-reading the top of the page. New
   `core/harvest-window.js` makes the selection testable. The live path is
   unit-tested only; the X acceptance run is still pending.
+- **Plan → Shuffle ids**: a seeded free shuffle of the status-id list with
+  same-creator spacing, using the Library's authors. It only reorders the text
+  box; nothing is scheduled. `core/shuffle.js` holds the logic (11 tests).
 - `core/wrapper.js`, the wrapper → original resolver for rebuild Stage 1. It
   parses status hrefs, prefers an attribution badge over a single embedded link,
   reads X's free embed data for quotes, retweets and re-shared videos, and builds

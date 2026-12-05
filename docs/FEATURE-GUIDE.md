@@ -418,16 +418,21 @@ Plan**.
 
 **If you skip it:** the preview has nothing to place.
 
-### 6.2 Build preview / Clear preview — **PREVIEW**
+### 6.2 Build preview / Shuffle ids / Clear preview — **PREVIEW**
 
-**What it is:** the button that computes the timetable.
+**What it is:** the buttons that compute the timetable and reorder the input.
 
-**What it does:** resolves the ids into day and time slots using the timing
-settings. **Clear preview** empties the card. Changing a timing value or an id
-marks an existing preview **stale** until you rebuild.
+**What it does:** **Build preview** resolves the ids into day and time slots
+using the timing settings. **Shuffle ids** reorders the lines with a seeded free
+shuffle, then swaps neighbours from the same creator apart when the Library
+knows the author; it only rewrites the text box and never schedules. **Clear
+preview** empties the card. Changing a timing value or an id marks an existing
+preview **stale** until you rebuild.
 
-**How to use it:** Plan → **Build preview**. Read the card. Rebuild after any
-change.
+**How to use it:** Plan → **Build preview**. Read the card. To spread creators
+out, set **Shuffle seed** under Timing, click **Shuffle ids**, then **Build
+preview**. Shuffle uses the seed; if the seed is missing it uses the current
+time and says which seed it used, so you can repeat it.
 
 **If you skip it:** you are looking at an old timetable that no longer matches
 your settings.
@@ -798,7 +803,7 @@ This is the short version. The full staging, risks and live checks are in
 |---|---|---|
 | Harvest bookmarks/Likes with scrolling, next-N, resume | Scrolling harvest up to 200 with resume from the Library; live check pending | 1 (code) |
 | Unbookmark/unlike during harvest | Not built | 1 |
-| Free shuffle and session spread | Spread preview only | 2 |
+| Free shuffle and session spread | Free shuffle (seed + creator spacing) and spread preview; no session spread yet | 2 |
 | General queue across accounts | Not built (status strip only) | 2, 5 |
 | Timetable with presets, sessions, drip, days ahead | Window/gap/cap preview, no presets | 3 |
 | Batch handoff to X's scheduler | One post per click | 3 |

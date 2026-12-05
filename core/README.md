@@ -233,6 +233,24 @@ statusUrl({ id, author, media }) -> string | null
 - `syndicationUrl` is the free, no-auth embed URL; this module never fetches it.
 - No input is mutated. Not wired into the harvest adapter yet.
 
+## `core/shuffle.js` — rebuild Stage 2
+
+```js
+shuffle(items, { seed, authorOf }) -> { ok, items, adjacentSame, reason }
+authorFromUrl(value) -> string | null
+defaultAuthorOf(record) -> string | null
+```
+
+- A uniform, seeded Fisher-Yates over the whole list: the "free shuffle" that is
+  unrelated to harvest groups. `core/spread.js` is the grouped alternative.
+- After shuffling, swaps only are used to move a record away from a same-author
+  neighbour. Nothing is added, dropped or edited.
+- `adjacentSame` counts the same-author neighbours that could not be avoided.
+- Unknown authors are never treated as equal, because two unknown records are
+  not evidence of one creator.
+- The input array and records are never mutated; the same seed reproduces the
+  same order.
+
 ## `core/profiles.js` - issue #94
 
 ```js

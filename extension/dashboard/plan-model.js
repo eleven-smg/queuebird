@@ -2,12 +2,13 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(
       require('../../core/plan.js'),
-      require('../../core/spread.js')
+      require('../../core/spread.js'),
+      require('../../core/shuffle.js')
     );
   } else {
-    root.QueuebirdPlanModel = factory(root.QueuebirdCore.plan, root.QueuebirdCore.spread);
+    root.QueuebirdPlanModel = factory(root.QueuebirdCore.plan, root.QueuebirdCore.spread, root.QueuebirdCore.shuffle);
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (plan, spread) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (plan, spread, shuffle) {
   'use strict';
 
   /**
@@ -33,6 +34,8 @@
   const INVALID_ID = 'invalid-id';
   const INVALID_AVAILABILITY = 'invalid-availability';
   const INVALID_SPREAD = 'invalid-spread';
+  const INVALID_SEED = 'invalid-seed';
+  const TOO_FEW = 'too-few';
 
   const STATUS_ID = /^\d{1,25}$/;
   const AVAILABILITY = new Set(['available', 'unavailable']);
@@ -87,6 +90,92 @@
     }
 
     return { ok: true, items, reason: OK, line: null };
+  }
+
+  /**
+   * shuffleLines({ text, seed, authors }) -> {
+   *   ok, lines, text, seed, adjacentSame, reason, line
+   * }
+   *
+   * Reorders a valid status-id list with the seeded free shuffle in
+   * `core/shuffle.js`. `authors` is an optional `{ statusId: author }` map (the
+   * Library's own records) so neighbours from the same creator are pulled apart.
+   *
+   * An invalid list is refused with the same reason and line number as
+   * `parseItemText`, so a shuffle can never hide a bad entry. Nothing is
+   * scheduled, saved or sent; only the text box changes.
+   */
+  function shuffleLines(source) {
+    const input = isRecord(source) ? source : {};
+    const parsed = parseItemText(input.text);
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        lines: [],
+        text: typeof input.text === 'string' ? input.text : '',
+        seed: null,
+        adjacentSame: null,
+        reason: parsed.reason,
+        line: parsed.line,
+      };
+    }
+    if (parsed.items.length < 2) {
+      return {
+        ok: false,
+        lines: [],
+        text: input.text,
+        seed: null,
+        adjacentSame: null,
+        reason: TOO_FEW,
+        line: null,
+      };
+    }
+    if (!Number.isInteger(input.seed) || input.seed < 0 || input.seed > 0xffffffff) {
+      return {
+        ok: false,
+        lines: [],
+        text: input.text,
+        seed: null,
+        adjacentSame: null,
+        reason: INVALID_SEED,
+        line: null,
+      };
+    }
+
+    const authors = isRecord(input.authors) ? input.authors : {};
+    const result = shuffle.shuffle(parsed.items, {
+      seed: input.seed,
+      authorOf: function (item) {
+        const author = authors[item.statusId];
+        return typeof author === 'string' && author.length > 0
+          ? author.toLowerCase()
+          : null;
+      },
+    });
+    if (!result.ok) {
+      return {
+        ok: false,
+        lines: [],
+        text: input.text,
+        seed: input.seed,
+        adjacentSame: null,
+        reason: result.reason,
+        line: null,
+      };
+    }
+
+    const lines = result.items.map(function (item) {
+      return item.availability ? item.statusId + ',' + item.availability : item.statusId;
+    });
+    return {
+      ok: true,
+      lines,
+      text: lines.join('\n'),
+      seed: input.seed,
+      adjacentSame: result.adjacentSame,
+      reason: OK,
+      line: null,
+    };
   }
 
   /** Formats one instant as `{ day, time }` in the given IANA zone. */
@@ -250,6 +339,7 @@
 
   return {
     parseItemText,
+    shuffleLines,
     buildPlanState,
     formatSlot,
     OK,
@@ -259,5 +349,7 @@
     INVALID_ID,
     INVALID_AVAILABILITY,
     INVALID_SPREAD,
+    INVALID_SEED,
+    TOO_FEW,
   };
 });

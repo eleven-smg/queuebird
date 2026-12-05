@@ -1564,6 +1564,69 @@
     clearPlanPreview('Preview cleared.');
   }
 
+  function planAuthorMap() {
+    var map = new Map();
+    var items = lastLibraryState && Array.isArray(lastLibraryState.items) ? lastLibraryState.items : [];
+    items.forEach(function (item) {
+      if (item && typeof item.statusId === 'string' && typeof item.author === 'string' && item.author.length > 0) {
+        map.set(item.statusId, item.author);
+      }
+    });
+    return map;
+  }
+
+  function onPlanShuffle() {
+    var textarea = document.querySelector('[data-plan-items]');
+    if (!textarea) return;
+    if (!planModel || typeof planModel.shuffleLines !== 'function') {
+      setPlanNote('The plan model is missing; nothing was shuffled.');
+      return;
+    }
+
+    var seedNode = document.querySelector('[data-plan-seed]');
+    var seed = seedNode ? Number(seedNode.value) : NaN;
+    if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
+      seed = Date.now() >>> 0;
+    }
+
+    var authors = {};
+    var map = planAuthorMap();
+    map.forEach(function (author, statusId) {
+      authors[statusId] = author;
+    });
+
+    var result = planModel.shuffleLines({
+      text: textarea.value,
+      seed: seed,
+      authors: authors,
+    });
+
+    if (!result.ok) {
+      var known = {
+        empty: 'Add at least two status ids before shuffling.',
+        'too-few': 'Add at least two status ids before shuffling.',
+        'invalid-line': 'Line ' + result.line + ': use one status id per line, with an optional availability.',
+        'invalid-id': 'Line ' + result.line + ': the status id must be digits only.',
+        'invalid-availability': 'Line ' + result.line + ': the second value must be available or unavailable.',
+        'invalid-seed': 'The seed must be a whole number from 0 to 4294967295.',
+      };
+      setPlanNote(known[result.reason] || 'Shuffle refused: ' + result.reason + '. Nothing changed.');
+      return;
+    }
+
+    textarea.value = result.text;
+    clearPlanPreview(
+      'Shuffled ' +
+        result.lines.length +
+        ' ids with seed ' +
+        result.seed +
+        (result.adjacentSame > 0
+          ? '; ' + result.adjacentSame + ' same-creator neighbour(s) could not be avoided.'
+          : '.') +
+        ' Rebuild the preview.'
+    );
+  }
+
   function renderPlan(accountsState) {
     if (!planModel) return;
 
@@ -1597,6 +1660,9 @@
 
     var clearButton = document.querySelector('[data-plan-clear]');
     if (clearButton) clearButton.addEventListener('click', onPlanClear);
+
+    var shuffleButton = document.querySelector('[data-plan-shuffle]');
+    if (shuffleButton) shuffleButton.addEventListener('click', onPlanShuffle);
 
     var preset = document.querySelector('[data-plan-preset]');
     if (preset) {
