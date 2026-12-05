@@ -6,9 +6,9 @@ below is defined the same way the tool uses it.
 
 > **Read this first — target vs today.** These definitions describe the product
 > as agreed with you, including parts that are still being rebuilt. Today's
-> Chrome extension only supports a subset: accounts, a read-only harvest of at
-> most 50 posts already on screen, a plan *preview*, one-at-a-time publishing,
-> and a cleanup preview. So whenever a line below says the tool "hands every
+> Chrome extension only supports a subset: accounts, a read-only harvest that
+> scrolls for up to 200 new posts and skips what is already saved (live check
+> pending), a plan *preview*, one-at-a-time publishing, and a cleanup preview. So whenever a line below says the tool "hands every
 > post to X", applies a preset, or unbookmarks as it harvests, that is the
 > **agreed target**, not current behaviour. What is live today is in
 > [`FEATURE-GUIDE.md`](FEATURE-GUIDE.md); the build order is in

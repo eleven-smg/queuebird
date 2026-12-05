@@ -72,13 +72,30 @@
 
     if (type === TYPES.HARVEST) {
       const limit = message.limit;
-      if (limit === undefined || limit === null) {
-        return { ok: true, type, limit: undefined };
+      if (limit !== undefined && limit !== null) {
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
+          return { ok: false, reason: REASONS.INVALID_VALUE };
+        }
       }
-      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
+      const scroll = message.scroll;
+      if (scroll !== undefined && typeof scroll !== 'boolean') {
         return { ok: false, reason: REASONS.INVALID_VALUE };
       }
-      return { ok: true, type, limit };
+      const knownIds = message.knownIds;
+      if (knownIds !== undefined) {
+        if (!Array.isArray(knownIds) || knownIds.length > 5000) {
+          return { ok: false, reason: REASONS.INVALID_VALUE };
+        }
+        for (const id of knownIds) {
+          if (typeof id !== 'string' || id.trim().length === 0 || id.length > 64) {
+            return { ok: false, reason: REASONS.INVALID_VALUE };
+          }
+        }
+      }
+      const validated = { ok: true, type, limit: limit };
+      if (scroll !== undefined) validated.scroll = scroll;
+      if (knownIds !== undefined) validated.knownIds = knownIds;
+      return validated;
     }
 
     if (type === TYPES.PUBLISH) {

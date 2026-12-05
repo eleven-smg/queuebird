@@ -220,6 +220,21 @@
           <p class="action-note">Read-only. It reads the posts already rendered in your open x.com tab and never clicks, likes or follows.</p>
         </div>
 
+        <div class="control-grid">
+          <label class="field">Posts this run
+            <input type="number" data-harvest-limit value="50" min="1" max="200" step="1">
+          </label>
+          <label class="field field-inline">
+            <input type="checkbox" data-harvest-scroll checked>
+            Scroll for more
+          </label>
+          <label class="field field-inline">
+            <input type="checkbox" data-harvest-resume checked>
+            Continue after saved posts
+          </label>
+        </div>
+        <p class="action-note">Up to 200 new posts per run. Continue skips what the Library already holds, so the next run keeps scrolling instead of starting at the top again.</p>
+
         <div class="card-grid">
           <article class="source-card">
             <h3>Home timeline</h3>
@@ -250,7 +265,7 @@
 
         <details class="advanced">
           <summary>How harvesting works</summary>
-          <p class="note">The collector reads the posts currently rendered in the open X tab, up to 50 per run. It parses each status link, classifies availability from the rendered media and stores the result in the Library for the active profile. Duplicates are counted and skipped. Nothing is sent anywhere.</p>
+          <p class="note">The collector reads the open X tab and can scroll for more, up to the number you set (maximum 200 new posts per run). It parses each status link, classifies availability from the rendered media and stores the result in the Library for the active profile. With Continue ticked it skips everything the Library already holds, so the next run resumes instead of restarting. Duplicates are counted and skipped. Nothing is sent anywhere.</p>
         </details>
       </section>
 

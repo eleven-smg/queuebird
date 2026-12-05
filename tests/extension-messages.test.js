@@ -224,3 +224,41 @@ test('harvest requests carry an optional bounded limit', () => {
     );
   }
 });
+
+test('harvest requests can ask for scrolling and pass known ids', () => {
+  assert.deepEqual(normalizeRequest({ type: TYPES.HARVEST, scroll: true }), {
+    ok: true,
+    type: TYPES.HARVEST,
+    limit: undefined,
+    scroll: true,
+  });
+  assert.deepEqual(
+    normalizeRequest({ type: TYPES.HARVEST, knownIds: ['100', '200'] }),
+    {
+      ok: true,
+      type: TYPES.HARVEST,
+      limit: undefined,
+      knownIds: ['100', '200'],
+    }
+  );
+  assert.equal(
+    normalizeRequest({ type: TYPES.HARVEST, scroll: 'yes' }).reason,
+    REASONS.INVALID_VALUE
+  );
+  assert.equal(
+    normalizeRequest({ type: TYPES.HARVEST, knownIds: 'nope' }).reason,
+    REASONS.INVALID_VALUE
+  );
+  assert.equal(
+    normalizeRequest({ type: TYPES.HARVEST, knownIds: [''] }).reason,
+    REASONS.INVALID_VALUE
+  );
+  assert.equal(
+    normalizeRequest({ type: TYPES.HARVEST, knownIds: [1] }).reason,
+    REASONS.INVALID_VALUE
+  );
+  assert.equal(
+    normalizeRequest({ type: TYPES.HARVEST, knownIds: new Array(5001).fill('1') }).reason,
+    REASONS.INVALID_VALUE
+  );
+});

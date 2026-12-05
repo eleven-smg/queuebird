@@ -32,8 +32,8 @@ Queuebird is a Chrome extension that adds a dashboard beside X. In **this
 build** it can:
 
 - keep a local profile book, one entry per X handle;
-- read the posts already drawn on an open X tab into a per-profile Library
-  (maximum 50 per run, no scrolling);
+- read the open X tab into a per-profile Library, scrolling for up to 200 new
+  posts per run and skipping what is already saved;
 - plan a timetable preview from post ids, locally;
 - preview the exact caption, link and time of a post;
 - **schedule one real post at a time** through X's own composer and native
@@ -275,17 +275,18 @@ the Library, captions or the activity log.
 
 ## 4. Sources
 
-Harvesting is **READ-ONLY**. It never clicks, likes, follows or scrolls for you.
+Harvesting is **READ-ONLY**. It reads and, when asked, scrolls the page for you;
+it never clicks a post, likes or follows.
 
-### 4.1 Harvest open X tab — **READ-ONLY**
+### 4.1 Harvest open X tab — **READ-ONLY (live check pending)**
 
 **What it is:** the collector.
 
-**What it does:** reads the posts **already drawn** in the open X tab, up to
-**50 per run**, parses each status link, classifies whether media is visible,
-and stores the result in the active profile's Library. It does not scroll, so
-posts below the fold are not included, and a second run starts from the top
-again.
+**What it does:** reads the open X tab, **scrolls for more posts when asked**,
+up to the number you set, parses each status link, classifies whether media is
+visible, and stores the result in the active profile's Library. With
+**Continue after saved posts** ticked it skips everything the Library already
+holds, so the next run resumes instead of reading the top of the page again.
 
 **How to use it:**
 
@@ -293,19 +294,25 @@ again.
    **profile**, a **search result** or a **list**.
 2. Click the Queuebird chip to open the dashboard (keep the X tab open).
 3. Go to **Sources**.
-4. Click **Harvest open X tab**.
+4. Set **Posts this run** (1–200; default 50).
+5. Leave **Scroll for more** ticked if you want posts below the fold.
+6. Leave **Continue after saved posts** ticked for the normal "keep going"
+   behaviour; untick it to re-read from the top.
+7. Click **Harvest open X tab**.
 
 **What you will see:** **Collected**, **Duplicates skipped**, **Unresolved** and
-**Captured**. Duplicates are counted and skipped, not hidden.
+**Captured**, plus a note saying how many scrolls it took. If it stopped at your
+run limit, the note tells you to run again to continue.
 
-**Limits:** 50 posts per run; no pagination, no resume checkpoint, no wrapper →
-original resolution in this build.
+**Limits:** 200 new posts per run. The Library holds at most 500 posts. There is
+no wrapper → original resolution yet, and no unbookmark/unlike during harvest.
 
 **If you skip it:** the Library stays empty and Plan has nothing to schedule.
 
-**What is still missing here (rebuild plan Stage 1):** scrolling harvest,
-"next N", resume from the last stop, source lists for a rights holder or their
-employees, and unbookmark/unlike **during** harvest.
+**What is still missing here (rebuild plan Stage 1):** unbookmark/unlike
+**during** harvest, source lists for a rights holder or their employees, and a
+verified live run. The scrolling and resume code is in place and unit-tested,
+but it has **not** been accepted against live X yet.
 
 ---
 
@@ -756,8 +763,8 @@ It does not store credentials, and it does not run while the browser is closed.
 ## 11. Known limits and rough edges
 
 - **One post per click.** There is no batch scheduling from Plan in this build.
-- **Harvest is capped at 50** rendered posts per run, with no scrolling and no
-  resume checkpoint.
+- **Harvest is capped at 200 new posts** per run, and the Library at 500. The
+  scrolling/resume path is unit-tested but not yet accepted on live X.
 - **No unbookmark during harvest.** The Library keeps everything it collected.
 - **Plan is paper.** It computes slots but never reaches X.
 - **The Link field is not typed into the post.** Only the caption is.
@@ -789,7 +796,7 @@ This is the short version. The full staging, risks and live checks are in
 
 | Original ask | Today | Stage |
 |---|---|---|
-| Harvest bookmarks/Likes with scrolling, next-N, resume | 50 rendered posts, no scroll or resume | 1 |
+| Harvest bookmarks/Likes with scrolling, next-N, resume | Scrolling harvest up to 200 with resume from the Library; live check pending | 1 (code) |
 | Unbookmark/unlike during harvest | Not built | 1 |
 | Free shuffle and session spread | Spread preview only | 2 |
 | General queue across accounts | Not built (status strip only) | 2, 5 |

@@ -213,6 +213,26 @@ shouldStop({ signals }) -> boolean
 - `shouldStop` is true only for an explicit `{ stopped: true }`, so a missing
   signal can never stop a run by accident.
 
+## `core/wrapper.js` — rebuild Stage 1 remainder
+
+```js
+syndicationToken(id) -> string | null
+syndicationUrl(id) -> string | null
+parseStatusHref(href) -> { id, author } | null
+pickOriginal({ ownId, candidates }) -> { id, author } | null
+originalFromSyndication(tweet, wrapperId) -> { id, author } | null
+statusUrl({ id, author, media }) -> string | null
+```
+
+- Resolves a re-share ("wrapper") to the post it really points at.
+- Page evidence: an authoritative attribution badge wins; without one exactly
+  one embedded status id wins. Zero or several keep the wrapper instead of
+  guessing.
+- Embed evidence: reads a `tweet-result` object for a quote, a retweet or a
+  re-shared video source. A native post returns null.
+- `syndicationUrl` is the free, no-auth embed URL; this module never fetches it.
+- No input is mutated. Not wired into the harvest adapter yet.
+
 ## `core/profiles.js` - issue #94
 
 ```js

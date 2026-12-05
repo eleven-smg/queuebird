@@ -29,25 +29,163 @@
       ? core.composer.createPublishGuard()
       : null;
 
-  function harvest(limit) {
-    if (!core || !core.harvest || !core.selectors) {
-      return { ok: false, reason: 'core-unavailable', observations: [], stats: null };
+  function observationId(observation) {
+    if (!core || !core.url || !observation) return null;
+    var parsed = core.url.parseStatusUrl(observation.href);
+    return parsed && parsed.ok === true ? parsed.id : null;
+  }
+
+  function documentHeight() {
+    var root = document.documentElement;
+    var body = document.body;
+    return Math.max(
+      root ? root.scrollHeight : 0,
+      body ? body.scrollHeight : 0
+    );
+  }
+
+  function harvestResult(observations, stats, selectorVersion) {
+    return {
+      ok: true,
+      reason: 'ok',
+      observations: observations,
+      stats: stats,
+      selectorVersion: selectorVersion,
+    };
+  }
+
+  /**
+   * Read the open page. `limit` is how many NEW posts to collect (1-200);
+   * `knownIds` are Library ids to skip; `scroll` (default true) scrolls the page
+   * and waits for more posts until the target is reached or the page stops
+   * growing.
+   *
+   * The Library is the resume checkpoint: everything already stored is passed
+   * in `knownIds`, so a second run keeps scrolling instead of collecting the top
+   * of the page again.
+   */
+  function harvest(options) {
+    var input = options && typeof options === 'object' ? options : {};
+    if (!core || !core.harvest || !core.selectors || !core['harvest-window']) {
+      return Promise.resolve({
+        ok: false,
+        reason: 'core-unavailable',
+        observations: [],
+        stats: null,
+      });
     }
     var set = core.selectors.createSelectorSet();
     if (!set.ok) {
-      return { ok: false, reason: 'selectors-unavailable', observations: [], stats: null };
+      return Promise.resolve({
+        ok: false,
+        reason: 'selectors-unavailable',
+        observations: [],
+        stats: null,
+      });
     }
-    var result = core.harvest.collect(document, {
-      selectors: set.set.groups.harvest,
-      limit: limit,
-    });
-    return {
-      ok: result.ok === true,
-      reason: result.reason,
-      observations: result.observations,
-      stats: result.stats,
-      selectorVersion: set.set.version,
-    };
+
+    var limit = input.limit === undefined || input.limit === null ? 50 : input.limit;
+    var scroll = input.scroll !== false;
+    var known = Array.isArray(input.knownIds) ? input.knownIds.slice() : [];
+    var picked = [];
+    var pickedIds = [];
+    var unresolved = 0;
+    var duplicates = 0;
+    var scrolls = 0;
+    var stable = 0;
+    var lastArticles = 0;
+    var stoppedAtTarget = false;
+
+    function pass() {
+      var result = core.harvest.collect(document, {
+        selectors: set.set.groups.harvest,
+        limit: 200,
+      });
+      lastArticles = result.stats ? result.stats.articles : 0;
+      var items = [];
+      var unresolvedThisPass = 0;
+      for (var index = 0; index < result.observations.length; index += 1) {
+        var observation = result.observations[index];
+        var statusId = observationId(observation);
+        if (statusId === null) {
+          unresolvedThisPass += 1;
+          continue;
+        }
+        items.push({ statusId: statusId, observation: observation });
+      }
+      unresolved += unresolvedThisPass;
+      var pickedWindow = core['harvest-window'].pickNew({
+        items: items,
+        known: known,
+        seen: pickedIds,
+        target: Math.max(1, limit - picked.length),
+      });
+      if (!pickedWindow.ok) return { added: 0, reason: pickedWindow.reason };
+      duplicates += pickedWindow.duplicates;
+      for (var added = 0; added < pickedWindow.items.length; added += 1) {
+        picked.push(pickedWindow.items[added].observation);
+        pickedIds.push(pickedWindow.items[added].statusId);
+      }
+      return { added: pickedWindow.items.length, reason: 'ok' };
+    }
+
+    function finish() {
+      var saturated = stoppedAtTarget && scroll;
+      return harvestResult(
+        picked,
+        {
+          articles: lastArticles,
+          collected: picked.length,
+          duplicates: duplicates,
+          unresolved: unresolved,
+          errors: 0,
+          truncated: saturated,
+          scrolls: scrolls,
+        },
+        set.set.version
+      );
+    }
+
+    function loop() {
+      var result = pass();
+      if (result.reason !== 'ok') {
+        return Promise.resolve({ ok: false, reason: result.reason, observations: [], stats: null });
+      }
+      if (picked.length >= limit) {
+        stoppedAtTarget = true;
+        return Promise.resolve(finish());
+      }
+      if (!scroll) return Promise.resolve(finish());
+
+      var beforeHeight = documentHeight();
+      var beforeCount = picked.length;
+      try {
+        window.scrollTo(0, beforeHeight);
+      } catch (_) {
+        return Promise.resolve(finish());
+      }
+      scrolls += 1;
+
+      return sleep(1200).then(function () {
+        var afterHeight = documentHeight();
+        if (picked.length === beforeCount && afterHeight <= beforeHeight) {
+          stable += 1;
+        } else {
+          stable = 0;
+        }
+        if (stable >= 2 || scrolls >= 40) return finish();
+        return loop();
+      });
+    }
+
+    return loop().then(
+      function (value) {
+        return value;
+      },
+      function () {
+        return { ok: false, reason: 'harvest-failed', observations: [], stats: null };
+      }
+    );
   }
 
   function selectorSet() {
@@ -653,8 +791,19 @@
     }
 
     if (message.type === messages.TYPES.HARVEST) {
-      sendResponse(harvest(message.limit));
-      return false;
+      harvest({
+        limit: message.limit,
+        scroll: message.scroll,
+        knownIds: message.knownIds,
+      }).then(
+        function (result) {
+          sendResponse(result);
+        },
+        function () {
+          sendResponse({ ok: false, reason: 'harvest-failed', observations: [], stats: null });
+        }
+      );
+      return true;
     }
 
     if (message.type === messages.TYPES.PUBLISH) {

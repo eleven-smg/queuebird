@@ -1038,12 +1038,17 @@
     });
   }
 
-  function askHarvest(tab, limit) {
+  function askHarvest(tab, limit, scroll, knownIds) {
     return new Promise(function (resolve) {
       try {
         chrome.tabs.sendMessage(
           tab.id,
-          { type: messages.TYPES.HARVEST, limit: limit },
+          {
+            type: messages.TYPES.HARVEST,
+            limit: limit,
+            scroll: scroll,
+            knownIds: knownIds,
+          },
           function (response) {
             void chrome.runtime.lastError;
             resolve(response && typeof response === 'object' ? response : null);
@@ -1055,8 +1060,36 @@
     });
   }
 
+  function harvestOptions() {
+    var limitInput = document.querySelector('[data-harvest-limit]');
+    var scrollInput = document.querySelector('[data-harvest-scroll]');
+    var resumeInput = document.querySelector('[data-harvest-resume]');
+    var limit = limitInput ? Number(limitInput.value) : 50;
+    if (!Number.isSafeInteger(limit) || limit < 1) limit = 50;
+    if (limit > 200) limit = 200;
+    return {
+      limit: limit,
+      scroll: scrollInput ? scrollInput.checked !== false : true,
+      resume: resumeInput ? resumeInput.checked !== false : true,
+    };
+  }
+
+  function readLibrary(profile) {
+    var key = libraryModel.libraryKey(profile.handle);
+    return send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+      var missing = !record || record.reason === 'missing';
+      return {
+        record: record,
+        key: key,
+        ids: record && record.ok === true ? libraryModel.itemIds(record.value) : [],
+        missing: missing,
+      };
+    });
+  }
+
   function onHarvestRun() {
     if (!libraryModel) return;
+    var options = harvestOptions();
     activeProfile().then(function (profile) {
       if (!profile) {
         setHarvestNote('Choose a profile first.');
@@ -1070,62 +1103,77 @@
           return;
         }
 
-        askHarvest(tab, 50).then(function (result) {
-          if (!result || result.ok !== true) {
-            setHarvestNote(
-              'Harvest failed: ' +
-                ((result && result.reason) || 'no response from the X tab') +
-                '. Nothing was saved.'
-            );
-            return;
-          }
-
-          var key = libraryModel.libraryKey(profile.handle);
-          send({ type: messages.TYPES.READ, key: key }).then(function (record) {
-            var missing = !record || record.reason === 'missing';
-            if (!record || (record.ok !== true && !missing)) {
-              setHarvestNote('Cannot save: the stored library is unreadable.');
+        readLibrary(profile).then(function (known) {
+          var knownIds = options.resume ? known.ids.slice(0, 500) : [];
+          askHarvest(tab, options.limit, options.scroll, knownIds).then(function (result) {
+            if (!result || result.ok !== true) {
+              setHarvestNote(
+                'Harvest failed: ' +
+                  ((result && result.reason) || 'no response from the X tab') +
+                  '. Nothing was saved.'
+              );
               return;
             }
 
-            var merged = libraryModel.mergeHarvest({
-              record: record.ok === true ? record.value : null,
-              observations: result.observations,
-              handle: profile.handle,
-              now: Date.now(),
-            });
-            if (!merged.ok) {
-              setHarvestNote('Not saved: ' + merged.reason + '.');
-              return;
-            }
-
-            send({
-              type: messages.TYPES.WRITE,
-              key: key,
-              value: merged.value,
-              expectedRevision: record.ok === true ? record.revision : 0,
-            }).then(function (written) {
-              if (written && written.ok === true) {
-                setHarvestNote(
-                  'Collected ' +
-                    merged.added +
-                    ', skipped ' +
-                    merged.duplicates +
-                    ' duplicate(s), ' +
-                    merged.unresolved +
-                    ' unresolved.'
-                );
-                recordAudit('harvest-completed', 'info', 'Harvested ' + merged.added + ' post(s)', {
-                  added: merged.added,
-                  duplicates: merged.duplicates,
-                  unresolved: merged.unresolved,
-                });
-                refresh();
-              } else {
-                setHarvestNote(
-                  'Not saved: ' + ((written && written.reason) || 'unknown error') + '.'
-                );
+            var key = libraryModel.libraryKey(profile.handle);
+            send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+              var missing = !record || record.reason === 'missing';
+              if (!record || (record.ok !== true && !missing)) {
+                setHarvestNote('Cannot save: the stored library is unreadable.');
+                return;
               }
+
+              var merged = libraryModel.mergeHarvest({
+                record: record.ok === true ? record.value : null,
+                observations: result.observations,
+                handle: profile.handle,
+                now: Date.now(),
+              });
+              if (!merged.ok) {
+                setHarvestNote('Not saved: ' + merged.reason + '.');
+                return;
+              }
+
+              send({
+                type: messages.TYPES.WRITE,
+                key: key,
+                value: merged.value,
+                expectedRevision: record.ok === true ? record.revision : 0,
+              }).then(function (written) {
+                if (written && written.ok === true) {
+                  var scrollNote =
+                    result.stats && result.stats.scrolls
+                      ? ' after ' + result.stats.scrolls + ' scroll(s)'
+                      : '';
+                  var reached =
+                    result.stats && result.stats.truncated
+                      ? ' Stopped at the run limit; run again to continue.'
+                      : '';
+                  setHarvestNote(
+                    'Collected ' +
+                      merged.added +
+                      ', skipped ' +
+                      merged.duplicates +
+                      ' duplicate(s), ' +
+                      merged.unresolved +
+                      ' unresolved' +
+                      scrollNote +
+                      '.' +
+                      reached
+                  );
+                  recordAudit('harvest-completed', 'info', 'Harvested ' + merged.added + ' post(s)', {
+                    added: merged.added,
+                    duplicates: merged.duplicates,
+                    unresolved: merged.unresolved,
+                    scrolls: result.stats ? result.stats.scrolls : 0,
+                  });
+                  refresh();
+                } else {
+                  setHarvestNote(
+                    'Not saved: ' + ((written && written.reason) || 'unknown error') + '.'
+                  );
+                }
+              });
             });
           });
         });

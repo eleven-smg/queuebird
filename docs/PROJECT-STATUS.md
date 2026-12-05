@@ -13,7 +13,7 @@ and the legacy issue queue remain as history, not as the current plan.
 |---|---|---|
 | Product shape | Pure `core/` (15 modules) + userscript adapter + MV3 extension; the extension is the primary target, the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
 | Build | Deterministic `dist/queuebird-core.js` and extension bundle; CI fails on drift | `npm run build`, `npm run build:check` |
-| Unit tests | 673 Node tests passing + 51 in-panel self-tests | `npm test` |
+| Unit tests | 722 Node tests passing + 51 in-panel self-tests | `npm test` |
 | Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
 | CI | `verify` required on `main`, about 10 s | `.github/workflows/ci.yml` |
 | Release | Tag-triggered release workflow, changelog and a panel version readout; `v0.14.0` through `v0.18.2` published | #89 |
@@ -62,7 +62,7 @@ This distinction caused most of the existing backlog.
 | "Timezone is WAT" | Planning converts in the profile IANA zone. The live picker showed `GMT+1` and the selected instant read back correctly once (2026-12-01). |
 | "Multi-account safe" | Key scoping exists in source; the dashboard adds and switches stored profiles, and publish and cleanup previews are blocked until the detected handle matches the active profile. Real X account switching is untested. |
 | "Accessible" | No manual audit. The generated shell passes automated axe (no critical/serious WCAG A/AA), keyboard-only and 360/1440 px checks; the shipped panel is still not keyboard-complete. |
-| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 673 Node tests; only `core/selectors.js` and the composer/picker contract have been checked against live X (read-only probes and one deleted scheduled post on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, blocks publish and cleanup on unconfirmed identity, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. `browser-smoke/publish-fixture.cjs` drives the guarded live path dashboard -> worker -> content script on a DOM fixture: one insertion, picker day/time/chip verification, one submit, a second-attempt lock, draft preservation, identity refusal and a dry run that leaves the composer alone. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. |
+| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 722 Node tests; only `core/selectors.js` and the composer/picker contract have been checked against live X (read-only probes and one deleted scheduled post on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, blocks publish and cleanup on unconfirmed identity, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. `browser-smoke/publish-fixture.cjs` drives the guarded live path dashboard -> worker -> content script on a DOM fixture: one insertion, picker day/time/chip verification, one submit, a second-attempt lock, draft preservation, identity refusal and a dry run that leaves the composer alone. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. The extension harvest now scrolls and resumes from the Library, but that path is unit-tested only; its live check is still pending. |
 
 **Rule going forward:** an item is only "done" with a reproducible command or a
 recorded manual check, linked from the issue. Documentation alone never closes
@@ -129,7 +129,7 @@ Consequences:
    userscript under stubbed globals (#88, #140).
 3. ~~Triage the legacy backlog and close the draft PRs~~ Done (#99,
    `docs/LEGACY-MAP.md`).
-4. Extract `core/` behind tests - done (#90, #91): 15 modules and 673 tests.
+4. Extract `core/` behind tests - done (#90, #91): 19 modules and 722 tests.
    The userscript build (#103), storage (#190), dedupe/spread (#193) and the
    panel/DOM/slot split (#192) are wired; the userscript source is now adapter
    code plus the generated core bundle.

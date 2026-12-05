@@ -11,6 +11,15 @@ not tagged yet; a released section is what users actually have.
 
 ### Added
 
+- Harvest now scrolls, takes a "next N" target (1–200 new posts per run) and
+  resumes from the Library: with **Continue after saved posts** ticked it skips
+  everything already stored instead of re-reading the top of the page. New
+  `core/harvest-window.js` makes the selection testable. The live path is
+  unit-tested only; the X acceptance run is still pending.
+- `core/wrapper.js`, the wrapper → original resolver for rebuild Stage 1. It
+  parses status hrefs, prefers an attribution badge over a single embedded link,
+  reads X's free embed data for quotes, retweets and re-shared videos, and builds
+  the canonical link. Pure and not yet wired into harvest. 15 tests.
 - `core/batch.js`, the batch work list for rebuild Stage 3. It turns plan slots
   into `pending` → `submitted` → `verified`/`failed` items, never retries a
   possible submit, honours a per-run limit without dropping the tail, supports a
