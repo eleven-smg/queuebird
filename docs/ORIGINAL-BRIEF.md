@@ -6,8 +6,18 @@ the same folder: `PROJECT.md` (v0.13.0 project memory), `BUGS.md`, `ROADMAP.md`,
 `TESTING.md`, and the earlier `CHAT-TRANSCRIPT.md`.
 
 **Recovered:** 2026-12-05.
-**Status:** source record, not a new promise. The owner should confirm this is the
-chat they meant before it is treated as the final requirement list.
+**Status:** historical source record, not the current requirement list.
+
+> **Superseded in part on 2026-12-05.** After reading this file the owner
+> corrected several points. Where they conflict, the owner's corrections win:
+> both platforms stay and **PC is first** (not phone); **unbookmark/unlike
+> happens during harvest**, not after scheduling; the **proxy returns for
+> client/brand accounts only**; **communities must get a scheduling fix**; and
+> **nothing is dropped**, with a DM reply bot added last. See
+> [`TRANSCRIPT-EXTRACT-2026-12-05.md`](TRANSCRIPT-EXTRACT-2026-12-05.md) and
+> [`OWNER-CORRECTIONS-2026-12-05.md`](OWNER-CORRECTIONS-2026-12-05.md). The
+> text below is left as recovered, so the original wording is not rewritten
+> after the fact.
 
 This file exists because the repository recorded dates and issue numbers, not the
 owner's original words. Quotes below are verbatim from the transcript. They are

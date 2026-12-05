@@ -10,9 +10,9 @@ drives X's native scheduler.
 > implements accounts, warm-up previews, a read-only Sources/Library harvest, a
 > plan preview, one-at-a-time live publishing through X's scheduler, a cleanup
 > preview, diagnostics and backup. It does **not** yet implement most of the
-> original mobile-first workflow: batch/session scheduling, next-N harvest with a
-> resume checkpoint, unbookmark-after-schedule, multi-account general queue,
-> captions, communities or analytics. The owner's original asks, recovered
+> original workflow: batch/session scheduling, next-N harvest with a resume
+> checkpoint, unbookmark-during-harvest, multi-account general queue, captions,
+> communities or analytics. The owner's original asks, recovered
 > verbatim from the earlier Claude chat, are in
 > [the original brief](docs/ORIGINAL-BRIEF.md); the gap sheet is
 > [the requirements audit](docs/REQUIREMENTS-AUDIT.md). The single-file userscript
@@ -24,6 +24,12 @@ keep auto-updating.
 
 ## Start here
 
+- [Owner corrections, 2026-12-05](docs/OWNER-CORRECTIONS-2026-12-05.md) — the
+  nine decisions that now govern the build, each with what it supersedes.
+- [Plain-language glossary](docs/GLOSSARY.md) — what harvest, queue, session,
+  slot, plan, caption pool and the rest actually mean.
+- [Rebuild plan](docs/REBUILD-PLAN.md) — 15 stages, risks and live-check
+  procedures, with a realistic 24–32 week estimate.
 - [Original brief, recovered](docs/ORIGINAL-BRIEF.md) — the owner's original
   asks in their own words, beside what exists today.
 - [Requirements audit](docs/REQUIREMENTS-AUDIT.md) — the ask → build → verdict
