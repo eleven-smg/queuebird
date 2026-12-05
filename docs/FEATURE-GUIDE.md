@@ -1,416 +1,733 @@
 # Queuebird feature guide
 
-**Applies to:** extension `v0.18.2` · 2026-12-03
+**Applies to:** extension `v0.18.2` · updated 2026-12-05
+**Written for:** the owner, with no coding knowledge assumed.
 
-This is the practical guide to every control in the extension dashboard, what it
-means, and how to use it. It is written from the shipped dashboard and adapter
-code, not from the older userscript or the prototype notes.
+This guide covers **every control in the extension dashboard**: what it is, what
+it actually does, exactly how to use it, and what happens if you skip it. It is
+written from the shipped dashboard (`extension/dashboard/index.html`) and the
+code behind it, not from the older userscript and not from the plan.
 
-The guided tour with screenshots is at
-[`docs/tour/onboarding.html`](tour/onboarding.html). The packaged end-to-end run
-is recorded in
-[`PACKAGED-E2E-2026-12-02.md`](PACKAGED-E2E-2026-12-02.md).
+> **Read this first.** This build is a **partial rebuild**. It is not yet the
+> full product you asked for. Every section below is marked with one of these
+> labels so nothing is oversold:
+>
+> | Label | Meaning |
+> |---|---|
+> | **LIVE** | Works in this build, including on real X where stated. |
+> | **PREVIEW** | Computes and shows a result locally; it changes nothing on X. |
+> | **READ-ONLY** | Reads the open X page; never clicks, likes or follows. |
+> | **NOT BUILT** | The control exists but is deliberately disabled, or the feature is missing. |
+>
+> The agreed target, the missing features and the build order are in
+> [`REBUILD-PLAN.md`](REBUILD-PLAN.md). Plain definitions of the words are in
+> [`GLOSSARY.md`](GLOSSARY.md). The owner's corrections are in
+> [`OWNER-CORRECTIONS-2026-12-05.md`](OWNER-CORRECTIONS-2026-12-05.md).
 
 ---
 
 ## 1. What Queuebird is
 
-Queuebird is a Chrome extension that adds a dashboard to X. It can:
+Queuebird is a Chrome extension that adds a dashboard beside X. In **this
+build** it can:
 
-- keep a local profile book per X handle;
-- harvest the posts already rendered in an open X tab into a per-profile
-  Library;
-- preview a schedule from status ids;
-- preview the exact text, link and time of a post;
-- schedule one post through X's own composer and native scheduler after an
-  explicit confirmation;
+- keep a local profile book, one entry per X handle;
+- read the posts already drawn on an open X tab into a per-profile Library
+  (maximum 50 per run, no scrolling);
+- plan a timetable preview from post ids, locally;
+- preview the exact caption, link and time of a post;
+- **schedule one real post at a time** through X's own composer and native
+  scheduler, after a tick-box confirmation;
 - preview a cleanup scan without removing anything;
-- download diagnostics and a private backup.
+- export diagnostics, a profile book, and a private backup.
 
-It is assistive. It only works while an X tab is open, it never posts in the
-background, and it never likes, follows or deletes on its own.
+It cannot yet do the things that made the original product a *bulk* scheduler:
+batch scheduling, scrolling harvest with resume, unbookmark during harvest,
+the general queue, captions pools, communities, analytics, or the DM bot. Those
+are staged in the rebuild plan.
 
 ### The two surfaces
 
 | Surface | Where it is | What it does |
 |---|---|---|
-| Dashboard | Click the Queuebird toolbar button, or the Queuebird chip on x.com | Seven workspaces: Accounts, Sources, Library, Plan, Publish, Cleanup, Settings |
-| Queuebird chip | Bottom-right of every `x.com` / `twitter.com` page | Opens the dashboard in a tab. It never touches the composer, queue or account |
+| **Dashboard** | Click the Queuebird toolbar button, or the small Queuebird chip at the bottom-right of any `x.com` page | Seven workspaces: Accounts, Sources, Library, Plan, Publish, Cleanup, Settings |
+| **Queuebird chip** | Bottom-right of `x.com` and `twitter.com` pages | Opens the dashboard in a tab. It never touches the composer, the queue or the account |
 
-### Quick start
+### Quick start, click by click
 
-1. Open `chrome://extensions`, turn on **Developer mode**, choose **Load
-   unpacked**, and select the `extension/` folder (or unzip the release asset
-   and select that folder).
-2. Open `x.com` and sign in.
-3. Click the Queuebird toolbar button or the chip at the bottom-right.
-4. In **Accounts**, add your handle and type the handle the X tab actually
-   shows into **Handle shown on the X tab**.
-5. Build a preview in **Publish** before doing anything live. Nothing is
-   scheduled until you tick the confirmation and press **Schedule live**.
+1. Open `chrome://extensions`.
+2. Turn on **Developer mode** (top-right).
+3. Click **Load unpacked**.
+4. Select the `extension` folder (or the unzipped release folder).
+5. Open `x.com` and sign in.
+6. Click the Queuebird toolbar button, or the chip at the bottom-right of X.
+7. Go to **Accounts**.
+8. Type your handle in **Add profile** and click **Add profile**.
+9. Type the same handle into **Handle shown on the X tab**.
+10. Go to **Sources**, open your Bookmarks page on X, then click **Harvest open
+    X tab**.
+11. Go to **Library** and check what was collected.
+12. Go to **Plan**, click **Send available to Plan** if you want the timetable
+    preview, or go straight to **Publish**.
+13. In **Publish**, fill **Caption**, **Link** and **When**, then click **Build
+    preview**.
+14. Only when the preview is exactly right: tick the confirmation box and click
+    **Schedule live**.
+
+Nothing on X changes until step 14, and step 14 schedules **one** post.
 
 ---
 
 ## 2. The header and status strip
 
-The strip is a readout, not a set of controls.
+**What it is:** the row at the top of the dashboard. It is a readout, not a set
+of controls.
 
-| Item | Meaning |
-|---|---|
-| **Account** | The handle of the active profile. `@example` on a fresh install means no profile is selected. |
-| **Dry-run: on** | Always on and locked. It is a build-wide statement. Live publishing is a separate, per-run decision in Publish, not a global switch. |
-| **Queued** | Number of items in the shared queue record. The extension does not write that record, so this normally stays `0`. |
-| **Next slot** | The earliest `scheduledAt` in that queue record. It normally reads `not planned`. |
-| **N stored keys** (right side) | How many local storage records the dashboard can see. |
+**What it shows:**
 
-The small line under the brand (`Desktop shell`) is the build label.
+| Item | Meaning | How to read it |
+|---|---|---|
+| **Account** | The handle of the active profile | `@example` or `not connected` means no profile is selected |
+| **Dry-run: on** | Build-wide safety label | Always on and locked. Live publishing is a separate per-run decision inside Publish, not a global switch |
+| **Queued** | Number of items in the shared queue record | This build does not write that record, so it normally stays `0` |
+| **Next slot** | Earliest planned time in that record | Normally `not planned` |
+| **N stored keys** (under the brand) | How many local storage records the dashboard can see | A health readout; more keys mean more saved data |
+
+**How to use it:** read it before acting. If **Account** is wrong, nothing live
+will run.
+
+**If you skip it:** you may try to publish while the dashboard is pointed at the
+wrong profile, and the identity gate will refuse you with a message you did not
+expect.
 
 ---
 
 ## 3. Accounts
 
-One profile is active at a time. Profiles, libraries and warm-up plans are kept
-per handle.
+One profile is active at a time. The Library, warm-up plan and previews all
+belong to the active profile.
 
-### Refresh profile
+### 3.1 Refresh profile — **LIVE**
 
-Re-reads the stored profile book and status from local storage. Use it after
-another tab or another part of the dashboard changed something. It reads
-nothing from X.
+**What it is:** a re-read of the locally stored profile book.
 
-### Acting as
+**What it does:** reloads profiles, the active selection and status from local
+storage. It reads **nothing** from X and writes nothing to X.
 
-The profile selector. Switching profiles changes which Library, warm-up plan
-and previews the dashboard shows. It does not switch the account on X; you do
-that in X yourself.
+**How to use it:** Accounts → **Refresh profile**. Use it after changing
+something in another dashboard tab.
 
-### Add profile
+**If you skip it:** the dashboard may show an old profile name or old limits
+until you reload the page.
 
-Stores a handle locally. A handle is 1–15 letters, digits or underscores; a
-leading `@` is accepted and removed. Adding a profile does not touch X and does
-not verify that the account exists.
+### 3.2 Acting as — **LIVE**
 
-### Handle shown on the X tab
+**What it is:** the profile selector.
 
-The identity gate. Type the handle that the open X tab displays. Publish and
-Cleanup refuse to run until this matches the active profile. The dashboard
-compares this typed value with the handle the content script reports from the
-page; it does not read cookies or credentials.
+**What it does:** changes which Library, warm-up plan, limits and previews the
+dashboard shows. It does **not** switch accounts on X; you do that in X.
 
-Reasons you may see:
+**How to use it:** Accounts → **Acting as** → pick a handle.
 
-- `Choose a profile first.`
-- `Enter the handle shown on the X tab before acting.`
-- `The X tab shows a different account. Confirm it before acting.`
-- `The active profile status is unknown. Confirm it first.`
+**If you skip it:** you will harvest, plan and publish against the wrong
+profile's Library, even though X is signed in as someone else.
 
-### Profile stats
+### 3.3 Add profile — **LIVE**
 
-**Warm-up stage**, **Status**, **Timezone** and **Daily cap** come from the
-active profile. `0` in a limit means "not configured", not "block everything".
+**What it is:** a local address-book entry for an X handle.
 
-### Warm-up plan
+**What it does:** stores the handle in this browser profile. A handle is 1–15
+letters, digits or underscores; a leading `@` is accepted and removed. It does
+not verify that the account exists, and it does not touch X.
 
-A local plan for gradual account activity.
+**How to use it:** Accounts → type the handle under **Add profile** → click
+**Add profile**.
 
-- **Days** — one line per day in the form `posts,replies,follows`, for example
-  `5,3,1`. Blank lines are ignored. A malformed line refuses the whole save.
-- **Save plan** — validates and stores the plan for the active profile. The plan
-  starts on today's date (UTC). Nothing is posted.
-- **Export warm-up CSV** — downloads
-  `queuebird-warmup-<handle>.csv` with one row per day and action: target, used,
-  remaining and risk level.
-- **Record post / reply / follow** — adds one to the recorded total for that
-  action. It warns when the total goes over the configured cap but does not
-  block the record.
-- **Day / Risk level / Posts remaining / Replies remaining / Follows
-  remaining** — computed from the plan day and the profile caps. The risk level
-  is `ok` below 60% used, `watch` from 60%, `high` from 90%, and `over` above
-  the target.
+**If you skip it:** Sources refuses to harvest (`Choose a profile first.`) and
+Publish/Cleanup cannot be armed.
 
-The recorded totals are cumulative, not reset each day. Check the plan day
-shown before relying on "remaining".
+### 3.4 Handle shown on the X tab — **LIVE (safety gate)**
 
-### Guardrails
+**What it is:** the identity check that stops you posting from the wrong
+account.
 
-A preview of the rate-limit policy. It records nothing and cannot raise a cap.
+**What it does:** compares the handle you type here with the handle the open X
+page reports. Publish and Cleanup stay blocked until they match. It does not
+read cookies or passwords.
 
-- **Policy table** — per action (`posts`, `likes`, `cleanup`, `harvest`): per
-  day, per run, hard ceiling and spacing.
-- **Circuit breaker** — `closed` means no breaker is open. The state is shown,
-  not changed here.
-- **Check one more** — choose an action, enter what you already used today and
-  this run, minutes since the last action and recent failures. The answer is
-  allow or deny with a reason.
+**How to use it:** Accounts → **Handle shown on the X tab** → type exactly the
+handle visible on the X tab (for example `winniegoonx`).
 
-### Profile settings
+**Messages you may see, and what they mean:**
 
-Edits the active profile's **Timezone** (IANA name such as `Africa/Lagos`),
-**Posts per day**, **Replies per day** and **Follows per day**. Stored locally;
-changing limits does not touch X.
+| Message | What to do |
+|---|---|
+| `Choose a profile first.` | Add or select a profile |
+| `Enter the handle shown on the X tab before acting.` | Type the handle into the box |
+| `The X tab shows a different account. Confirm it before acting.` | You are signed in as someone else on X, or typed the wrong handle |
+| `The active profile status is unknown. Confirm it first.` | Refresh the profile, then check again |
 
-### Import profiles
+**If you skip it:** live publishing is impossible by design — this is the guard
+that prevents posting to the wrong client account.
 
-Paste a Queuebird profile export. The import is all-or-nothing: a bad entry, a
-duplicate handle or more than 50 profiles refuses the whole import. Nothing is
-sent to X.
+### 3.5 Profile stats — **LIVE**
 
-### Export profile data
+**What it is:** four readouts for the active profile: **Warm-up stage**,
+**Status**, **Timezone**, **Daily cap**.
 
-Downloads `queuebird-profiles.json` — the profile book only. It does not include
+**What it does:** shows stored values. `0` in a limit means "not configured",
+not "block everything".
+
+**How to use it:** read them before a live run, especially **Timezone**.
+
+**If you skip it:** a profile left on `UTC` will make X's picker show a time one
+hour off for a Nigerian account, and the live run will be refused with
+`instant-mismatch`.
+
+### 3.6 Warm-up plan — **PREVIEW**
+
+**What it is:** a local plan for ramping a new or client account up slowly.
+
+**What it does:** stores a target per day in the form `posts,replies,follows`,
+computes what remains, and grades risk. It posts and follows nothing.
+
+**How to use it:**
+
+1. Accounts → open **Warm-up plan**.
+2. In **Days**, type one line per day, for example:
+
+   ```
+   5,3,1
+   8,5,2
+   12,8,3
+   ```
+
+3. Click **Save plan**.
+4. After you do an action on X by hand, click **Record post**, **Record reply**
+   or **Record follow** so the tool's count matches reality.
+5. Click **Export warm-up CSV** if you want a spreadsheet copy.
+
+**What you will see:** **Day**, **Risk level**, and **Posts / Replies / Follows
+remaining**. Risk is `ok` below 60% used, `watch` from 60%, `high` from 90%, and
+`over` above target.
+
+**Limits:** check-offs are cumulative and are **not** reset each day; check the
+**Day** readout before trusting "remaining". A malformed line refuses the whole
+save.
+
+**If you skip it:** you get no pacing guidance for a fresh account, which is
+where mistakes are most expensive.
+
+### 3.7 Guardrails — **PREVIEW**
+
+**What it is:** a calculator for the rate-limit policy.
+
+**What it does:** shows the per-day, per-run, hard-ceiling and spacing numbers
+for `posts`, `likes`, `cleanup` and `harvest`, then answers "may I do one more?"
+for a scenario you type in. It records nothing and cannot raise a cap.
+
+**How to use it:** Accounts → **Guardrails** → pick an **Action** → enter **Used
+today**, **Used this run**, **Last action (minutes ago)** and **Recent
+failures** → click **Check one more**.
+
+**What you will see:** allow or deny, with the reason. **Circuit breaker:
+closed** means no breaker is open.
+
+**If you skip it:** you are guessing at safe volumes. It is a preview, so it
+does not enforce anything for you.
+
+### 3.8 Profile settings — **LIVE**
+
+**What it is:** the editable limits for the active profile.
+
+**What it does:** stores **Timezone** (an IANA name such as `Africa/Lagos`),
+**Posts per day**, **Replies per day** and **Follows per day** locally.
+
+**How to use it:** Accounts → **Profile settings** → edit → **Save profile**.
+
+**If you skip it:** the account stays on the default zone (`UTC`), which breaks
+live scheduling for a WAT account.
+
+### 3.9 Import profiles — **LIVE**
+
+**What it is:** a bulk way to restore handles from a Queuebird export.
+
+**What it does:** validates the whole paste, then stores it. All-or-nothing: one
+bad entry, one duplicate handle, or more than 50 profiles refuses the whole
+import.
+
+**How to use it:** Accounts → **Import profiles** → paste the JSON → **Import**.
+
+**If you skip it:** you retype handles by hand.
+
+### 3.10 Export profile data — **LIVE**
+
+**What it is:** a download of the profile book.
+
+**What it does:** downloads `queuebird-profiles.json`. It does **not** include
 the Library, captions or the activity log.
+
+**How to use it:** Accounts → **Advanced** → **Export profile data**.
+
+**If you skip it:** you have no portable copy of the profile book.
 
 ---
 
 ## 4. Sources
 
-Harvesting is read-only.
+Harvesting is **READ-ONLY**. It never clicks, likes, follows or scrolls for you.
 
-### Harvest open X tab
+### 4.1 Harvest open X tab — **READ-ONLY**
 
-Reads the posts already rendered in the open X tab, up to **50 per run**, and
-stores them in the Library for the active profile. It never clicks, likes,
-follows or scrolls for you.
+**What it is:** the collector.
 
-Use it on:
+**What it does:** reads the posts **already drawn** in the open X tab, up to
+**50 per run**, parses each status link, classifies whether media is visible,
+and stores the result in the active profile's Library. It does not scroll, so
+posts below the fold are not included, and a second run starts from the top
+again.
 
-- **Home timeline** — open `x.com/home`, then harvest.
-- **Bookmarks** — open your bookmarks page, then harvest.
-- **Likes** — open your likes page first; this is an explicit opt-in.
-- **Search or list** — any page that renders posts works.
+**How to use it:**
 
-The run reports:
+1. On X, open the page you want: **Home**, **Bookmarks**, **Likes**, a
+   **profile**, a **search result** or a **list**.
+2. Click the Queuebird chip to open the dashboard (keep the X tab open).
+3. Go to **Sources**.
+4. Click **Harvest open X tab**.
 
-- **Collected** — total posts now stored for the profile.
-- **Duplicates skipped** — posts already in the Library.
-- **Unresolved** — links that could not be turned into a status id.
-- **Captured** — when the harvest was stored.
+**What you will see:** **Collected**, **Duplicates skipped**, **Unresolved** and
+**Captured**. Duplicates are counted and skipped, not hidden.
 
-A harvest needs an active profile. Without one it refuses with
-`Choose a profile first.`
+**Limits:** 50 posts per run; no pagination, no resume checkpoint, no wrapper →
+original resolution in this build.
+
+**If you skip it:** the Library stays empty and Plan has nothing to schedule.
+
+**What is still missing here (rebuild plan Stage 1):** scrolling harvest,
+"next N", resume from the last stop, source lists for a rights holder or their
+employees, and unbookmark/unlike **during** harvest.
 
 ---
 
 ## 5. Library
 
-The Library is per profile and is not included in the Settings backup.
+The Library is per profile and is **not** included in the Settings backup.
 
-### Summary
+### 5.1 Summary — **LIVE**
 
-**Collected**, **Available**, **Unknown** and **Used** counts for the active
-profile.
+**What it is:** four counters: **Collected**, **Available**, **Unknown**,
+**Used**.
 
-### Filters
+**What it does:** counts the active profile's stored posts.
+
+**How to use it:** read it after a harvest to see whether the run added anything.
+
+**If you skip it:** you cannot tell a failed harvest from an empty page.
+
+### 5.2 Filters — **LIVE**
+
+**What it is:** four ways to narrow the table.
+
+**What it does:**
 
 - **Availability** — all, available, unavailable, unknown.
 - **Media** — all, video, photo, none.
 - **Used** — all, used, unused.
 - **Search** — author, text or status id.
 
-Filters apply immediately. Up to 100 matching rows are rendered; the note says
-how many matched in total.
+Filters apply immediately. Up to 100 matching rows render; the note says how
+many matched in total.
 
-### The table
+**How to use it:** Library → set the dropdowns or type in **Search**.
 
-Columns: **Author**, **Post** (first 80 characters, or the status id), **Media**,
-**Availability** and **Used**.
+**If you skip it:** you scroll a long table looking for one post.
 
-Each row has:
+### 5.3 The table — **LIVE**
 
-- **Mark used / Mark unused** — toggles the local used flag. It does not post
-  anything.
-- **Remove** — removes that item from the Library.
+**What it is:** one row per collected post: **Author**, **Post** (first 80
+characters or the id), **Media**, **Availability**, **Used**.
 
-### Send available to Plan
+**What it does:** each row can be marked **used/unused** locally or **removed**
+from the Library. Neither action touches X.
 
-Fills the Plan textarea with the unused, non-dead status ids and switches to the
-Plan workspace. It schedules nothing.
+**How to use it:** Library → click **Mark used** / **Mark unused** / **Remove**
+on the row.
 
-### Clear library
+**If you skip it:** the same post can be scheduled repeatedly because nothing
+marks it used.
 
-Two-step: the first click changes the button to **Confirm clear**, the second
-click empties the stored Library for the active profile. Profiles, plans and the
-activity log are untouched.
+### 5.4 Send available to Plan — **LIVE (local handoff)**
 
-### Availability rules
+**What it is:** the bridge from collected posts to the timetable preview.
 
-A rendered photo or video proves a post is available. A text-only post stays
-**unknown**; wording such as "deleted" is never treated as proof. Unavailable
-items are skipped when sending to Plan.
+**What it does:** fills the Plan textarea with **unused, non-dead** status ids
+and switches to Plan. It schedules nothing.
+
+**How to use it:** Library → **Send available to Plan**.
+
+**If you skip it:** you copy ids by hand.
+
+### 5.5 Clear library — **LIVE (two-step)**
+
+**What it is:** the reset for the active profile's collected posts.
+
+**What it does:** first click changes the button to **Confirm clear**; the
+second empties the stored Library. Profiles, plans and the activity log are
+untouched.
+
+**How to use it:** Library → **Clear library** → **Confirm clear**.
+
+**If you skip it:** old posts accumulate and clutter the table.
+
+### 5.6 Availability rules — **LIVE**
+
+**What it is:** the rule that decides whether a post counts as alive.
+
+**What it does:** a rendered photo or video proves the post is available. A
+text-only post stays **unknown**; the word "deleted" is never treated as proof.
+
+**How to use it:** nothing to click — it affects the filters and what **Send
+available to Plan** includes.
+
+**If you skip it:** you may treat an unknown post as dead and lose a good clip,
+or treat it as alive and schedule nothing usable.
 
 ---
 
 ## 6. Plan
 
-Plan builds a preview schedule. It is not a commitment and it does not create X
-schedules.
+Plan builds a **preview timetable**. It does not create X schedules in this
+build.
 
-### Status ids
+### 6.1 Status ids — **LIVE**
 
-One status id per line. Append `,unavailable` to a known-dead post; it is
-skipped, never scheduled.
+**What it is:** the input list for the timetable.
 
-### Build preview / Clear preview
+**What it does:** one status id per line. Append `,unavailable` to a known-dead
+post so it is skipped rather than scheduled.
 
-**Build preview** resolves the ids into day and time slots using the timing
-settings below. **Clear preview** empties the card. Any timing or id change marks
-an existing preview **stale** until you build it again.
+**How to use it:** Plan → paste ids, or arrive here from **Send available to
+Plan**.
 
-### Timing
+**If you skip it:** the preview has nothing to place.
 
-- **Preset** — `Evening` sets the window to 18:30–23:00, `Morning` to
-  08:00–12:00, `Custom` leaves your values alone.
-- **Window start / Window end** — the daily window in the chosen zone.
-- **Gap (minutes)** — minimum spacing between slots.
-- **Daily cap** — maximum slots per day.
-- **Timezone** — IANA zone; defaults to the active profile's zone.
-- **Spread similar posts** — groups consecutive harvest-order ids and deals one
-  from a different group at a time.
-- **Group size** — how many consecutive ids form a group.
-- **Shuffle seed** — the same seed gives the same order.
+### 6.2 Build preview / Clear preview — **PREVIEW**
 
-### Preview card
+**What it is:** the button that computes the timetable.
 
-Shows **Slots**, **Days**, **Skipped** and **Conflicts**, the slot table (day,
-time, post), and a line naming the first slot and its zone. A conflict or a
-skipped id is named rather than hidden.
+**What it does:** resolves the ids into day and time slots using the timing
+settings. **Clear preview** empties the card. Changing a timing value or an id
+marks an existing preview **stale** until you rebuild.
+
+**How to use it:** Plan → **Build preview**. Read the card. Rebuild after any
+change.
+
+**If you skip it:** you are looking at an old timetable that no longer matches
+your settings.
+
+### 6.3 Timing — **PREVIEW**
+
+**What it is:** the controls that shape the timetable.
+
+**What it does:**
+
+| Control | Meaning | Default |
+|---|---|---|
+| **Preset** | `Evening` = 18:30–23:00; `Morning` = 08:00–12:00; `Custom` leaves your values | Evening |
+| **Window start / Window end** | The daily posting window in the chosen zone | 18:30 / 23:00 |
+| **Gap (minutes)** | Minimum spacing between slots | 150 |
+| **Daily cap** | Maximum slots per day | 48 |
+| **Timezone** | IANA zone; should match the active profile | Profile zone |
+| **Spread similar posts** | Deals one post from a different group at a time | Off |
+| **Group size** | How many consecutive ids form a group | 3 |
+| **Shuffle seed** | Same seed = same order | 1 |
+
+**How to use it:** Plan → open **Timing** → set the values → **Build preview**.
+
+**If you skip it:** the timetable uses defaults that may not match when you
+actually want to post.
+
+**Honest note:** the two original presets (`12x4` and `10x5`), start time, drip
+spacing and days-ahead are **not** in this build. They are Stage 3 of the
+rebuild plan.
+
+### 6.4 Preview card — **PREVIEW**
+
+**What it is:** the timetable readout.
+
+**What it does:** shows **Slots**, **Days**, **Skipped**, **Conflicts**, the
+table (Day, Time, Post), and a line naming the first slot and its zone. A
+conflict or skipped id is named, not hidden.
+
+**How to use it:** read it, fix what it names, rebuild.
+
+**If you skip it:** you will not notice that some posts were skipped.
+
+**What is missing (the central gap):** there is **no path from this card to X**.
+Publish schedules one post per click. Batch handoff is Stage 3.
 
 ---
 
 ## 7. Publish
 
-Publish has two layers: a local preview, and a separate guarded live attempt.
+Publish has two layers: a local preview, and a separate guarded **live**
+attempt that schedules **one** post.
 
-### Caption, Link, When
+### 7.1 Caption, Link, When — **PREVIEW**
 
-- **Caption** — the text to post.
+**What it is:** the three fields of one post.
+
+**What it does:**
+
+- **Caption** — the text to post. This is what gets typed into X.
 - **Link** — must be an absolute `http://` or `https://` URL. A bare
   `x.com/...` is refused.
-- **When** — a local date and time, interpreted in the active profile's
-  timezone. A time that does not exist in that zone (a DST gap) is refused
-  instead of being silently shifted.
+- **When** — local date and time, read in the active profile's timezone. A time
+  that does not exist in that zone (a DST gap) is refused rather than shifted.
 
-### Build preview / Clear preview
+**How to use it:** Publish → fill all three → **Build preview**.
 
-**Build preview** resolves the payload and shows the exact text, handle,
-formatted time and link in the **Next post preview** card. It posts nothing.
-**Clear preview** empties the card. Editing the draft marks the preview stale.
+**Important:** in this build only the **caption** is typed into the X post. The
+**Link** is preview/link-out metadata. If you want the link inside the post
+itself, paste it into the caption text. This is a real limitation, not a
+setting.
 
-### Identity line
+**If you skip it:** there is nothing to preview, so the live button stays
+disabled.
 
-Says which handle is acting and whether the X tab shows the same handle.
-`No active profile` or a mismatch blocks live.
+### 7.2 Build preview / Clear preview — **PREVIEW**
 
-### Live panel
+**What it is:** the exact-payload check.
 
-The live panel is a separate, per-run decision.
+**What it does:** resolves the caption, handle, formatted time and link into the
+**Next post preview** card. It posts nothing. Editing the draft marks the
+preview stale.
 
-- **Confirmation checkbox** — *"I understand this will schedule a post on X
-  from the confirmed account."* Unticked means the live button stays disabled.
-- **Schedule live** — enabled only when four things are true: a profile is
-  active, the X tab shows that handle, a fresh preview is built, and the
-  confirmation is ticked.
-- **Live note** — reports the result, including the chip text and any rounding.
+**How to use it:** Publish → **Build preview** → read every line.
 
-When you press **Schedule live**, the extension:
+**If you skip it:** you are trusting a draft you have not seen rendered.
 
-1. asks the worker to find an X tab (the active X tab, otherwise the first one);
+### 7.3 Identity line — **LIVE (gate)**
+
+**What it is:** the sentence that says which handle is acting and whether the X
+tab agrees.
+
+**What it does:** blocks live when there is **No active profile** or a mismatch.
+
+**How to use it:** read it before ticking the confirmation.
+
+**If you skip it:** the live button stays grey and the note tells you why.
+
+### 7.4 Live panel — **LIVE**
+
+**What it is:** the one place where a real post can be scheduled.
+
+**What it does:** when **Schedule live** is pressed and all four conditions hold
+(profile active, X tab matches, fresh preview, confirmation ticked), the
+extension:
+
+1. asks the worker to find an X tab (the active one, otherwise the first);
 2. types the preview into the open composer, refusing a different existing
    draft;
 3. opens X's native scheduler, picks the day, sets the time and confirms it;
 4. reads X's own `Will send on …` chip;
-5. clicks Schedule **once** and locks the attempt.
+5. clicks **Schedule** once and locks the attempt.
 
-It never retries after a possible submit. If a run may have submitted, reload
-the X tab before another attempt. A refusal is reported with a reason such as
-`No X tab is open`, `The X tab shows a different account`, `The composer already
-holds a different draft` or `Another live attempt is already running`.
+It never retries after a possible submit.
 
-### 15-minute rounding
+**How to use it:**
 
-X's picker only offers 15-minute steps. A time like 10:07 is scheduled at the
-nearest slot. Queuebird reads X's chip and reports the rounded time instead of
+1. Publish → build the preview.
+2. Confirm the **Identity line**.
+3. Tick **"I understand this will schedule a post on X from the confirmed
+   account."**
+4. Click **Schedule live**.
+5. Read the result note, then **open X's Scheduled posts** to confirm the post is
+   really there.
+
+**Refusals you may see:** `No X tab is open`, `The X tab shows a different
+account`, `The composer already holds a different draft`, `Another live attempt
+is already running`.
+
+**If you skip it:** nothing is posted; that is the intended safe default.
+
+### 7.5 15-minute rounding — **LIVE behaviour**
+
+**What it is:** X's own scheduler limitation.
+
+**What it does:** X's picker only offers 15-minute steps. A time like 10:07 is
+scheduled at the nearest slot, and Queuebird reports the chip text rather than
 claiming the minute you typed.
 
-### Outcome list
+**How to use it:** choose times on a quarter hour if you care about the exact
+minute.
 
-The three rows under the preview are **static examples**, not a record of your
-runs. Per-post outcome history is not recorded yet.
+**If you ignore it:** the post goes out up to ~7 minutes from what you typed.
 
-### Advanced → Stop run
+### 7.6 Outcome list — **NOT BUILT**
 
-Disabled. Live is a single guarded attempt, so there is no long-running job to
-stop from this button.
+**What it is:** three static example rows under the preview.
+
+**What it does:** nothing. They are prototype examples, not your run history.
+
+**How to use it:** ignore it in this build.
+
+**If you rely on it:** you will believe a run was recorded when it was not.
+
+### 7.7 Advanced → Stop run — **DISABLED**
+
+**What it is:** the stop control for a long job.
+
+**What it does:** nothing here, because live is a single guarded attempt with no
+background loop to stop.
+
+**How to use it:** you cannot. It is disabled on purpose in this build.
+
+**If you need it:** the stop control becomes real in Stages 1, 3 and 9 of the
+rebuild plan, where loops exist.
+
+### 7.8 The false-success defect you must know about
+
+On 2026-12-04 a short-lead live attempt reported **"submitted once"** while X's
+Scheduled posts held nothing. The successful attempt on the same day was
+confirmed in X. The lesson is simple and it is not optional:
+
+> After every live run, open X → composer → Schedule → **View Scheduled Posts**
+> and confirm the post is there. Do not trust the dashboard report alone.
+
+Recorded in [`LIVE-PUBLISH-CHECK-2026-12-04.md`](LIVE-PUBLISH-CHECK-2026-12-04.md).
 
 ---
 
 ## 8. Cleanup
 
-Cleanup is a preview only in this build. Nothing is unliked, unbookmarked or
+Cleanup is a **preview only** in this build. Nothing is unliked, unbookmarked or
 deleted.
 
-### Scan result
+### 8.1 Scan result — **PREVIEW**
 
-Paste one item per line:
+**What it is:** the pasted scan the cleanup preview reads.
+
+**What it does:** expects one item per line:
 
 ```
 id,kind,proof-date
 ```
 
 `kind` is `unlike`, `unbookmark` or `delete`. Leave the proof date empty when
-the save is unverified; that item is blocked, never actioned.
+the save is unverified; that item is **blocked**, never actioned.
 
-### Preview affected items / Clear preview
+**How to use it:** Cleanup → paste the lines → **Preview affected items**.
 
-Splits the paste into actionable and blocked items and shows **Mode**,
-**Actionable**, **Blocked** and **Next item**. It names the line on a malformed
-row.
+**If you skip it:** the preview has nothing to classify.
 
-### Rules
+### 8.2 Preview affected items / Clear preview — **PREVIEW**
 
-The **Retention** radios (All collected, First 25, Past week, Confirmed dead,
-Live media only) and the **Retention window** field are present but not wired to
-the preview.
+**What it is:** the classifier.
 
-### Unlike / Unbookmark
+**What it does:** splits the paste into actionable and blocked items and shows
+**Mode**, **Actionable**, **Blocked** and **Next item**. It names the line on a
+malformed row.
 
-Deliberately disabled. Execution is not wired, and unknown items are never
+**How to use it:** read the blocked list first; those are the saves the tool
+cannot prove.
+
+**If you skip it:** you cannot see what would be at risk.
+
+### 8.3 Rules — **NOT WIRED**
+
+**What it is:** five retention choices — **All collected**, **First 25**,
+**Past week**, **Confirmed dead**, **Live media only** — plus a **Retention
+window (days)** field.
+
+**What it does:** nothing yet. They are not connected to the preview.
+
+**How to use it:** you cannot, in this build.
+
+**If you rely on them:** you will think a rule is applied when it is not.
+
+### 8.4 Unlike / Unbookmark — **DISABLED**
+
+**What it is:** the execution buttons.
+
+**What it does:** nothing. Execution is not wired, and unknown items are never
 removed automatically.
+
+**How to use it:** you cannot. Cleanup execution is Stage 8 of the rebuild plan —
+and per your correction, the normal unbookmark/unlike happens **during harvest**,
+not here.
 
 ---
 
 ## 9. Settings
 
-### Download diagnostics
+### 9.1 Download diagnostics — **LIVE**
 
-Downloads `queuebird-diagnostics.json` with the version, hydration state,
-storage key **names** and counts, profile count, active handle and a value-free
-log summary. It never includes stored values, captions or links.
+**What it is:** a support file with no private values.
 
-### Stats
+**What it does:** downloads `queuebird-diagnostics.json` with the version,
+hydration state, storage key **names** and counts, profile count, active handle
+and a value-free log summary. It never includes stored values, captions or
+links.
 
-**Version**, **Channel** (`unpacked extension`), **Storage keys**, **Dry run**
-(`on (locked)`), **Active profile** and **Timezone**.
+**How to use it:** Settings → **Download diagnostics** → attach it to a bug
+report.
 
-### Recent activity
+**If you skip it:** a problem is harder to diagnose remotely.
 
-A local audit of dashboard changes: profile add/select/edit/import, warm-up
-save and check-off, harvest completed, library cleared and backup restored. No
-captions, links or credentials are stored. **Clear activity** empties the log
-without touching profiles, plans or the Library.
+### 9.2 Stats — **LIVE**
 
-### Backup and restore
+**What it is:** six readouts: **Version**, **Channel**, **Storage keys**,
+**Dry run**, **Active profile**, **Timezone**.
+
+**What it does:** reports state. **Dry run** reads `on (locked)`.
+
+**How to use it:** read it before reporting a problem.
+
+**If you skip it:** you may report the wrong version.
+
+### 9.3 Recent activity — **LIVE**
+
+**What it is:** a local audit log of dashboard changes.
+
+**What it does:** records profile add/select/edit/import, warm-up save and
+check-off, harvest completed, library cleared and backup restored. No captions,
+links or credentials are stored. **Clear activity** empties the log without
+touching profiles, plans or the Library.
+
+**How to use it:** Settings → **Recent activity** → read or **Clear activity**.
+
+**If you skip it:** you cannot tell what changed between two attempts.
+
+### 9.4 Backup and restore — **LIVE**
+
+**What it is:** a portable copy of the locally stored data.
+
+**What it does:**
 
 - **Download backup** — `queuebird-backup.json` with the profile book, warm-up
-  plans and activity log. Unlike diagnostics, this contains the stored values,
-  so keep it private. The Library is **not** included.
+  plans and activity log. Unlike diagnostics, it **contains the values**, so
+  keep it private. The **Library is not included**.
 - **Restore backup** — validates the whole file before writing and replaces
   matching keys at their current revision. A bad file writes nothing.
 
-### About this build
+**How to use it:** Settings → **Backup and restore** → **Download backup**, or
+paste a backup and click **Restore backup**.
 
-States that the extension is unpacked, dry-run is the default, live scheduling
-is a per-run opt-in, and the log and backup stay in the browser profile.
+**If you skip it:** a browser-profile reset loses your profiles and plans.
+
+### 9.5 About this build — **LIVE text**
+
+**What it is:** a short statement of what this build is.
+
+**What it does:** confirms the extension is unpacked, dry-run is the default,
+live scheduling is a per-run opt-in, and the log and backup stay in this browser
+profile.
+
+**How to use it:** read it when you are unsure whether something is live.
+
+**If you skip it:** you may expect the full product instead of the partial
+rebuild.
 
 ---
 
@@ -426,7 +743,7 @@ is a per-run opt-in, and the log and backup stay in the browser profile.
 | Plan preview | Yes | No |
 | Publish preview | Yes | No |
 | Harvest open X tab | Stores locally | **Reads** the open page |
-| Schedule live | Stores the result locally | **Writes** one scheduled post |
+| Schedule live | Stores the result locally | **Writes one scheduled post** |
 | Cleanup preview | Yes | No |
 | Cleanup execution | — | Disabled |
 | Diagnostics, backup, restore | Yes | No |
@@ -438,23 +755,57 @@ It does not store credentials, and it does not run while the browser is closed.
 
 ## 11. Known limits and rough edges
 
-- **Queue strip** — Queued and Next slot read a shared queue record that this
-  build does not write, so they normally stay `0` / `not planned`.
-- **Outcome list** — static examples, not a run history.
-- **Guardrails** — a decision preview; it does not enforce caps automatically.
-- **Cleanup** — preview only; Unlike and Unbookmark are disabled.
-- **Warm-up totals** — recorded check-offs are cumulative, not reset per day.
-- **Backup scope** — profiles, warm-up plans and the log; the Library is not
+- **One post per click.** There is no batch scheduling from Plan in this build.
+- **Harvest is capped at 50** rendered posts per run, with no scrolling and no
+  resume checkpoint.
+- **No unbookmark during harvest.** The Library keeps everything it collected.
+- **Plan is paper.** It computes slots but never reaches X.
+- **The Link field is not typed into the post.** Only the caption is.
+- **Queue strip** normally reads `0` / `not planned` because this build does not
+  write the shared queue record.
+- **Outcome list** is static, not a history.
+- **Guardrails** is a decision preview; it does not enforce caps automatically.
+- **Cleanup** is preview only; Unlike and Unbookmark are disabled.
+- **Warm-up totals** are cumulative, not reset per day.
+- **Backup scope** is profiles, warm-up plans and the log; the Library is not
   included.
-- **Live prerequisites** — a signed-in X tab showing the same handle, an open
-  composer, a fresh preview and a ticked confirmation. A stale or unrelated
-  x.com tab can make the worker pick the wrong tab; close it first.
-- **Live timezone** — the profile timezone must match the account and browser
-  timezone. A new profile starts on `UTC`, so on a GMT+1 account the picker shows
-  one hour later than requested and the run is refused with
-  `instant-mismatch` until Accounts holds the right zone.
-- **Live rounding** — X's picker rounds to 15 minutes; trust the chip text the
-  dashboard reports.
-- **No unattended posting** — every live attempt needs a human click.
-- **Account risk** — automation can still cause limits or bans. The caps reduce
+- **Live prerequisites:** a signed-in X tab showing the same handle, an open
+  composer, a fresh preview and a ticked confirmation. Close unrelated x.com
+  tabs first, or the worker may pick the wrong one.
+- **Live timezone:** the profile zone must match the account/browser zone. A new
+  profile starts on `UTC`; a WAT account is refused with `instant-mismatch`
+  until Accounts holds `Africa/Lagos`.
+- **Live rounding:** X rounds to 15 minutes; trust the chip text.
+- **No unattended posting:** every live attempt needs a human click.
+- **Account risk:** automation can still cause limits or bans. Caps reduce the
   risk; they do not remove it.
+
+---
+
+## 12. Where each original feature stands
+
+This is the short version. The full staging, risks and live checks are in
+[`REBUILD-PLAN.md`](REBUILD-PLAN.md).
+
+| Original ask | Today | Stage |
+|---|---|---|
+| Harvest bookmarks/Likes with scrolling, next-N, resume | 50 rendered posts, no scroll or resume | 1 |
+| Unbookmark/unlike during harvest | Not built | 1 |
+| Free shuffle and session spread | Spread preview only | 2 |
+| General queue across accounts | Not built (status strip only) | 2, 5 |
+| Timetable with presets, sessions, drip, days ahead | Window/gap/cap preview, no presets | 3 |
+| Batch handoff to X's scheduler | One post per click | 3 |
+| Post Now from the queue | Not built | 4 |
+| 10–20 accounts, cross-account reuse | Local profiles only | 5 |
+| Caption pool, per-media captions, caption-only | One manual caption | 6 |
+| Own-media rotation | Not built | 6 |
+| Photo pool + Mix Pics | Media label only | 7 |
+| Cleanup/delete execution | Preview only, buttons disabled | 8 |
+| Like/save/unbookmark from current position, no cap, stop | Not built | 9 |
+| Community posting and scheduling | Not built | 10 |
+| Analytics | Not built | 11 |
+| Client-account proxy | Not built | 12 |
+| DM reply bot | Not built | 13 |
+| Mobile userscript parity | Legacy userscript only | 14 |
+
+Nothing in this table is dropped. Deferred items keep their stage and reason.
