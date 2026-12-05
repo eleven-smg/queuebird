@@ -11,6 +11,14 @@ not tagged yet; a released section is what users actually have.
 
 ### Added
 
+- `core/batch.js`, the batch work list for rebuild Stage 3. It turns plan slots
+  into `pending` → `submitted` → `verified`/`failed` items, never retries a
+  possible submit, honours a per-run limit without dropping the tail, supports a
+  stop, and reports the items that still need a human check in X.
+- `core/resume.js`, the next-N harvest checkpoint for rebuild Stage 1. It
+  slices the rendered page after the last stored status id, restarts at the top
+  with `found: false` when the checkpoint is gone, and has no maximum count.
+- 25 tests for both modules; the suite is now 698 passing.
 - A 13-step guided tour at `docs/tour/onboarding.html`, built from screenshots
   of the packaged `v0.18.2` extension with measured highlight boxes. It covers
   every workspace and the Queuebird chip, and works offline with no build step.

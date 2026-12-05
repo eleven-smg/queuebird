@@ -171,6 +171,48 @@ spread(items, { groupSize, seed }) -> {
 - Does not save the queue or invalidate a generated plan; callers do that when
   they apply a changed order.
 
+## `core/batch.js` — rebuild Stage 3
+
+```js
+createBatch({ slots, limit }) -> { ok, items, stopped, limit, reason }
+next(batch) -> item | null
+attempt(batch, statusId, attemptedAt) -> { ok, batch, reason }
+verify(batch, statusId) -> { ok, batch, reason }
+fail(batch, statusId, reasonCode) -> { ok, batch, reason }
+stop(batch) -> batch
+summary(batch) -> { total, pending, submitted, verified, failed, stopped }
+uncertain(batch) -> item[]
+```
+
+- Turns the `slots` from `core/plan.js` into a work list with one state per item:
+  `pending`, `submitted`, `verified` or `failed`.
+- A `submitted` item can never be attempted again. A possible submit is checked
+  in X by hand, then `verify`d or proven `fail`ed.
+- `limit` caps submissions per run without dropping the tail; the tail stays
+  `pending`.
+- `stop` freezes the run and keeps every state, so it can be reported later.
+- `uncertain` returns the items that may have reached X and still need a human
+  check. Inputs are never mutated.
+
+## `core/resume.js` — rebuild Stage 1
+
+```js
+planNext({ ids, checkpoint, count }) -> {
+  ok, ids, startIndex, take, remaining, done, found, nextCheckpoint, reason
+}
+advance(checkpoint, statusId) -> string | null
+shouldStop({ signals }) -> boolean
+```
+
+- Splits a rendered page order into "the next N ids after the last one stored".
+- `checkpoint` is the last successfully stored status id; when it appears more
+  than once the last occurrence wins.
+- A checkpoint that is absent from the page restarts at the top and returns
+  `found: false`, so the caller can warn instead of silently re-harvesting.
+- `count` has no maximum, matching the owner's "next 100 / next 200" ask.
+- `shouldStop` is true only for an explicit `{ stopped: true }`, so a missing
+  signal can never stop a run by accident.
+
 ## `core/profiles.js` - issue #94
 
 ```js
