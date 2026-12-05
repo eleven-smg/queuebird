@@ -251,6 +251,27 @@ defaultAuthorOf(record) -> string | null
 - The input array and records are never mutated; the same seed reproduces the
   same order.
 
+## `core/trickle.js` — rebuild Stage 1 remainder
+
+```js
+planSteps({ action, count, used, limits, now, lastAt, cooldownUntil, stop }, ratelimit)
+  -> { ok, steps, ready, held, stopAt, reason }
+shouldStop(signals) -> boolean
+```
+
+- Turns "unbookmark/unlike N during harvest" or "like the next N from here"
+  into a checkable schedule of steps instead of a fast loop.
+- The rate-limit module is passed in (`core.ratelimit`), keeping the policy in
+  one file; a wrong or missing module is refused with `invalid-ratelimit`.
+- Every allow/deny comes from that module. The first refusal ends the pass and
+  holds the remaining steps with the same reason; a later run plans again.
+- The first step may be pushed past `now` to honour the spacing since
+  `lastAt`; later ready steps follow at `minSpacingMs` intervals.
+- `stop: true` holds every step, and `shouldStop` reacts only to an explicit
+  `{ stopped: true }`, so a lost signal can never stop or restart a run.
+- Nothing here performs an action or touches X; the adapter executes only the
+  `ready` steps at or after each `dueAt`.
+
 ## `core/profiles.js` - issue #94
 
 ```js

@@ -19,6 +19,10 @@ not tagged yet; a released section is what users actually have.
 - **Plan → Shuffle ids**: a seeded free shuffle of the status-id list with
   same-creator spacing, using the Library's authors. It only reorders the text
   box; nothing is scheduled. `core/shuffle.js` holds the logic (11 tests).
+- `core/trickle.js`, the paced-write planner for unbookmark/unlike during
+  harvest and the like tool. It delegates every allow/deny to the rate-limit
+  module, spaces the steps, holds the tail on the first refusal or a stop, and
+  never performs an action itself (10 tests).
 - `core/wrapper.js`, the wrapper → original resolver for rebuild Stage 1. It
   parses status hrefs, prefers an attribution badge over a single embedded link,
   reads X's free embed data for quotes, retweets and re-shared videos, and builds
