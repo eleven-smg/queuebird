@@ -13,6 +13,12 @@
  * Optional `settings.windowStart` / `settings.windowEnd` ("HH:MM", local time)
  * restrict slots to `[windowStart, windowEnd)`. Both are absent by default, in
  * which case planning is unchanged. Overnight windows are not supported.
+ *
+ * Optional `settings.sessions = { perDay, postsPerSession }` replaces the
+ * standalone daily cap with the owner's session structure: the effective cap
+ * is `perDay × postsPerSession` (12 × 4 = 48 by default). In session mode
+ * `dailyCap` must be absent. Slots are still spaced by `spacingMinutes` inside
+ * the window; the sessions bound how many a day may take.
  */
 
 const OK = 'ok';
@@ -207,8 +213,9 @@ function checkSettings(settings) {
   let spacingMinutes;
   let windowStart;
   let windowEnd;
+  let sessions;
   try {
-    ({ timezone, dailyCap, spacingMinutes, windowStart, windowEnd } = settings);
+    ({ timezone, dailyCap, spacingMinutes, windowStart, windowEnd, sessions } = settings);
   } catch (_) {
     return { ok: false, field: 'settings' };
   }
@@ -222,6 +229,31 @@ function checkSettings(settings) {
     localParts = createLocalParts(timezone);
   } catch (_) {
     return { ok: false, field: 'timezone' };
+  }
+
+  // Session mode: the daily cap is derived from the session structure
+  // (posts per session × sessions per day) instead of a standalone number.
+  let sessionInfo = null;
+  if (sessions !== undefined && sessions !== null) {
+    if (!isPlainObject(sessions)) return { ok: false, field: 'sessions' };
+    if (dailyCap !== undefined && dailyCap !== null) {
+      return { ok: false, field: 'dailyCap' };
+    }
+    if (!Number.isSafeInteger(sessions.perDay) || sessions.perDay < 1) {
+      return { ok: false, field: 'sessions' };
+    }
+    if (!Number.isSafeInteger(sessions.postsPerSession) || sessions.postsPerSession < 1) {
+      return { ok: false, field: 'sessions' };
+    }
+    if (sessions.perDay * sessions.postsPerSession > 1000000) {
+      return { ok: false, field: 'sessions' };
+    }
+    sessionInfo = {
+      perDay: sessions.perDay,
+      postsPerSession: sessions.postsPerSession,
+      capacity: sessions.perDay * sessions.postsPerSession,
+    };
+    dailyCap = sessionInfo.capacity;
   }
 
   if (!Number.isInteger(dailyCap) || dailyCap < 1) {
@@ -254,7 +286,16 @@ function checkSettings(settings) {
     return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`;
   };
 
-  return { ok: true, timezone, localParts, dayKey, dailyCap, spacingMinutes, window };
+  return {
+    ok: true,
+    timezone,
+    localParts,
+    dayKey,
+    dailyCap,
+    spacingMinutes,
+    window,
+    sessions: sessionInfo,
+  };
 }
 
 /**
@@ -414,7 +455,7 @@ function buildPlan(input) {
     candidate = found.at + ctx.spacingMs;
   }
 
-  return { slots, skipped, conflicts, reason: OK };
+  return { slots, skipped, conflicts, reason: OK, sessions: checked.sessions };
 }
 
 module.exports = { buildPlan };

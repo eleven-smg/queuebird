@@ -1463,6 +1463,8 @@
     var spreadToggle = document.querySelector('[data-plan-spread]');
     var group = document.querySelector('[data-plan-group]');
     var seed = document.querySelector('[data-plan-seed]');
+    var sessionPosts = document.querySelector('[data-plan-session-posts]');
+    var sessionCount = document.querySelector('[data-plan-session-count]');
 
     var spread =
       spreadToggle && spreadToggle.checked
@@ -1472,16 +1474,43 @@
           }
         : undefined;
 
+    // Session mode: posts per session × sessions per day replaces the daily
+    // cap. Both numbers must be set together, or neither.
+    var postsPerSession = sessionPosts && sessionPosts.value.trim() !== '' ? Number(sessionPosts.value) : null;
+    var perDay = sessionCount && sessionCount.value.trim() !== '' ? Number(sessionCount.value) : null;
+    var sessionsSet = postsPerSession !== null || perDay !== null;
+    var sessions = null;
+    if (sessionsSet) {
+      if (
+        !Number.isSafeInteger(postsPerSession) || postsPerSession < 1 ||
+        !Number.isSafeInteger(perDay) || perDay < 1
+      ) {
+        setPlanStat('slots', '-');
+        setPlanStat('days', '-');
+        setPlanStat('skipped', '-');
+        setPlanStat('conflicts', '-');
+        clearPlanRows('No preview was built.');
+        publishText('[data-plan-detail]', 'The plan was refused.');
+        setPlanNote('Session mode needs a whole number of posts per session and sessions per day, both at least 1. Leave both empty to use the daily cap instead.');
+        planBadge('invalid', 'badge-unavailable');
+        return;
+      }
+      sessions = { perDay: perDay, postsPerSession: postsPerSession };
+    }
+
+    var settings = {
+      timezone: timezone ? timezone.value : '',
+      dailyCap: sessions ? null : (cap ? Number(cap.value) : NaN),
+      spacingMinutes: gap ? Number(gap.value) : NaN,
+      windowStart: start ? start.value : '',
+      windowEnd: end ? end.value : '',
+    };
+    if (sessions) settings.sessions = sessions;
+
     var state = planModel.buildPlanState({
       text: items ? items.value : '',
       now: Date.now(),
-      settings: {
-        timezone: timezone ? timezone.value : '',
-        dailyCap: cap ? Number(cap.value) : NaN,
-        spacingMinutes: gap ? Number(gap.value) : NaN,
-        windowStart: start ? start.value : '',
-        windowEnd: end ? end.value : '',
-      },
+      settings: settings,
       spread: spread,
       reservations: [],
     });
@@ -1515,6 +1544,17 @@
     }
 
     var detail = [];
+    if (sessions) {
+      detail.push(
+        'Session mode: up to ' +
+          sessions.postsPerSession +
+          ' posts × ' +
+          sessions.perDay +
+          ' sessions = ' +
+          sessions.perDay * sessions.postsPerSession +
+          ' a day.'
+      );
+    }
     if (slots.length === 0) {
       detail.push('No slot was available. Nothing was scheduled.');
     } else {
@@ -1697,7 +1737,7 @@
       }
     }
 
-    ['[data-plan-items]', '[data-plan-start]', '[data-plan-end]', '[data-plan-gap]', '[data-plan-cap]', '[data-plan-timezone]', '[data-plan-preset]', '[data-plan-spread]', '[data-plan-group]', '[data-plan-seed]'].forEach(
+    ['[data-plan-items]', '[data-plan-start]', '[data-plan-end]', '[data-plan-gap]', '[data-plan-cap]', '[data-plan-timezone]', '[data-plan-preset]', '[data-plan-spread]', '[data-plan-group]', '[data-plan-seed]', '[data-plan-session-posts]', '[data-plan-session-count]'].forEach(
       function (selector) {
         var node = document.querySelector(selector);
         if (node) {

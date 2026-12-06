@@ -453,11 +453,20 @@ your settings.
 | **Preset** | `Evening` = 18:30–23:00; `Morning` = 08:00–12:00; `Custom` leaves your values | Evening |
 | **Window start / Window end** | The daily posting window in the chosen zone | 18:30 / 23:00 |
 | **Gap (minutes)** | Minimum spacing between slots | 150 |
-| **Daily cap** | Maximum slots per day | 48 |
+| **Daily cap** | Maximum slots per day — ignored while session mode is set | 48 |
+| **Posts per session** | Session mode part 1; set it together with Sessions per day | empty |
+| **Sessions per day** | Session mode part 2; together they replace the Daily cap (12 × 4 = 48) | empty |
 | **Timezone** | IANA zone; should match the active profile | Profile zone |
 | **Spread similar posts** | Deals one post from a different group at a time | Off |
 | **Group size** | How many consecutive ids form a group | 3 |
 | **Shuffle seed** | Same seed = same order | 1 |
+
+**Session mode:** you asked for "no cap — sessions of 12 posts, 4 sessions a
+day, editable". Set **Posts per session** and **Sessions per day** (both or
+neither) and the Daily cap is replaced by their product, so the day limit is
+your structure, not a stray number. X's own limits (about 50 original posts a
+day for unverified accounts; roughly 1,000 stored scheduled posts) still apply
+above this — see `docs/OWNER-DECISIONS-2026-12-06.md`.
 
 **How to use it:** Plan → open **Timing** → set the values → **Build preview**.
 

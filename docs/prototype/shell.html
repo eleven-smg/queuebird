@@ -419,6 +419,12 @@
             <label class="field">Daily cap
               <input type="number" data-plan-cap value="48" min="1" step="1">
             </label>
+            <label class="field">Posts per session
+              <input type="number" data-plan-session-posts placeholder="12" min="1" step="1">
+            </label>
+            <label class="field">Sessions per day
+              <input type="number" data-plan-session-count placeholder="4" min="1" step="1">
+            </label>
             <label class="field">Timezone
               <input type="text" data-plan-timezone value="UTC" spellcheck="false">
             </label>
@@ -433,7 +439,7 @@
               <input type="number" data-plan-seed value="1" min="0" step="1">
             </label>
           </div>
-          <p class="note">The zone comes from the active profile. Slots are resolved in that zone, so a DST change is handled by <code>core/plan.js</code>. Spread groups consecutive harvest-order ids and deals them apart with a seeded shuffle; the same seed gives the same order.</p>
+          <p class="note">The zone comes from the active profile. Slots are resolved in that zone, so a DST change is handled by <code>core/plan.js</code>. Spread groups consecutive harvest-order ids and deals them apart with a seeded shuffle; the same seed gives the same order. Session mode: set Posts per session and Sessions per day (both or neither) and they replace the Daily cap — 12 × 4 = 48 a day by default.</p>
         </details>
       </section>
 

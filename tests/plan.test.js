@@ -320,6 +320,7 @@ test('an empty item list returns empty arrays and ok', () => {
     skipped: [],
     conflicts: [],
     reason: 'ok',
+    sessions: null,
   });
 });
 

@@ -11,6 +11,11 @@ not tagged yet; a released section is what users actually have.
 
 ### Added
 
+- **Session mode for Plan** (owner decision 2026-12-06): Posts per session ×
+  Sessions per day (default 12 × 4 = 48) replaces the standalone daily cap
+  when both are set. `core/plan.js` accepts `settings.sessions`, refuses a
+  dailyCap alongside it, and reports the effective capacity. Verified in the
+  dashboard: 50 ids at 12 × 4 plan 48 slots on day one and 2 on day two.
 - A harvest **surface guard**: only the owner's chosen surfaces (Home,
   Bookmarks, Likes, profiles, Search, Lists, Communities) are collected;
   X's injected posts on pages like Settings are refused. The Sources
