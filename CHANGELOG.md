@@ -11,6 +11,11 @@ not tagged yet; a released section is what users actually have.
 
 ### Added
 
+- A harvest **surface guard**: only the owner's chosen surfaces (Home,
+  Bookmarks, Likes, profiles, Search, Lists, Communities) are collected;
+  X's injected posts on pages like Settings are refused. The Sources
+  workspace has an **Allow any page** escape hatch, off by default. Verified
+  on live X on 2026-12-06. New `core/surface.js` (6 tests).
 - Harvest now scrolls, takes a "next N" target (1–200 new posts per run) and
   resumes from the Library: with **Continue after saved posts** ticked it skips
   everything already stored instead of re-reading the top of the page. New

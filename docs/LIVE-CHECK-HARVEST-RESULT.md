@@ -56,6 +56,14 @@ collection from pages the owner did not choose. Left as-is until the owner
 answers; nothing was deleted, and the extra posts sit in the throwaway
 profile's Library only.
 
+**2026-12-06 update: the guard is now built and verified live.**
+`core/surface.js` classifies the open path; the content script refuses
+unsupported pages with a clear note, and the Sources workspace has an
+**Allow any page** tick-box (off by default) as the escape hatch. Verified on
+live X the same day: `/settings` now refuses ("This page is not a harvest
+surface… Nothing was read"), and `/home` collects normally with the guard on
+(6 new, 1 duplicate skipped, Library 138 → 144).
+
 ## Note wording gap (minor, not fixed)
 
 The dashboard's "skipped N duplicate(s)" counts duplicates that **reached the

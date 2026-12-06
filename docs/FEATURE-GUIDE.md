@@ -298,7 +298,12 @@ holds, so the next run resumes instead of reading the top of the page again.
 5. Leave **Scroll for more** ticked if you want posts below the fold.
 6. Leave **Continue after saved posts** ticked for the normal "keep going"
    behaviour; untick it to re-read from the top.
-7. Click **Harvest open X tab**.
+7. Leave **Allow any page** unticked. Harvest only reads pages you chose:
+   Home, Bookmarks, Likes, a profile, Search, a List or a Community. On any
+   other page — Settings, Explore, a single post — it refuses and says so, so
+   X's injected recommendations never sneak into your Library. Tick it only
+   when you deliberately want "whatever this page renders".
+8. Click **Harvest open X tab**.
 
 **What you will see:** **Collected**, **Duplicates skipped**, **Unresolved** and
 **Captured**, plus a note saying how many scrolls it took. If it stopped at your
