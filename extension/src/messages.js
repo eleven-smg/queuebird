@@ -81,6 +81,10 @@
       if (scroll !== undefined && typeof scroll !== 'boolean') {
         return { ok: false, reason: REASONS.INVALID_VALUE };
       }
+      const anyPage = message.anyPage;
+      if (anyPage !== undefined && typeof anyPage !== 'boolean') {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
       const knownIds = message.knownIds;
       if (knownIds !== undefined) {
         if (!Array.isArray(knownIds) || knownIds.length > 5000) {
@@ -94,6 +98,7 @@
       }
       const validated = { ok: true, type, limit: limit };
       if (scroll !== undefined) validated.scroll = scroll;
+      if (anyPage !== undefined) validated.anyPage = anyPage;
       if (knownIds !== undefined) validated.knownIds = knownIds;
       return validated;
     }

@@ -1038,7 +1038,7 @@
     });
   }
 
-  function askHarvest(tab, limit, scroll, knownIds) {
+  function askHarvest(tab, limit, scroll, anyPage, knownIds) {
     return new Promise(function (resolve) {
       try {
         chrome.tabs.sendMessage(
@@ -1047,6 +1047,7 @@
             type: messages.TYPES.HARVEST,
             limit: limit,
             scroll: scroll,
+            anyPage: anyPage,
             knownIds: knownIds,
           },
           function (response) {
@@ -1064,6 +1065,7 @@
     var limitInput = document.querySelector('[data-harvest-limit]');
     var scrollInput = document.querySelector('[data-harvest-scroll]');
     var resumeInput = document.querySelector('[data-harvest-resume]');
+    var anyPageInput = document.querySelector('[data-harvest-any-page]');
     var limit = limitInput ? Number(limitInput.value) : 50;
     if (!Number.isSafeInteger(limit) || limit < 1) limit = 50;
     if (limit > 200) limit = 200;
@@ -1071,6 +1073,7 @@
       limit: limit,
       scroll: scrollInput ? scrollInput.checked !== false : true,
       resume: resumeInput ? resumeInput.checked !== false : true,
+      anyPage: anyPageInput ? anyPageInput.checked === true : false,
     };
   }
 
@@ -1105,8 +1108,14 @@
 
         readLibrary(profile).then(function (known) {
           var knownIds = options.resume ? known.ids.slice(0, 500) : [];
-          askHarvest(tab, options.limit, options.scroll, knownIds).then(function (result) {
+          askHarvest(tab, options.limit, options.scroll, options.anyPage, knownIds).then(function (result) {
             if (!result || result.ok !== true) {
+              if (result && result.reason === 'surface-unsupported') {
+                setHarvestNote(
+                  'This page is not a harvest surface (Home, Bookmarks, Likes, a profile, Search, a List or a Community). Tick "Allow any page" to collect here anyway. Nothing was read.'
+                );
+                return;
+              }
               setHarvestNote(
                 'Harvest failed: ' +
                   ((result && result.reason) || 'no response from the X tab') +

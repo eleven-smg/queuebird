@@ -97,6 +97,26 @@
     var limit = input.limit === undefined || input.limit === null ? 50 : input.limit;
     var scroll = input.scroll !== false;
     var known = Array.isArray(input.knownIds) ? input.knownIds.slice() : [];
+
+    // Only the surfaces the owner chose may be harvested. X embeds recommended
+    // posts into pages nobody chose (Settings, Explore, single posts), so an
+    // unguarded collector would silently collect those. `anyPage` is the
+    // dashboard's explicit escape hatch.
+    var surface = core.surface && typeof core.surface.shouldHarvest === 'function'
+      ? core.surface.shouldHarvest({
+          pathname: location.pathname,
+          anyPage: input.anyPage === true,
+        })
+      : { ok: true, surface: null, reason: 'guard-unavailable' };
+    if (!surface.ok) {
+      return Promise.resolve({
+        ok: false,
+        reason: 'surface-unsupported',
+        detail: surface.reason,
+        observations: [],
+        stats: null,
+      });
+    }
     var picked = [];
     var pickedIds = [];
     var unresolved = 0;
@@ -804,6 +824,7 @@
       harvest({
         limit: message.limit,
         scroll: message.scroll,
+        anyPage: message.anyPage,
         knownIds: message.knownIds,
       }).then(
         function (result) {

@@ -232,6 +232,16 @@ test('harvest requests can ask for scrolling and pass known ids', () => {
     limit: undefined,
     scroll: true,
   });
+  assert.deepEqual(normalizeRequest({ type: TYPES.HARVEST, anyPage: true }), {
+    ok: true,
+    type: TYPES.HARVEST,
+    limit: undefined,
+    anyPage: true,
+  });
+  assert.equal(
+    normalizeRequest({ type: TYPES.HARVEST, anyPage: 'yes' }).reason,
+    REASONS.INVALID_VALUE
+  );
   assert.deepEqual(
     normalizeRequest({ type: TYPES.HARVEST, knownIds: ['100', '200'] }),
     {
