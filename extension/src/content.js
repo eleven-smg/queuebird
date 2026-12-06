@@ -31,7 +31,17 @@
 
   function observationId(observation) {
     if (!core || !core.url || !observation) return null;
-    var parsed = core.url.parseStatusUrl(observation.href);
+    var href = observation.href;
+    // Live X renders relative hrefs ("/user/status/123"); the literal URL
+    // parser only accepts absolute https URLs, so resolve against the page.
+    if (typeof href === 'string' && href.charAt(0) === '/') {
+      try {
+        href = location.origin + href;
+      } catch (_) {
+        return null;
+      }
+    }
+    var parsed = core.url.parseStatusUrl(href);
     return parsed && parsed.ok === true ? parsed.id : null;
   }
 

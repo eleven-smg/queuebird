@@ -1,7 +1,9 @@
 # Live check — scrolling harvest and resume
 
-**Status:** procedure written 2026-12-05. **Not yet run.** The code is
-unit-tested; this file is the acceptance test on real X.
+**Status:** run on live X on 2026-12-06 — see
+[`LIVE-CHECK-HARVEST-RESULT.md`](LIVE-CHECK-HARVEST-RESULT.md). Tests 1–4
+passed; test 5's premise is obsolete (X now embeds posts in Settings). The
+procedure stays for re-runs after selector or harvest changes.
 
 **Why this exists:** the rebuild plan and the feature guide must never call a
 harvest change "working" from unit tests alone. This is the check that makes it
