@@ -245,9 +245,11 @@
 
   // Queried from inside an article. Live X (2026-12) no longer puts
   // data-testid attributes on the action bar; the like button is only
-  // aria-label ("1450 Likes. Like"), and the state is aria-pressed.
+  // aria-label ("1450 Likes. Like") and the liked state reads ". Liked".
   var LIKE_SELECTORS = {
-    like: 'button[aria-label$=". Like"], button[aria-label$=". Unlike"]',
+    like:
+      'button[aria-label$=". Like"], button[aria-label$=". Liked"], ' +
+      'button[aria-label$=". Unlike"]',
     bookmark:
       'button[aria-label="Bookmark"], button[aria-label$=". Bookmark"], ' +
       'button[aria-label="Bookmarked"], button[aria-label$="Bookmarked"], ' +
@@ -257,7 +259,9 @@
   function actioned(button, kind) {
     if (button.getAttribute('aria-pressed') === 'true') return true;
     var label = (button.getAttribute('aria-label') || '').toLowerCase();
-    if (kind === 'like') return label.endsWith('. unlike');
+    if (kind === 'like') {
+      return label.endsWith('. liked') || label.endsWith('. unlike');
+    }
     return label.indexOf('bookmarked') !== -1 || label.indexOf('remove') !== -1;
   }
 
