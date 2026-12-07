@@ -272,3 +272,53 @@ test('harvest requests can ask for scrolling and pass known ids', () => {
     REASONS.INVALID_VALUE
   );
 });
+
+test('like/save requests require a confirm flag, a handle and one action', () => {
+  const valid = {
+    type: TYPES.LIKE,
+    count: 25,
+    like: true,
+    bookmark: false,
+    handle: 'winniegoonx',
+    confirm: true,
+    rails: true,
+  };
+  assert.deepEqual(normalizeRequest(valid), {
+    ok: true,
+    type: TYPES.LIKE,
+    count: 25,
+    like: true,
+    bookmark: false,
+    handle: 'winniegoonx',
+    confirm: true,
+    rails: true,
+  });
+
+  const withoutConfirm = { ...valid, confirm: false };
+  assert.equal(normalizeRequest(withoutConfirm).reason, REASONS.INVALID_CONFIRM);
+  assert.equal(normalizeRequest({ ...valid, confirm: 'yes' }).reason, REASONS.INVALID_CONFIRM);
+
+  for (const count of [0, -1, 1.5, '25', 100001]) {
+    assert.equal(
+      normalizeRequest({ ...valid, count }).reason,
+      REASONS.INVALID_VALUE,
+      String(count)
+    );
+  }
+
+  assert.equal(
+    normalizeRequest({ ...valid, like: false, bookmark: false }).reason,
+    REASONS.INVALID_VALUE
+  );
+  assert.equal(normalizeRequest({ ...valid, like: 'yes' }).reason, REASONS.INVALID_VALUE);
+  assert.equal(
+    normalizeRequest({ ...valid, handle: '' }).reason,
+    REASONS.INVALID_VALUE
+  );
+  assert.equal(normalizeRequest({ ...valid, rails: 'no' }).reason, REASONS.INVALID_VALUE);
+
+  assert.deepEqual(normalizeRequest({ type: TYPES.LIKE_STOP }), {
+    ok: true,
+    type: TYPES.LIKE_STOP,
+  });
+});

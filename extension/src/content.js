@@ -3,11 +3,12 @@
 /*
  * Content script for x.com / twitter.com.
  *
- * It adds one launcher button, answers one read-only harvest request, and owns
- * the explicit live publish path. Live publish is off unless the message carries
- * `dryRun: false` and the per-run confirmation string, and the page's detected
- * handle matches the requested profile. It never follows, likes or edits
- * anything else.
+ * It adds one launcher button, answers one read-only harvest request, owns
+ * the explicit live publish path, and owns the like/save run. Live publish is
+ * off unless the message carries `dryRun: false` and the per-run confirmation
+ * string, and the page's detected handle matches the requested profile. The
+ * like/save run is gated the same way: an explicit confirm flag, the acting
+ * handle, an identity match, and a stop signal. It never follows.
  *
  * The publish flow uses the DOM contract verified on 2026-12-01:
  *   textarea[aria-label="What's happening?"] -> schedule button -> picker
@@ -214,6 +215,331 @@
       },
       function () {
         return { ok: false, reason: 'harvest-failed', observations: [], stats: null };
+      }
+    );
+  }
+
+  /*
+   * Like / save run.
+   *
+   * This is a real write tool, gated like publish: an explicit confirm flag,
+   * the acting handle, and the page's detected handle must match. It works
+   * from the CURRENT scroll position on any page that renders posts (the
+   * owner chose Home included), takes the next N posts with no built-in
+   * ceiling, and stops on demand.
+   *
+   * Safety rails (default on, owner's choice per run): a per-run cap of 50
+   * and a ~1.8-3s pace between actions. The pace is never disabled - it is
+   * pacing, not a cap. Posts already liked/saved are skipped and do not
+   * consume the count. Three consecutive unverified actions stop the run:
+   * that means X's button contract changed, and continuing would only make
+   * noise.
+   */
+
+  var likeInFlight = false;
+  var likeStopRequested = false;
+
+  var LIKE_PACE_MS = 1800;
+  var LIKE_PACE_SPREAD = 1200;
+  var LIKE_RAILS_PER_RUN = 50;
+
+  var LIKE_SELECTORS = {
+    like: 'article [data-testid="like"], article [data-testid="unlike"]',
+    bookmark: 'article [data-testid="bookmark"], article [data-testid="bookmarkRemove"]',
+  };
+
+  function actioned(button, kind) {
+    var testid = button.getAttribute('data-testid');
+    if (kind === 'like') {
+      return testid === 'unlike' || button.getAttribute('aria-pressed') === 'true';
+    }
+    return testid === 'bookmarkRemove' || button.getAttribute('aria-pressed') === 'true';
+  }
+
+  function articleStatusId(article) {
+    if (!article || typeof article.querySelector !== 'function') return null;
+    var link = null;
+    try {
+      link = article.querySelector('a[href*="/status/"]');
+    } catch (_) {
+      return null;
+    }
+    var href = link ? link.getAttribute('href') : null;
+    if (typeof href !== 'string' || href.length === 0) return null;
+    if (href.charAt(0) === '/') href = location.origin + href;
+    if (!core || !core.url) return null;
+    var parsed = core.url.parseStatusUrl(href);
+    return parsed && parsed.ok === true ? parsed.id : null;
+  }
+
+  function verifiedActioned(statusId, kind) {
+    if (statusId === null) return null;
+    var articles = document.querySelectorAll('article');
+    for (var i = 0; i < articles.length; i += 1) {
+      if (articleStatusId(articles[i]) !== statusId) continue;
+      var buttons = articles[i].querySelectorAll(LIKE_SELECTORS[kind]);
+      for (var j = 0; j < buttons.length; j += 1) {
+        if (actioned(buttons[j], kind)) return true;
+      }
+      return false;
+    }
+    // The article left the DOM (virtualised list): treat the click as applied
+    // but unverifiable, and let the failure counter decide.
+    return null;
+  }
+
+  function performAction(button, statusId, kind) {
+    return new Promise(function (resolve) {
+      try {
+        button.click();
+      } catch (_) {
+        resolve(false);
+        return;
+      }
+      sleep(700)
+        .then(function () {
+          var state = verifiedActioned(statusId, kind);
+          if (state === true) {
+            resolve(true);
+            return;
+          }
+          var types = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'];
+          var index = 0;
+          function fire() {
+            if (index >= types.length) {
+              sleep(700).then(function () {
+                resolve(verifiedActioned(statusId, kind) === true);
+              });
+              return;
+            }
+            try {
+              button.dispatchEvent(
+                new MouseEvent(types[index], {
+                  bubbles: true,
+                  cancelable: true,
+                  view: window,
+                  button: 0,
+                })
+              );
+            } catch (_) {
+              // The readback decides.
+            }
+            index += 1;
+            sleep(40).then(fire);
+          }
+          fire();
+        });
+    });
+  }
+
+  function likeRun(request) {
+    if (likeInFlight) {
+      return Promise.resolve({ ok: false, reason: 'already-running' });
+    }
+    if (!core || !core.url) {
+      return Promise.resolve({ ok: false, reason: 'core-unavailable' });
+    }
+    var set = selectorSet();
+    if (!set) {
+      return Promise.resolve({ ok: false, reason: 'selectors-unavailable' });
+    }
+
+    var detected = detectedHandle();
+    var blocked = identityReason(request.handle, detected);
+    if (blocked) {
+      return Promise.resolve({
+        ok: false,
+        reason: blocked,
+        detectedHandle: detected,
+      });
+    }
+
+    likeInFlight = true;
+    likeStopRequested = false;
+
+    var want = request.count;
+    var cappedByRails = false;
+    if (request.rails === true && want > LIKE_RAILS_PER_RUN) {
+      want = LIKE_RAILS_PER_RUN;
+      cappedByRails = true;
+    }
+
+    var wantLike = request.like === true;
+    var wantBookmark = request.bookmark === true;
+    var seen = Object.create(null);
+    var liked = 0;
+    var bookmarked = 0;
+    var skippedAlready = 0;
+    var noId = 0;
+    var failures = 0;
+    var stable = 0;
+    var scrolls = 0;
+    var stopped = false;
+    var stopReason = null;
+
+    function finish() {
+      likeInFlight = false;
+      return {
+        ok: true,
+        reason: 'ok',
+        handled: liked + bookmarked,
+        liked: liked,
+        bookmarked: bookmarked,
+        skippedAlready: skippedAlready,
+        noId: noId,
+        failures: failures,
+        stopped: stopped,
+        stopReason: stopReason,
+        stoppedByUser: stopped && stopReason === 'user-stop',
+        cappedByRails: cappedByRails,
+        target: want,
+        scrolls: scrolls,
+        detectedHandle: detected,
+        selectorVersion: set.version,
+      };
+    }
+
+    function pace() {
+      return sleep(LIKE_PACE_MS + Math.floor(Math.random() * LIKE_PACE_SPREAD));
+    }
+
+    function findButton(article, kind) {
+      try {
+        return article.querySelector(LIKE_SELECTORS[kind]);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function handleArticle(article) {
+      var statusId = articleStatusId(article);
+      if (statusId === null) {
+        noId += 1;
+        return Promise.resolve('idle');
+      }
+      if (seen[statusId]) return Promise.resolve('idle');
+      seen[statusId] = true;
+
+      var jobs = [];
+      if (wantLike) {
+        var likeButton = findButton(article, 'like');
+        if (likeButton && !actioned(likeButton, 'like')) {
+          jobs.push({ kind: 'like', button: likeButton });
+        } else if (likeButton) {
+          skippedAlready += 1;
+        }
+      }
+      if (wantBookmark) {
+        var markButton = findButton(article, 'bookmark');
+        if (markButton && !actioned(markButton, 'bookmark')) {
+          jobs.push({ kind: 'bookmark', button: markButton });
+        } else if (markButton) {
+          skippedAlready += 1;
+        }
+      }
+      if (jobs.length === 0) return Promise.resolve('idle');
+
+      var inner = Promise.resolve(false);
+      jobs.forEach(function (job) {
+        inner = inner.then(function (any) {
+          if (likeStopRequested) return any;
+          return performAction(job.button, statusId, job.kind).then(function (applied) {
+            if (applied) {
+              if (job.kind === 'like') liked += 1;
+              else bookmarked += 1;
+              failures = 0;
+              return true;
+            }
+            failures += 1;
+            return any;
+          });
+        });
+      });
+      return inner.then(function (any) {
+        return pace().then(function () {
+          return any ? 'acted' : 'failed';
+        });
+      });
+    }
+
+    function pass() {
+      var articles;
+      try {
+        articles = document.querySelectorAll('article');
+      } catch (_) {
+        return Promise.resolve('idle');
+      }
+      var chain = Promise.resolve('idle');
+      for (var i = 0; i < articles.length; i += 1) {
+        (function (article) {
+          chain = chain.then(function (prev) {
+            if (prev === 'acted' || prev === 'failed') return prev;
+            if (likeStopRequested || handledCount() >= want || failures >= 3) return prev;
+            return handleArticle(article);
+          });
+        })(articles[i]);
+      }
+      return chain;
+    }
+
+    function handledCount() {
+      return liked + bookmarked;
+    }
+
+    function loop() {
+      if (likeStopRequested) {
+        stopped = true;
+        stopReason = 'user-stop';
+        return Promise.resolve(finish());
+      }
+      if (handledCount() >= want) return Promise.resolve(finish());
+      if (failures >= 3) {
+        stopped = true;
+        stopReason = 'verification-failed';
+        return Promise.resolve(finish());
+      }
+
+      return pass().then(function (state) {
+        if (likeStopRequested) {
+          stopped = true;
+          stopReason = 'user-stop';
+          return Promise.resolve(finish());
+        }
+        if (handledCount() >= want) return Promise.resolve(finish());
+        if (failures >= 3) {
+          stopped = true;
+          stopReason = 'verification-failed';
+          return Promise.resolve(finish());
+        }
+
+        var fresh = state === 'acted' || state === 'failed';
+        if (!fresh) stable += 1;
+        else stable = 0;
+        if (stable >= 3 || scrolls >= 60) return Promise.resolve(finish());
+
+        try {
+          window.scrollBy(0, Math.floor(window.innerHeight * 0.9));
+        } catch (_) {
+          return Promise.resolve(finish());
+        }
+        scrolls += 1;
+        return sleep(1100).then(function () {
+          return loop();
+        });
+      });
+    }
+
+    return loop().then(
+      function (value) {
+        return value;
+      },
+      function (error) {
+        likeInFlight = false;
+        return {
+          ok: false,
+          reason: 'like-failed',
+          detail: String((error && error.message) || error),
+        };
       }
     );
   }
@@ -849,6 +1175,29 @@
         },
         function () {
           sendResponse({ ok: false, reason: 'live-failed' });
+        }
+      );
+      return true;
+    }
+
+    if (message.type === messages.TYPES.LIKE_STOP) {
+      likeStopRequested = true;
+      sendResponse({ ok: true, stopping: likeInFlight });
+      return false;
+    }
+
+    if (message.type === messages.TYPES.LIKE) {
+      var likeRequest = messages.normalizeRequest(message);
+      if (!likeRequest.ok) {
+        sendResponse({ ok: false, reason: likeRequest.reason });
+        return false;
+      }
+      likeRun(likeRequest).then(
+        function (result) {
+          sendResponse(result);
+        },
+        function () {
+          sendResponse({ ok: false, reason: 'like-failed' });
         }
       );
       return true;

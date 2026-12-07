@@ -1190,6 +1190,200 @@
     });
   }
 
+  /*
+   * Like / save run controls (Sources workspace).
+   *
+   * A real write tool, gated like publish: an active profile, the confirmed
+   * identity, an explicit tick-box, and a run summary when it finishes. The
+   * stop button works while the run is in flight through a separate message.
+   */
+
+  function setLikeNote(text) {
+    var node = document.getElementById('like-note');
+    if (node) node.textContent = text;
+  }
+
+  function likeButtons() {
+    return {
+      start: document.querySelector('[data-like-start]'),
+      stop: document.querySelector('[data-like-stop]'),
+      confirm: document.querySelector('[data-like-confirm]'),
+    };
+  }
+
+  var likeInFlightState = false;
+
+  function setLikeRunning(running) {
+    likeInFlightState = running;
+    var buttons = likeButtons();
+    if (buttons.start) buttons.start.disabled = running;
+    if (buttons.stop) buttons.stop.disabled = !running;
+  }
+
+  function likeReason(reason) {
+    var known = {
+      'no-x-tab': 'No X tab is open. Open x.com in a tab and try again.',
+      'already-running': 'A like/save run is already in progress.',
+      'identity-unconfirmed': 'The X tab does not show a signed-in handle.',
+      'identity-mismatch': 'The X tab shows a different account than the confirmed one.',
+      'invalid-confirm': 'Tick the confirmation first.',
+      'selectors-unavailable': 'The page adapter is not loaded. Reload the X tab.',
+      'core-unavailable': 'The page adapter is not loaded. Reload the X tab.',
+      'verification-failed': 'Three actions in a row did not register; X may have changed its buttons. The run stopped to avoid noise.',
+    };
+    return known[reason] || 'The run ended (' + reason + ').';
+  }
+
+  function onLikeStart() {
+    var options = {
+      count: Number((document.querySelector('[data-like-count]') || {}).value),
+      like: (document.querySelector('[data-like-like]') || {}).checked === true,
+      bookmark: (document.querySelector('[data-like-bookmark]') || {}).checked === true,
+      rails: (document.querySelector('[data-like-rails]') || {}).checked !== false,
+      confirmed: (document.querySelector('[data-like-confirm]') || {}).checked === true,
+    };
+
+    if (!options.like && !options.bookmark) {
+      setLikeNote('Tick Like or Save (or both) — nothing to do otherwise.');
+      return;
+    }
+    if (!Number.isSafeInteger(options.count) || options.count < 1) {
+      setLikeNote('Set how many posts to act on (a whole number, at least 1).');
+      return;
+    }
+    if (!options.confirmed) {
+      setLikeNote('Tick the confirmation first: these are real actions on X.');
+      return;
+    }
+
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setLikeNote('Choose a profile first.');
+        return;
+      }
+      var gate = accounts.identityGate({ active: profile }, detectedIdentity());
+      if (!gate.ok) {
+        setLikeNote(identityBlockText(gate.reason));
+        return;
+      }
+
+      setLikeNote('Starting: like/save from the current position for @' + profile.handle + '...');
+      findXTab().then(function (tab) {
+        if (!tab) {
+          setLikeNote('Open x.com in a tab first, then start the run.');
+          return;
+        }
+
+        setLikeRunning(true);
+        var startedAt = Date.now();
+        try {
+          chrome.tabs.sendMessage(
+            tab.id,
+            {
+              type: messages.TYPES.LIKE,
+              count: options.count,
+              like: options.like,
+              bookmark: options.bookmark,
+              handle: profile.handle,
+              confirm: true,
+              rails: options.rails,
+            },
+            function (result) {
+              void chrome.runtime.lastError;
+              setLikeRunning(false);
+              var confirmBox = document.querySelector('[data-like-confirm]');
+              if (confirmBox) confirmBox.checked = false;
+
+              if (!result || result.ok !== true) {
+                setLikeNote(
+                  likeReason(result ? result.reason : 'no-response') +
+                    ' Nothing further was done.'
+                );
+                recordAudit('like-run-refused', 'warn', 'Like/save run refused', {
+                  reason: result ? result.reason : 'no-response',
+                });
+                return;
+              }
+
+              var parts = [];
+              if (result.stopped) {
+                parts.push(
+                  result.stopReason === 'user-stop'
+                    ? 'Stopped by you'
+                    : 'Stopped: ' + result.stopReason
+                );
+              }
+              parts.push(
+                'acted on ' + result.handled + ' post(s)'
+              );
+              if (result.liked > 0) parts.push(result.liked + ' liked');
+              if (result.bookmarked > 0) parts.push(result.bookmarked + ' saved');
+              if (result.skippedAlready > 0) {
+                parts.push(result.skippedAlready + ' already done (skipped)');
+              }
+              if (result.noId > 0) parts.push(result.noId + ' without an id');
+              if (result.cappedByRails) {
+                parts.push('run capped at 50 by the safety rails');
+              }
+              parts.push(
+                Math.round((Date.now() - startedAt) / 1000) + 's'
+              );
+              setLikeNote(parts.join(', ') + '.');
+              recordAudit('like-run-completed', 'info', 'Like/save run finished', {
+                handled: result.handled,
+                liked: result.liked,
+                bookmarked: result.bookmarked,
+                skippedAlready: result.skippedAlready,
+                stopped: result.stopped === true,
+              });
+            }
+          );
+        } catch (_) {
+          setLikeRunning(false);
+          setLikeNote('The X tab did not answer. Reload it and try again.');
+        }
+      });
+    });
+  }
+
+  function onLikeStop() {
+    findXTab().then(function (tab) {
+      if (!tab) {
+        setLikeNote('No X tab is open; nothing to stop.');
+        return;
+      }
+      try {
+        chrome.tabs.sendMessage(tab.id, { type: messages.TYPES.LIKE_STOP }, function () {
+          void chrome.runtime.lastError;
+        });
+      } catch (_) {
+        // The run summary will report what happened.
+      }
+      setLikeNote('Stopping after the current post...');
+    });
+  }
+
+  function bindLike() {
+    var start = document.querySelector('[data-like-start]');
+    if (start) {
+      start.addEventListener('click', onLikeStart);
+      start.disabled = true;
+    }
+    var stop = document.querySelector('[data-like-stop]');
+    if (stop) {
+      stop.addEventListener('click', onLikeStop);
+      stop.disabled = true;
+    }
+    var confirm = document.querySelector('[data-like-confirm]');
+    if (confirm) {
+      confirm.addEventListener('change', function () {
+        if (likeInFlightState) return;
+        var buttons = likeButtons();
+        if (buttons.start) buttons.start.disabled = !confirm.checked;
+      });
+    }
+  }
+
   function onLibraryToPlan() {
     if (!libraryModel) return;
     var state = lastLibraryState;
@@ -2585,6 +2779,7 @@
     bindPublish();
     bindCleanup();
     bindPlan();
+    bindLike();
     bindSettings();
     bindLibrary();
     refresh();

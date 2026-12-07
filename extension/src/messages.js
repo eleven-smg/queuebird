@@ -22,6 +22,8 @@
     OPEN: 'queuebird:open',
     HARVEST: 'queuebird:harvest',
     PUBLISH: 'queuebird:publish',
+    LIKE: 'queuebird:like',
+    LIKE_STOP: 'queuebird:like-stop',
   });
 
   const REASONS = Object.freeze({
@@ -159,6 +161,50 @@
         dryRun,
         confirm,
       };
+    }
+
+    if (type === TYPES.LIKE) {
+      // The like/save run: real actions on the open X tab. It must carry an
+      // explicit confirm flag, the acting handle, at least one action, and a
+      // bounded pace. `count` has no maximum: the safety rails, not the
+      // message, decide how far a run may go.
+      const count = message.count;
+      if (!Number.isSafeInteger(count) || count < 1 || count > 100000) {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      const like = message.like;
+      const bookmark = message.bookmark;
+      if (typeof like !== 'boolean' || typeof bookmark !== 'boolean') {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      if (!like && !bookmark) {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      const handle = message.handle;
+      if (typeof handle !== 'string' || handle.length === 0 || handle.length > 16) {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      if (message.confirm !== true) {
+        return { ok: false, reason: REASONS.INVALID_CONFIRM };
+      }
+      const rails = message.rails;
+      if (typeof rails !== 'boolean') {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      return {
+        ok: true,
+        type,
+        count,
+        like,
+        bookmark,
+        handle,
+        confirm: true,
+        rails,
+      };
+    }
+
+    if (type === TYPES.LIKE_STOP) {
+      return { ok: true, type };
     }
 
     if (type === TYPES.READ) {

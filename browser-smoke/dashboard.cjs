@@ -123,3 +123,27 @@ test('Shuffle ids asks for at least two ids', { skip }, async () => {
     assert.match(note, /at least two/);
   });
 });
+
+test('the like/save card stays locked until the confirmation', { skip }, async () => {
+  await withPage(async (page) => {
+    await page.goto(dashboard);
+    await page.locator('[data-workspace-link][href="#sources"]').click();
+
+    const start = page.locator('[data-like-start]');
+    const stop = page.locator('[data-like-stop]');
+    const confirm = page.locator('[data-like-confirm]');
+
+    assert.equal(await start.isVisible(), true);
+    assert.equal(await start.isEnabled(), false, 'start is disabled until confirmed');
+    assert.equal(await stop.isEnabled(), false);
+
+    await confirm.check();
+    assert.equal(await start.isEnabled(), true, 'the confirmation enables the run');
+
+    // Without an active profile the run refuses before touching anything.
+    await start.click();
+    const note = await page.locator('#like-note').textContent();
+    assert.match(note, /Choose a profile first|Identity/);
+    assert.equal(await start.isEnabled(), true, 'a refusal re-enables the run');
+  });
+});

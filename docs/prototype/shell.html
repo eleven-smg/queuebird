@@ -257,6 +257,46 @@
           </article>
         </div>
 
+        <article class="preview-card" aria-labelledby="like-heading">
+          <div class="preview-head">
+            <h3 id="like-heading">Like or save from here</h3>
+            <span class="badge badge-unknown" data-like-badge>idle</span>
+          </div>
+          <p class="action-note">Real actions on the open X tab, starting at the current scroll position. Works on any page that renders posts, Home included. Paced at 1.8&ndash;3&nbsp;seconds between actions; posts already liked or saved are skipped and do not use up the count.</p>
+          <div class="control-grid">
+            <label class="field">Posts to act on
+              <input type="number" data-like-count value="25" min="1" step="1">
+            </label>
+            <label class="field field-inline">
+              <input type="checkbox" data-like-like checked>
+              Like
+            </label>
+            <label class="field field-inline">
+              <input type="checkbox" data-like-bookmark>
+              Save (bookmark)
+            </label>
+            <label class="field field-inline">
+              <input type="checkbox" data-like-rails checked>
+              Safety rails (50 per run)
+            </label>
+          </div>
+          <div class="publish-form advanced">
+            <label class="field">
+              <input type="checkbox" data-like-confirm>
+              I understand this will like and/or save real posts on X from the confirmed account.
+            </label>
+            <div class="button-row">
+              <button class="button button-primary" type="button" data-like-start disabled>Start run</button>
+              <button class="button" type="button" data-like-stop disabled>Stop run</button>
+            </div>
+          </div>
+          <p class="action-note" id="like-note" role="status">Tick the confirmation to enable the run.</p>
+          <details class="advanced">
+            <summary>How the like/save run works</summary>
+            <p class="note">It walks the posts in the open tab from where you are, clicks Like and/or Save on each post it has not already actioned, and scrolls for more until it has acted on the number you set or the page runs out. Every action is verified by reading the button state back; three unverified actions in a row stop the run. The Safety-rails tick-box caps one run at 50 posts; unchecking it removes that cap, but the pace stays. The stop button ends the run after the current post. These are real actions and count toward X's automation limits.</p>
+          </details>
+        </article>
+
         <ul class="stat-list" aria-label="Last harvest">
           <li><span>Collected</span><strong data-harvest="collected">-</strong></li>
           <li><span>Duplicates skipped</span><strong data-harvest="duplicates">-</strong></li>
