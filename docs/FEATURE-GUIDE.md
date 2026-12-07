@@ -278,6 +278,38 @@ the Library, captions or the activity log.
 Harvesting is **READ-ONLY**. It reads and, when asked, scrolls the page for you;
 it never clicks a post, likes or follows.
 
+### 4.1b Like or save from here — **LIVE (verified on X, 2026-12-07)**
+
+**What it is:** the one write tool besides publishing. It likes and/or saves
+real posts on the open X tab.
+
+**What it does:** starting at the **current scroll position**, on any page that
+renders posts (Home included), it walks the posts, clicks Like and/or Save on
+each it has not already actioned, and scrolls for more until it has acted on
+the number you set or the page runs out. Every action is verified by reading
+the button state back; three unverified actions in a row stop the run. Already
+done posts are skipped and do not use up the count.
+
+**How to use it:**
+
+1. On X, scroll to where you want to start.
+2. Dashboard → **Sources** → the **Like or save from here** card.
+3. Set **Posts to act on** (no maximum; the safety rails below still apply).
+4. Tick **Like**, **Save (bookmark)**, or both.
+5. Leave **Safety rails (50 per run)** ticked to cap one run at 50 posts;
+   untick to remove that cap (the pace never changes).
+6. Tick the confirmation, then **Start run**. **Stop run** ends it after the
+   current post.
+
+**What you will see:** a summary — posts acted on, liked, saved, skipped as
+already done, elapsed seconds, and whether you stopped it.
+
+**Limits:** the pace is 1.8–3 seconds between posts and is not adjustable.
+Likes and saves count toward X's automation limits; roughly 50 likes a run and
+a much smaller number per day are the safe zone — the rails cap the run at 50
+when ticked. There is **no day ceiling counter yet** and **no unlike/unbookmark
+execution** yet.
+
 ### 4.1 Harvest open X tab — **READ-ONLY (live check pending)**
 
 **What it is:** the collector.

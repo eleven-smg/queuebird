@@ -11,6 +11,13 @@ not tagged yet; a released section is what users actually have.
 
 ### Added
 
+- **Like or save from here** (owner decision 2026-12-06, verified on live X
+  2026-12-07): from the current scroll position on any page that renders
+  posts, the Sources workspace can like and/or bookmark the next N posts with
+  a stop button, verified actions, already-done skipping, and optional safety
+  rails (50 per run). Live X's new aria-label action bar (no data-testids,
+  ". Liked" / "Remove bookmark" states) is mapped in
+  `docs/LIVE-CHECK-LIKE-RESULT.md`.
 - **Session mode for Plan** (owner decision 2026-12-06): Posts per session ×
   Sessions per day (default 12 × 4 = 48) replaces the standalone daily cap
   when both are set. `core/plan.js` accepts `settings.sessions`, refuses a
