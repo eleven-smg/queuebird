@@ -243,9 +243,11 @@
   var LIKE_PACE_SPREAD = 1200;
   var LIKE_RAILS_PER_RUN = 50;
 
+  // Queried from inside an article, so no "article " prefix: the button's
+  // ancestors within the subtree never include the article itself.
   var LIKE_SELECTORS = {
-    like: 'article [data-testid="like"], article [data-testid="unlike"]',
-    bookmark: 'article [data-testid="bookmark"], article [data-testid="bookmarkRemove"]',
+    like: '[data-testid="like"], [data-testid="unlike"]',
+    bookmark: '[data-testid="bookmark"], [data-testid="bookmarkRemove"]',
   };
 
   function actioned(button, kind) {
