@@ -1677,7 +1677,23 @@
               return;
             }
             sleep(6000).then(function () {
-              harvestIntoLibrary(profile, walkOptions).then(function (outcome) {
+              // A page reload during a long harvest silently kills the message
+              // channel, so the walk races a timeout instead of hanging.
+              var harvest = harvestIntoLibrary(profile, walkOptions).then(function (outcome) {
+                return { outcome: outcome, timedOut: false };
+              });
+              var timer = sleep(90000).then(function () {
+                return {
+                  outcome: {
+                    ok: false,
+                    note: 'no answer in 90s (the tab may have reloaded); the walk moved on',
+                    added: 0,
+                  },
+                  timedOut: true,
+                };
+              });
+              Promise.race([harvest, timer]).then(function (settled) {
+                var outcome = settled.outcome;
                 index += 1;
                 total += outcome.ok ? outcome.added : 0;
                 setSourceNote(
@@ -1686,6 +1702,7 @@
                 recordAudit('source-walk-account', 'info', 'Walked @' + handle, {
                   handle: handle,
                   added: outcome.ok ? outcome.added : 0,
+                  timedOut: settled.timedOut === true,
                 });
                 sleep(3000).then(step);
               });
