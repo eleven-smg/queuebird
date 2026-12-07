@@ -245,15 +245,14 @@
 
   // Queried from inside an article. Live X (2026-12) no longer puts
   // data-testid attributes on the action bar; the like button is only
-  // aria-label ("1450 Likes. Like") and the liked state reads ". Liked".
+  // aria-label ("1450 Likes. Like"), the liked state reads ". Liked", and the
+  // bookmarked state reads "Remove bookmark". The " i" flag makes the
+  // attribute matching case-insensitive.
   var LIKE_SELECTORS = {
     like:
-      'button[aria-label$=". Like"], button[aria-label$=". Liked"], ' +
-      'button[aria-label$=". Unlike"]',
-    bookmark:
-      'button[aria-label="Bookmark"], button[aria-label$=". Bookmark"], ' +
-      'button[aria-label="Bookmarked"], button[aria-label$="Bookmarked"], ' +
-      'button[aria-label$="Remove Bookmark"], button[aria-label$="Remove from Bookmarks"]',
+      'button[aria-label$=". Like" i], button[aria-label$=". Liked" i], ' +
+      'button[aria-label$=". Unlike" i]',
+    bookmark: 'button[aria-label$="bookmark" i]',
   };
 
   function actioned(button, kind) {
@@ -262,7 +261,7 @@
     if (kind === 'like') {
       return label.endsWith('. liked') || label.endsWith('. unlike');
     }
-    return label.indexOf('bookmarked') !== -1 || label.indexOf('remove') !== -1;
+    return label.indexOf('remove') !== -1;
   }
 
   function articleStatusId(article) {
@@ -297,10 +296,23 @@
     return null;
   }
 
+  /** Re-finds the action button for a post: X re-renders the bar constantly,
+   * so a captured element can be detached within milliseconds. */
+  function freshButton(statusId, kind) {
+    var articles = document.querySelectorAll('article');
+    for (var i = 0; i < articles.length; i += 1) {
+      if (articleStatusId(articles[i]) !== statusId) continue;
+      var button = findButton(articles[i], kind);
+      if (button) return button;
+    }
+    return null;
+  }
+
   function performAction(button, statusId, kind) {
     return new Promise(function (resolve) {
+      var current = freshButton(statusId, kind) || button;
       try {
-        button.click();
+        current.click();
       } catch (_) {
         resolve(false);
         return;
@@ -322,7 +334,8 @@
               return;
             }
             try {
-              button.dispatchEvent(
+              current = freshButton(statusId, kind) || current;
+              current.dispatchEvent(
                 new MouseEvent(types[index], {
                   bubbles: true,
                   cancelable: true,
