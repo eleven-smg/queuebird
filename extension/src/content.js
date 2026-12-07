@@ -296,6 +296,14 @@
     return null;
   }
 
+  function findButton(article, kind) {
+    try {
+      return article.querySelector(LIKE_SELECTORS[kind]);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /** Re-finds the action button for a post: X re-renders the bar constantly,
    * so a captured element can be detached within milliseconds. */
   function freshButton(statusId, kind) {
@@ -423,14 +431,6 @@
 
     function pace() {
       return sleep(LIKE_PACE_MS + Math.floor(Math.random() * LIKE_PACE_SPREAD));
-    }
-
-    function findButton(article, kind) {
-      try {
-        return article.querySelector(LIKE_SELECTORS[kind]);
-      } catch (_) {
-        return null;
-      }
     }
 
     function handleArticle(article) {
