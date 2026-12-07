@@ -37,6 +37,7 @@ const SCRIPTS = [
   '<script src="guardrails-model.js"></script>',
   '<script src="audit-model.js"></script>',
   '<script src="library-model.js"></script>',
+  '<script src="like-model.js"></script>',
   '<script src="live.js"></script>',
 ];
 
@@ -50,6 +51,7 @@ const SOURCES = [
   'dashboard/guardrails-model.js',
   'dashboard/audit-model.js',
   'dashboard/library-model.js',
+  'dashboard/like-model.js',
   'dashboard/live.js',
   'src/content.js',
   'src/launcher.js',

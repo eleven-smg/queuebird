@@ -838,9 +838,15 @@
   // review-then-unlike step is your safety net.
   let LIKING = false;
 
-  // Is this button already in the liked state? X swaps testid like→unlike.
-  const isLikedBtn = (b) => b.getAttribute('data-testid') === 'unlike' ||
-    b.getAttribute('aria-pressed') === 'true';
+  // Is this button already in the liked state? Live X (2026-12) dropped the
+  // action-bar data-testids: the liked state reads aria-label ". Liked" (the
+  // old ". Unlike") or aria-pressed="true".
+  const isLikedBtn = (b) => {
+    if (b.getAttribute('aria-pressed') === 'true') return true;
+    if (b.getAttribute('data-testid') === 'unlike') return true;
+    const label = (b.getAttribute('aria-label') || '').toLowerCase();
+    return label.endsWith('. liked') || label.endsWith('. unlike');
+  };
 
   // One like, with a fallback event sequence. A bare .click() sometimes lands
   // on X's React wrapper without toggling the control, and X often REPLACES the
@@ -852,7 +858,10 @@
       const arts = [...document.querySelectorAll(CONFIG.selectors.article)];
       for (const a of arts) {
         const o = articleOwnId(a);
-        if (o && o.id === own.id) return !!a.querySelector('[data-testid="unlike"]');
+        if (o && o.id === own.id) {
+          const btn = a.querySelector('button[aria-label$=". Liked" i], button[aria-label$=". Unlike" i]');
+          return !!(btn && isLikedBtn(btn));
+        }
       }
       return false;
     };
@@ -898,7 +907,11 @@
     let done = 0, dryPasses = 0, fails = 0;
     try {
       while (done < want && LIKING && fails < 3 && dryPasses < 40) {
-        const btns = [...document.querySelectorAll(`${CONFIG.selectors.article} ${CONFIG.selectors.likeButton}, ${CONFIG.selectors.article} [data-testid="unlike"]`)];
+        const btns = [...document.querySelectorAll(
+          `${CONFIG.selectors.article} ${CONFIG.selectors.likeButton}, ` +
+          `${CONFIG.selectors.article} button[aria-label$=". Liked" i], ` +
+          `${CONFIG.selectors.article} button[aria-label$=". Unlike" i]`
+        )];
         let fresh = 0;
         for (const b of btns) {
           if (!LIKING || done >= want) break;

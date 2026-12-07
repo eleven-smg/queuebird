@@ -27,7 +27,7 @@ const INVALID_SELECTOR = 'invalid-selector';
 const MISSING_REQUIRED = 'missing-required';
 const PROBE_ERROR = 'probe-error';
 
-const SELECTOR_VERSION = '2026-12-01.1';
+const SELECTOR_VERSION = '2026-12-07.1';
 const MAX_SELECTOR = 300;
 const MAX_VERSION = 40;
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -74,9 +74,11 @@ const DEFAULT_SELECTORS = Object.freeze({
     logOut: 'a[role="menuitem"][href="/logout"]',
   }),
   cleanup: Object.freeze({
-    likeButton: 'button[aria-label$=". Like"], [data-testid="like"]',
-    unlikeButton: 'button[aria-label$=". Unlike"], [data-testid="unlike"]',
-    bookmarkButton: 'button[aria-label$=". Bookmark"], button[aria-label="Bookmark"]',
+    likeButton: 'button[aria-label$=". Like" i], [data-testid="like"]',
+    unlikeButton:
+      'button[aria-label$=". Liked" i], button[aria-label$=". Unlike" i], [data-testid="unlike"]',
+    bookmarkButton: 'button[aria-label$="bookmark" i], [data-testid="bookmark"]',
+    bookmarkedButton: 'button[aria-label$="remove bookmark" i], button[aria-label$="Bookmarked" i]',
     shareButton: 'button[aria-label="Share"]',
   }),
 });

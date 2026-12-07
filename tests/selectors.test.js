@@ -201,9 +201,13 @@ test('the defaults carry the 2026-12-01 live X probe', () => {
   assert.equal(DEFAULT_SELECTORS.account.addAccount, 'a[role="menuitem"][href*="mode=login"]');
   assert.equal(DEFAULT_SELECTORS.account.logOut, 'a[role="menuitem"][href="/logout"]');
   assert.equal(DEFAULT_SELECTORS.composer.replyBox, 'textarea[aria-label="Post your reply"], [contenteditable="true"][role="textbox"]');
-  assert.equal(DEFAULT_SELECTORS.cleanup.bookmarkButton, 'button[aria-label$=". Bookmark"], button[aria-label="Bookmark"]');
-  assert.equal(DEFAULT_SELECTORS.cleanup.likeButton, 'button[aria-label$=". Like"], [data-testid="like"]');
-  assert.equal(SELECTOR_VERSION, '2026-12-01.1');
+  assert.equal(DEFAULT_SELECTORS.cleanup.bookmarkButton, 'button[aria-label$="bookmark" i], [data-testid="bookmark"]');
+  assert.equal(DEFAULT_SELECTORS.cleanup.likeButton, 'button[aria-label$=". Like" i], [data-testid="like"]');
+  assert.equal(
+    DEFAULT_SELECTORS.cleanup.unlikeButton,
+    'button[aria-label$=". Liked" i], button[aria-label$=". Unlike" i], [data-testid="unlike"]'
+  );
+  assert.equal(SELECTOR_VERSION, '2026-12-07.1');
 });
 
 test('probeSelectors reports a fully matched page', () => {

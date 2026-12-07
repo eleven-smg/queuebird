@@ -22,6 +22,7 @@
   var guardrails = globalThis.QueuebirdGuardrailsModel;
   var audit = globalThis.QueuebirdAuditModel;
   var libraryModel = globalThis.QueuebirdLibraryModel;
+  var likeModel = globalThis.QueuebirdLikeModel;
   if (!messages || !model) return;
 
   var HYDRATION_RETRY_MS = 250;
@@ -1234,6 +1235,26 @@
     return known[reason] || 'The run ended (' + reason + ').';
   }
 
+  function readLikeUsage() {
+    return send({ type: messages.TYPES.READ, key: 'likes-usage' }).then(function (record) {
+      var missing = !record || record.reason === 'missing';
+      return {
+        record: record && record.ok === true ? record.value : null,
+        revision: record && record.ok === true ? record.revision : 0,
+        missing: missing,
+      };
+    });
+  }
+
+  function writeLikeUsage(usage, revision) {
+    return send({
+      type: messages.TYPES.WRITE,
+      key: 'likes-usage',
+      value: usage,
+      expectedRevision: revision,
+    });
+  }
+
   function onLikeStart() {
     var options = {
       count: Number((document.querySelector('[data-like-count]') || {}).value),
@@ -1267,81 +1288,121 @@
         return;
       }
 
-      setLikeNote('Starting: like/save from the current position for @' + profile.handle + '...');
-      findXTab().then(function (tab) {
-        if (!tab) {
-          setLikeNote('Open x.com in a tab first, then start the run.');
+      readLikeUsage().then(function (usage) {
+        var ceiling = likeModel ? likeModel.DEFAULT_CEILING : null;
+        var remaining = likeModel
+          ? likeModel.remainingDay(usage.record, options.rails ? ceiling : null, Date.now())
+          : Infinity;
+        if (options.rails && remaining <= 0) {
+          setLikeNote(
+            'The day ceiling (' + ceiling + ' like/save actions today) is used up. The counter resets tomorrow, or untick the safety rails to run anyway.'
+          );
           return;
         }
 
-        setLikeRunning(true);
-        var startedAt = Date.now();
-        try {
-          chrome.tabs.sendMessage(
-            tab.id,
-            {
-              type: messages.TYPES.LIKE,
-              count: options.count,
-              like: options.like,
-              bookmark: options.bookmark,
-              handle: profile.handle,
-              confirm: true,
-              rails: options.rails,
-            },
-            function (result) {
-              void chrome.runtime.lastError;
-              setLikeRunning(false);
-              var confirmBox = document.querySelector('[data-like-confirm]');
-              if (confirmBox) confirmBox.checked = false;
-
-              if (!result || result.ok !== true) {
-                setLikeNote(
-                  likeReason(result ? result.reason : 'no-response') +
-                    ' Nothing further was done.'
-                );
-                recordAudit('like-run-refused', 'warn', 'Like/save run refused', {
-                  reason: result ? result.reason : 'no-response',
-                });
-                return;
-              }
-
-              var parts = [];
-              if (result.stopped) {
-                parts.push(
-                  result.stopReason === 'user-stop'
-                    ? 'Stopped by you'
-                    : 'Stopped: ' + result.stopReason
-                );
-              }
-              parts.push(
-                'acted on ' + result.handled + ' post(s)'
-              );
-              if (result.liked > 0) parts.push(result.liked + ' liked');
-              if (result.bookmarked > 0) parts.push(result.bookmarked + ' saved');
-              if (result.skippedAlready > 0) {
-                parts.push(result.skippedAlready + ' already done (skipped)');
-              }
-              if (result.noId > 0) parts.push(result.noId + ' without an id');
-              if (result.cappedByRails) {
-                parts.push('run capped at 50 by the safety rails');
-              }
-              parts.push(
-                Math.round((Date.now() - startedAt) / 1000) + 's'
-              );
-              setLikeNote(parts.join(', ') + '.');
-              recordAudit('like-run-completed', 'info', 'Like/save run finished', {
-                handled: result.handled,
-                liked: result.liked,
-                bookmarked: result.bookmarked,
-                skippedAlready: result.skippedAlready,
-                stopped: result.stopped === true,
-              });
-            }
-          );
-        } catch (_) {
-          setLikeRunning(false);
-          setLikeNote('The X tab did not answer. Reload it and try again.');
+        var allowed = options.count;
+        if (options.rails) {
+          allowed = Math.min(allowed, remaining);
+          if (allowed < options.count) {
+            setLikeNote(
+              'The safety rails trim this run to ' + allowed + ' (day ceiling ' + ceiling + ', ' + remaining + ' left today).'
+            );
+          }
         }
+
+        setLikeNote('Starting: like/save from the current position for @' + profile.handle + '...');
+        findXTab().then(function (tab) {
+          if (!tab) {
+            setLikeNote('Open x.com in a tab first, then start the run.');
+            return;
+          }
+
+          setLikeRunning(true);
+          var startedAt = Date.now();
+          try {
+            chrome.tabs.sendMessage(
+              tab.id,
+              {
+                type: messages.TYPES.LIKE,
+                count: allowed,
+                like: options.like,
+                bookmark: options.bookmark,
+                handle: profile.handle,
+                confirm: true,
+                rails: options.rails,
+              },
+              function (result) {
+                void chrome.runtime.lastError;
+                setLikeRunning(false);
+                var confirmBox = document.querySelector('[data-like-confirm]');
+                if (confirmBox) confirmBox.checked = false;
+
+                if (!result || result.ok !== true) {
+                  setLikeNote(
+                    likeReason(result ? result.reason : 'no-response') +
+                      ' Nothing further was done.'
+                  );
+                  recordAudit('like-run-refused', 'warn', 'Like/save run refused', {
+                    reason: result ? result.reason : 'no-response',
+                  });
+                  return;
+                }
+
+                if (likeModel && result.handled > 0) {
+                  var next = likeModel.nextUsage({
+                    record: usage.record,
+                    handled: result.handled,
+                    now: Date.now(),
+                  });
+                  if (next.ok) writeLikeUsage(next.value, usage.revision);
+                }
+
+                var parts = [];
+                if (result.stopped) {
+                  parts.push(
+                    result.stopReason === 'user-stop'
+                      ? 'Stopped by you'
+                      : 'Stopped: ' + result.stopReason
+                  );
+                }
+                parts.push(
+                  'acted on ' + result.handled + ' post(s)'
+                );
+                if (result.liked > 0) parts.push(result.liked + ' liked');
+                if (result.bookmarked > 0) parts.push(result.bookmarked + ' saved');
+                if (result.skippedAlready > 0) {
+                  parts.push(result.skippedAlready + ' already done (skipped)');
+                }
+                if (result.noId > 0) parts.push(result.noId + ' without an id');
+                if (result.cappedByRails) {
+                  parts.push('run capped at 50 by the safety rails');
+                }
+                if (likeModel && options.rails) {
+                  var after = likeModel.remainingDay(
+                    likeModel.nextUsage({ record: usage.record, handled: result.handled, now: Date.now() }).value,
+                    ceiling,
+                    Date.now()
+                  );
+                  parts.push(after + ' left today');
+                }
+                parts.push(
+                  Math.round((Date.now() - startedAt) / 1000) + 's'
+                );
+                setLikeNote(parts.join(', ') + '.');
+                recordAudit('like-run-completed', 'info', 'Like/save run finished', {
+                  handled: result.handled,
+                  liked: result.liked,
+                  bookmarked: result.bookmarked,
+                  skippedAlready: result.skippedAlready,
+                  stopped: result.stopped === true,
+                });
+              }
+            );
+          } catch (_) {
+            setLikeRunning(false);
+            setLikeNote('The X tab did not answer. Reload it and try again.');
+          }
+        });
       });
     });
   }

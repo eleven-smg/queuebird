@@ -46,7 +46,7 @@
     composerBox: 'textarea[aria-label="What\'s happening?"], [data-testid="tweetTextarea_0"]',
     tweetButton: '[data-testid="tweetButton"]',
     scheduleButton: '[data-testid="scheduleOption"]',
-    likeButton: '[data-testid="like"]',
+    likeButton: 'button[aria-label$=". Like" i], [data-testid="like"]',
     account: Object.freeze({
       profileLink: '[data-testid="AppTabBar_Profile_Link"]',
       accountSwitcher:

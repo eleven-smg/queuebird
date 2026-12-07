@@ -4207,7 +4207,7 @@ const INVALID_SELECTOR = 'invalid-selector';
 const MISSING_REQUIRED = 'missing-required';
 const PROBE_ERROR = 'probe-error';
 
-const SELECTOR_VERSION = '2026-12-01.1';
+const SELECTOR_VERSION = '2026-12-07.1';
 const MAX_SELECTOR = 300;
 const MAX_VERSION = 40;
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -4254,9 +4254,11 @@ const DEFAULT_SELECTORS = Object.freeze({
     logOut: 'a[role="menuitem"][href="/logout"]',
   }),
   cleanup: Object.freeze({
-    likeButton: 'button[aria-label$=". Like"], [data-testid="like"]',
-    unlikeButton: 'button[aria-label$=". Unlike"], [data-testid="unlike"]',
-    bookmarkButton: 'button[aria-label$=". Bookmark"], button[aria-label="Bookmark"]',
+    likeButton: 'button[aria-label$=". Like" i], [data-testid="like"]',
+    unlikeButton:
+      'button[aria-label$=". Liked" i], button[aria-label$=". Unlike" i], [data-testid="unlike"]',
+    bookmarkButton: 'button[aria-label$="bookmark" i], [data-testid="bookmark"]',
+    bookmarkedButton: 'button[aria-label$="remove bookmark" i], button[aria-label$="Bookmarked" i]',
     shareButton: 'button[aria-label="Share"]',
   }),
 });
@@ -7162,7 +7164,7 @@ module.exports = {
     composerBox: 'textarea[aria-label="What\'s happening?"], [data-testid="tweetTextarea_0"]',
     tweetButton: '[data-testid="tweetButton"]',
     scheduleButton: '[data-testid="scheduleOption"]',
-    likeButton: '[data-testid="like"]',
+    likeButton: 'button[aria-label$=". Like" i], [data-testid="like"]',
     account: Object.freeze({
       profileLink: '[data-testid="AppTabBar_Profile_Link"]',
       accountSwitcher:
@@ -8442,9 +8444,15 @@ module.exports = {
   // review-then-unlike step is your safety net.
   let LIKING = false;
 
-  // Is this button already in the liked state? X swaps testid like→unlike.
-  const isLikedBtn = (b) => b.getAttribute('data-testid') === 'unlike' ||
-    b.getAttribute('aria-pressed') === 'true';
+  // Is this button already in the liked state? Live X (2026-12) dropped the
+  // action-bar data-testids: the liked state reads aria-label ". Liked" (the
+  // old ". Unlike") or aria-pressed="true".
+  const isLikedBtn = (b) => {
+    if (b.getAttribute('aria-pressed') === 'true') return true;
+    if (b.getAttribute('data-testid') === 'unlike') return true;
+    const label = (b.getAttribute('aria-label') || '').toLowerCase();
+    return label.endsWith('. liked') || label.endsWith('. unlike');
+  };
 
   // One like, with a fallback event sequence. A bare .click() sometimes lands
   // on X's React wrapper without toggling the control, and X often REPLACES the
@@ -8456,7 +8464,10 @@ module.exports = {
       const arts = [...document.querySelectorAll(CONFIG.selectors.article)];
       for (const a of arts) {
         const o = articleOwnId(a);
-        if (o && o.id === own.id) return !!a.querySelector('[data-testid="unlike"]');
+        if (o && o.id === own.id) {
+          const btn = a.querySelector('button[aria-label$=". Liked" i], button[aria-label$=". Unlike" i]');
+          return !!(btn && isLikedBtn(btn));
+        }
       }
       return false;
     };
@@ -8502,7 +8513,11 @@ module.exports = {
     let done = 0, dryPasses = 0, fails = 0;
     try {
       while (done < want && LIKING && fails < 3 && dryPasses < 40) {
-        const btns = [...document.querySelectorAll(`${CONFIG.selectors.article} ${CONFIG.selectors.likeButton}, ${CONFIG.selectors.article} [data-testid="unlike"]`)];
+        const btns = [...document.querySelectorAll(
+          `${CONFIG.selectors.article} ${CONFIG.selectors.likeButton}, ` +
+          `${CONFIG.selectors.article} button[aria-label$=". Liked" i], ` +
+          `${CONFIG.selectors.article} button[aria-label$=". Unlike" i]`
+        )];
         let fresh = 0;
         for (const b of btns) {
           if (!LIKING || done >= want) break;
