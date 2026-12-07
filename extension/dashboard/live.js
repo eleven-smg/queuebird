@@ -23,6 +23,7 @@
   var audit = globalThis.QueuebirdAuditModel;
   var libraryModel = globalThis.QueuebirdLibraryModel;
   var likeModel = globalThis.QueuebirdLikeModel;
+  var sourceList = globalThis.QueuebirdCore && globalThis.QueuebirdCore['source-list'];
   if (!messages || !model) return;
 
   var HYDRATION_RETRY_MS = 250;
@@ -1007,6 +1008,7 @@
     if (!active) {
       renderLibrary(libraryModel.buildLibraryState({ record: null, handle: null }), null);
       renderSources(libraryModel.buildLibraryState({ record: null, handle: null }));
+      renderSourceRows(null);
       return;
     }
     var key = libraryModel.libraryKey(active.handle);
@@ -1017,6 +1019,7 @@
     });
     renderLibrary(state, active);
     renderSources(state);
+    renderSourceRows(active);
   }
 
   function findXTab() {
@@ -1091,37 +1094,35 @@
     });
   }
 
-  function onHarvestRun() {
-    if (!libraryModel) return;
-    var options = harvestOptions();
-    activeProfile().then(function (profile) {
-      if (!profile) {
-        setHarvestNote('Choose a profile first.');
-        return;
-      }
-
-      setHarvestNote('Reading the open X tab...');
+  /**
+   * One harvest round against the open X tab, merged into the profile's
+   * Library. Resolves with `{ ok, note, added }` either way; the note is
+   * user-facing.
+   */
+  function harvestIntoLibrary(profile, options) {
+    return new Promise(function (resolve) {
       findXTab().then(function (tab) {
         if (!tab) {
-          setHarvestNote('Open x.com in a tab first, then harvest. Nothing was read.');
+          resolve({ ok: false, note: 'Open x.com in a tab first, then harvest. Nothing was read.', added: 0 });
           return;
         }
-
         readLibrary(profile).then(function (known) {
           var knownIds = options.resume ? known.ids.slice(0, 500) : [];
           askHarvest(tab, options.limit, options.scroll, options.anyPage, knownIds).then(function (result) {
             if (!result || result.ok !== true) {
               if (result && result.reason === 'surface-unsupported') {
-                setHarvestNote(
-                  'This page is not a harvest surface (Home, Bookmarks, Likes, a profile, Search, a List or a Community). Tick "Allow any page" to collect here anyway. Nothing was read.'
-                );
+                resolve({
+                  ok: false,
+                  note: 'This page is not a harvest surface (Home, Bookmarks, Likes, a profile, Search, a List or a Community). Tick "Allow any page" to collect here anyway. Nothing was read.',
+                  added: 0,
+                });
                 return;
               }
-              setHarvestNote(
-                'Harvest failed: ' +
-                  ((result && result.reason) || 'no response from the X tab') +
-                  '. Nothing was saved.'
-              );
+              resolve({
+                ok: false,
+                note: 'Harvest failed: ' + ((result && result.reason) || 'no response from the X tab') + '. Nothing was saved.',
+                added: 0,
+              });
               return;
             }
 
@@ -1129,7 +1130,7 @@
             send({ type: messages.TYPES.READ, key: key }).then(function (record) {
               var missing = !record || record.reason === 'missing';
               if (!record || (record.ok !== true && !missing)) {
-                setHarvestNote('Cannot save: the stored library is unreadable.');
+                resolve({ ok: false, note: 'Cannot save: the stored library is unreadable.', added: 0 });
                 return;
               }
 
@@ -1140,7 +1141,7 @@
                 now: Date.now(),
               });
               if (!merged.ok) {
-                setHarvestNote('Not saved: ' + merged.reason + '.');
+                resolve({ ok: false, note: 'Not saved: ' + merged.reason + '.', added: 0 });
                 return;
               }
 
@@ -1150,43 +1151,51 @@
                 value: merged.value,
                 expectedRevision: record.ok === true ? record.revision : 0,
               }).then(function (written) {
-                if (written && written.ok === true) {
-                  var scrollNote =
-                    result.stats && result.stats.scrolls
-                      ? ' after ' + result.stats.scrolls + ' scroll(s)'
-                      : '';
-                  var reached =
-                    result.stats && result.stats.truncated
-                      ? ' Stopped at the run limit; run again to continue.'
-                      : '';
-                  setHarvestNote(
-                    'Collected ' +
-                      merged.added +
-                      ', skipped ' +
-                      merged.duplicates +
-                      ' duplicate(s), ' +
-                      merged.unresolved +
-                      ' unresolved' +
-                      scrollNote +
-                      '.' +
-                      reached
-                  );
-                  recordAudit('harvest-completed', 'info', 'Harvested ' + merged.added + ' post(s)', {
-                    added: merged.added,
-                    duplicates: merged.duplicates,
-                    unresolved: merged.unresolved,
-                    scrolls: result.stats ? result.stats.scrolls : 0,
-                  });
-                  refresh();
-                } else {
-                  setHarvestNote(
-                    'Not saved: ' + ((written && written.reason) || 'unknown error') + '.'
-                  );
+                if (!written || written.ok !== true) {
+                  resolve({ ok: false, note: 'Not saved: ' + ((written && written.reason) || 'unknown error') + '.', added: 0 });
+                  return;
                 }
+                var scrollNote = result.stats && result.stats.scrolls
+                  ? ' after ' + result.stats.scrolls + ' scroll(s)'
+                  : '';
+                var reached = result.stats && result.stats.truncated
+                  ? ' Stopped at the run limit.'
+                  : '';
+                resolve({
+                  ok: true,
+                  note: 'Collected ' + merged.added + ', skipped ' + merged.duplicates + ' duplicate(s), ' + merged.unresolved + ' unresolved' + scrollNote + '.' + reached,
+                  added: merged.added,
+                  duplicates: merged.duplicates,
+                  unresolved: merged.unresolved,
+                });
               });
             });
           });
         });
+      });
+    });
+  }
+
+  function onHarvestRun() {
+    if (!libraryModel) return;
+    var options = harvestOptions();
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setHarvestNote('Choose a profile first.');
+        return;
+      }
+
+      setHarvestNote('Reading the open X tab...');
+      harvestIntoLibrary(profile, options).then(function (outcome) {
+        setHarvestNote(outcome.note);
+        if (outcome.ok) {
+          recordAudit('harvest-completed', 'info', 'Harvested ' + outcome.added + ' post(s)', {
+            added: outcome.added,
+            duplicates: outcome.duplicates,
+            unresolved: outcome.unresolved,
+          });
+          refresh();
+        }
       });
     });
   }
@@ -1442,6 +1451,269 @@
         var buttons = likeButtons();
         if (buttons.start) buttons.start.disabled = !confirm.checked;
       });
+    }
+  }
+
+  /*
+   * Saved harvest accounts: a rights holder and their employees, walked one
+   * by one. Read-only: the walk only navigates and harvests.
+   */
+
+  var sourceWalkStop = false;
+
+  function setSourceNote(text) {
+    var node = document.getElementById('source-list-note');
+    if (node) node.textContent = text;
+  }
+
+  function sourceListKey(profile) {
+    return 'source-list::' + profile.handle;
+  }
+
+  function readSourceList(profile) {
+    return send({ type: messages.TYPES.READ, key: sourceListKey(profile) }).then(function (record) {
+      var missing = !record || record.reason === 'missing';
+      var value = record && record.ok === true ? record.value : null;
+      var parsed = sourceList.parseList(value);
+      return {
+        ok: parsed.ok,
+        list: parsed.list,
+        reason: parsed.reason,
+        revision: record && record.ok === true ? record.revision : 0,
+        missing: missing,
+      };
+    });
+  }
+
+  function writeSourceList(profile, list, revision) {
+    return send({
+      type: messages.TYPES.WRITE,
+      key: sourceListKey(profile),
+      value: list,
+      expectedRevision: revision,
+    });
+  }
+
+  function renderSourceRows(profile) {
+    var body = document.querySelector('[data-source-rows]');
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+    readSourceList(profile).then(function (state) {
+      if (!state.ok) {
+        var bad = document.createElement('tr');
+        var badCell = document.createElement('td');
+        badCell.colSpan = 2;
+        badCell.textContent = 'The saved list could not be read (' + state.reason + ').';
+        bad.appendChild(badCell);
+        body.appendChild(bad);
+        return;
+      }
+      var handles = sourceList.handles(state.list);
+      if (handles.length === 0) {
+        var row = document.createElement('tr');
+        var cell = document.createElement('td');
+        cell.colSpan = 2;
+        cell.textContent = 'No saved accounts yet.';
+        row.appendChild(cell);
+        body.appendChild(row);
+        return;
+      }
+      handles.forEach(function (handle) {
+        var row = document.createElement('tr');
+        var name = document.createElement('td');
+        name.textContent = '@' + handle;
+        row.appendChild(name);
+        var actions = document.createElement('td');
+        var remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'button button-secondary';
+        remove.setAttribute('data-source-remove', handle);
+        remove.textContent = 'Remove';
+        actions.appendChild(remove);
+        row.appendChild(actions);
+        body.appendChild(row);
+      });
+    });
+  }
+
+  function onSourceAdd() {
+    var input = document.querySelector('[data-source-add]');
+    if (!input) return;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setSourceNote('Choose a profile first.');
+        return;
+      }
+      readSourceList(profile).then(function (state) {
+        if (!state.ok) {
+          setSourceNote('The saved list is unreadable (' + state.reason + '); it was left untouched.');
+          return;
+        }
+        var result = sourceList.addHandle(state.list, input.value);
+        if (!result.ok) {
+          var known = {
+            'invalid-handle': 'That is not an X handle. Use the name after @, or paste the profile URL.',
+            duplicate: 'That account is already on the list.',
+            'list-full': 'The list is full (100 accounts).',
+          };
+          setSourceNote(known[result.reason] || 'Not added: ' + result.reason + '.');
+          return;
+        }
+        writeSourceList(profile, result.list, state.revision).then(function (written) {
+          if (written && written.ok === true) {
+            setSourceNote('Added @' + sourceList.normalizeHandle(input.value) + '.');
+            input.value = '';
+            renderSourceRows(profile);
+          } else {
+            setSourceNote('Not saved: ' + ((written && written.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function onSourceRemove(event) {
+    var button = event.target.closest('[data-source-remove]');
+    if (!button) return;
+    var handle = button.getAttribute('data-source-remove');
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setSourceNote('Choose a profile first.');
+        return;
+      }
+      readSourceList(profile).then(function (state) {
+        if (!state.ok) {
+          setSourceNote('The saved list is unreadable; it was left untouched.');
+          return;
+        }
+        var result = sourceList.removeHandle(state.list, handle);
+        if (!result.ok || !result.removed) {
+          setSourceNote('That account is not on the list.');
+          return;
+        }
+        writeSourceList(profile, result.list, state.revision).then(function (written) {
+          if (written && written.ok === true) {
+            setSourceNote('Removed @' + handle + '.');
+            renderSourceRows(profile);
+          } else {
+            setSourceNote('Not saved: ' + ((written && written.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function onSourceHarvestAll() {
+    if (!libraryModel || typeof sourceList.handles !== 'function') return;
+    var walkOptions = {
+      limit: 25,
+      scroll: true,
+      resume: true,
+      anyPage: false,
+    };
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setSourceNote('Choose a profile first.');
+        return;
+      }
+      readSourceList(profile).then(function (state) {
+        if (!state.ok) {
+          setSourceNote('The saved list is unreadable; nothing was walked.');
+          return;
+        }
+        var queue = sourceList.handles(state.list);
+        if (queue.length === 0) {
+          setSourceNote('No saved accounts to walk. Add the rights holder and their employees first.');
+          return;
+        }
+
+        sourceWalkStop = false;
+        var stopButton = document.querySelector('[data-source-walk-stop]');
+        var walkButton = document.querySelector('[data-source-harvest-all]');
+        if (walkButton) walkButton.disabled = true;
+        if (stopButton) stopButton.disabled = false;
+
+        var index = 0;
+        var total = 0;
+
+        function step() {
+          if (sourceWalkStop || index >= queue.length) {
+            if (walkButton) walkButton.disabled = false;
+            if (stopButton) stopButton.disabled = true;
+            setSourceNote(
+              (sourceWalkStop ? 'Walk stopped. ' : 'Walk finished. ') +
+                index +
+                ' of ' +
+                queue.length +
+                ' account(s), ' +
+                total +
+                ' post(s) collected in total.'
+            );
+            recordAudit('source-walk', 'info', 'Harvest walk finished', {
+              accounts: index,
+              collected: total,
+              stopped: sourceWalkStop,
+            });
+            refresh();
+            return;
+          }
+          var handle = queue[index];
+          setSourceNote(
+            'Walking ' + (index + 1) + ' of ' + queue.length + ': @' + handle + '...'
+          );
+          findXTab().then(function (tab) {
+            if (!tab) {
+              setSourceNote('No X tab is open. Open x.com and start the walk again.');
+              if (walkButton) walkButton.disabled = false;
+              if (stopButton) stopButton.disabled = true;
+              return;
+            }
+            try {
+              chrome.tabs.update(tab.id, { url: 'https://x.com/' + handle });
+            } catch (_) {
+              setSourceNote('The X tab could not be navigated. The walk stopped.');
+              if (walkButton) walkButton.disabled = false;
+              if (stopButton) stopButton.disabled = true;
+              return;
+            }
+            sleep(6000).then(function () {
+              harvestIntoLibrary(profile, walkOptions).then(function (outcome) {
+                index += 1;
+                total += outcome.ok ? outcome.added : 0;
+                setSourceNote(
+                  '@' + handle + ': ' + outcome.note + ' (' + index + '/' + queue.length + ')'
+                );
+                recordAudit('source-walk-account', 'info', 'Walked @' + handle, {
+                  handle: handle,
+                  added: outcome.ok ? outcome.added : 0,
+                });
+                sleep(3000).then(step);
+              });
+            });
+          });
+        }
+
+        step();
+      });
+    });
+  }
+
+  function onSourceWalkStop() {
+    sourceWalkStop = true;
+    setSourceNote('Stopping after the current account...');
+  }
+
+  function bindSourceList() {
+    var add = document.querySelector('[data-source-add-button]');
+    if (add) add.addEventListener('click', onSourceAdd);
+    var rows = document.querySelector('[data-source-rows]');
+    if (rows) rows.addEventListener('click', onSourceRemove);
+    var walk = document.querySelector('[data-source-harvest-all]');
+    if (walk) walk.addEventListener('click', onSourceHarvestAll);
+    var stop = document.querySelector('[data-source-walk-stop]');
+    if (stop) {
+      stop.addEventListener('click', onSourceWalkStop);
+      stop.disabled = true;
     }
   }
 
@@ -2841,6 +3113,7 @@
     bindCleanup();
     bindPlan();
     bindLike();
+    bindSourceList();
     bindSettings();
     bindLibrary();
     refresh();

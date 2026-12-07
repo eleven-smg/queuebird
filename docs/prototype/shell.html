@@ -297,6 +297,38 @@
           </details>
         </article>
 
+        <article class="preview-card" aria-labelledby="source-list-heading">
+          <div class="preview-head">
+            <h3 id="source-list-heading">Saved accounts to harvest</h3>
+            <span class="badge badge-unknown" data-source-badge>local</span>
+          </div>
+          <p class="action-note">The rights holder and their employees, saved once. Harvest Each opens each profile in your X tab and collects up to 25 new posts per account, then moves on. Read-only: it never likes, saves or posts during the walk.</p>
+          <div class="profile-add">
+            <label class="field" for="source-add-input">Add account
+              <input id="source-add-input" type="text" data-source-add autocomplete="off" spellcheck="false" maxlength="200" placeholder="@handle or profile URL">
+            </label>
+            <div class="button-row">
+              <button class="button button-secondary" type="button" data-source-add-button>Add account</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <caption>Saved accounts</caption>
+              <thead>
+                <tr><th scope="col">Account</th><th scope="col">Actions</th></tr>
+              </thead>
+              <tbody data-source-rows>
+                <tr><td colspan="2">No saved accounts yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="button-row">
+            <button class="button button-primary" type="button" data-source-harvest-all>Harvest each account</button>
+            <button class="button" type="button" data-source-walk-stop disabled>Stop walk</button>
+          </div>
+          <p class="action-note" id="source-list-note" role="status"></p>
+        </article>
+
         <ul class="stat-list" aria-label="Last harvest">
           <li><span>Collected</span><strong data-harvest="collected">-</strong></li>
           <li><span>Duplicates skipped</span><strong data-harvest="duplicates">-</strong></li>
