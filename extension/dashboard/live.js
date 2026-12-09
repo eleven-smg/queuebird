@@ -1460,6 +1460,41 @@
    */
 
   var sourceWalkStop = false;
+  var sourceWalkInterval = null;
+  var sourceWalkDeadline = 0;
+  var sourceWalkDeadlineIndex = -1;
+  var sourceWalkStalled = false;
+
+  function armWalkWatchdog(queue, index, walkButton, stopButton) {
+    sourceWalkDeadlineIndex = index;
+    sourceWalkDeadline = Date.now() + 120000;
+    sourceWalkStalled = false;
+    if (sourceWalkInterval) clearInterval(sourceWalkInterval);
+    sourceWalkInterval = setInterval(function () {
+      // A broken promise chain (a dead message channel after a tab reload)
+      // can freeze the walk; this interval is the independent recovery.
+      if (Date.now() < sourceWalkDeadline) return;
+      if (index !== sourceWalkDeadlineIndex || sourceWalkStalled) return;
+      sourceWalkStalled = true;
+      if (sourceWalkInterval) {
+        clearInterval(sourceWalkInterval);
+        sourceWalkInterval = null;
+      }
+      setSourceNote(
+        'The walk stalled on @' + (queue[index] || '?') + ' (the X tab may have reloaded). Reload the dashboard tab and start again — everything already collected is kept.'
+      );
+      if (walkButton) walkButton.disabled = false;
+      if (stopButton) stopButton.disabled = true;
+    }, 15000);
+  }
+
+  function disarmWalkWatchdog() {
+    if (sourceWalkInterval) {
+      clearInterval(sourceWalkInterval);
+      sourceWalkInterval = null;
+    }
+    sourceWalkStalled = false;
+  }
 
   function setSourceNote(text) {
     var node = document.getElementById('source-list-note');
@@ -1632,12 +1667,14 @@
         var walkButton = document.querySelector('[data-source-harvest-all]');
         if (walkButton) walkButton.disabled = true;
         if (stopButton) stopButton.disabled = false;
+        disarmWalkWatchdog();
 
         var index = 0;
         var total = 0;
 
         function step() {
-          if (sourceWalkStop || index >= queue.length) {
+          if (sourceWalkStop || index >= queue.length || sourceWalkStalled) {
+            disarmWalkWatchdog();
             if (walkButton) walkButton.disabled = false;
             if (stopButton) stopButton.disabled = true;
             setSourceNote(
@@ -1661,6 +1698,7 @@
           setSourceNote(
             'Walking ' + (index + 1) + ' of ' + queue.length + ': @' + handle + '...'
           );
+          armWalkWatchdog(queue, index, walkButton, stopButton);
           findXTab().then(function (tab) {
             if (!tab) {
               setSourceNote('No X tab is open. Open x.com and start the walk again.');
