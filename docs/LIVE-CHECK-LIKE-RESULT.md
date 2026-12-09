@@ -47,6 +47,23 @@ one bookmark on the `@winniegoonx` account. See "Account effects" below.
 The pace observed: roughly 2–3.5 seconds per post, matching the 1.8s +
 0–1.2s design.
 
+## Saved-accounts walk — status (2026-12-09)
+
+- The **list itself is verified live**: add (@handle and URL forms), dedupe,
+  remove, per-profile persistence all work in the real dashboard.
+- **Harvest each** navigates the X tab to the first saved account and starts
+  its harvest, verified live — but on this machine the walk then **stalls on
+  the first account**: the harvest promise never settles and the dashboard's
+  promise chain silently breaks. An independent interval watchdog (120s per
+  account) now catches the stall, names the account, re-enables the buttons
+  and keeps everything already collected — that recovery is verified live.
+- The stall's root cause is not yet diagnosed; it needs the extension's own
+  DevTools console on the affected machine (the next session with the owner
+  should open `chrome-extension://<id>/dashboard/index.html` DevTools, start
+  a walk, and read the console). Until then treat **Harvest each** as beta:
+  it collects what it can, tells you it stalled, and nothing is lost — run it
+  again to continue.
+
 ## What is still honest-to-goodness missing
 
 - A **day ceiling** counter for likes (the Guardrails preview is advisory;

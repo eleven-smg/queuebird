@@ -11,6 +11,13 @@ not tagged yet; a released section is what users actually have.
 
 ### Added
 
+- **Saved harvest accounts** (owner decision 2026-12-06): a per-profile list of
+  accounts (a rights holder and their employees) in the Sources workspace,
+  with add/remove and a **Harvest each** walk that navigates the X tab account
+  by account and collects up to 25 new posts each. The list is verified live;
+  the walk collects but can stall on this machine's Chrome — an interval
+  watchdog now catches the stall, reports it and keeps everything collected
+  (beta; diagnosis pending with the owner). `core/source-list.js` (7 tests).
 - **Like or save from here** (owner decision 2026-12-06, verified on live X
   2026-12-07): from the current scroll position on any page that renders
   posts, the Sources workspace can like and/or bookmark the next N posts with
