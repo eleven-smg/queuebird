@@ -1040,6 +1040,102 @@
     });
   }
 
+  /*
+   * Post Now — immediate posting.
+   *
+   * Same guards as publish: the acting handle, the detected handle, and a
+   * per-run confirmation string. The composer is filled with the caption text
+   * (which may include a link) and Post is clicked, not Schedule. The post is
+   * verified by the composer closing.
+   */
+
+  var postNowInFlight = false;
+  var postNowStopRequested = false;
+
+  function postImmediate(request) {
+    if (!core || !core.composer || !publishAdapter) {
+      return Promise.resolve({ ok: false, reason: 'core-unavailable' });
+    }
+    if (postNowInFlight) {
+      return Promise.resolve({ ok: false, reason: 'in-flight' });
+    }
+
+    var set = selectorSet();
+    if (!set) return Promise.resolve({ ok: false, reason: 'selectors-unavailable' });
+
+    var detected = detectedHandle();
+    var blocked = identityReason(request.handle, detected);
+    if (blocked) {
+      return Promise.resolve({ ok: false, reason: blocked, detectedHandle: detected });
+    }
+
+    if (request.confirm !== 'post-now @' + request.handle) {
+      return Promise.resolve({
+        ok: false,
+        reason: 'confirmation-required',
+        detectedHandle: detected,
+      });
+    }
+
+    var composer = set.groups.composer;
+    var editor = document.querySelector(composer.composerBox);
+    if (!editor) {
+      return Promise.resolve({ ok: false, reason: 'composer-not-found' });
+    }
+
+    var draft = readDraft(editor);
+    var plan = core.composer.planComposerInsert({
+      draft: draft === null ? '' : draft,
+      text: request.text,
+    });
+    if (!plan.ok) {
+      return Promise.resolve({ ok: false, reason: plan.reason, draftPreserved: true });
+    }
+
+    if (plan.action === 'insert') {
+      try { editor.focus(); } catch (_) {}
+      var inserted = false;
+      try { inserted = document.execCommand('insertText', false, request.text); } catch (_) {}
+      var verified = core.composer.verifyComposerContent(readDraft(editor), request.text);
+      if (!verified.ok) {
+        return Promise.resolve({
+          ok: false,
+          reason: inserted ? verified.reason : 'insert-failed',
+          inserted: inserted,
+        });
+      }
+    }
+
+    // Find and click Post (not Schedule).
+    var submit = findSubmit(editor);
+    if (!submit) {
+      return Promise.resolve({ ok: false, reason: 'submit-not-found' });
+    }
+    if (submit.disabled || submit.getAttribute('aria-disabled') === 'true') {
+      return Promise.resolve({ ok: false, reason: 'submit-disabled' });
+    }
+
+    postNowInFlight = true;
+    submit.click();
+
+    // Verify: the composer must close after a real post.
+    return waitFor(function () {
+      return !document.querySelector(composer.composerBox);
+    }, 6000).then(function (closed) {
+      postNowInFlight = false;
+      if (!closed) {
+        return { ok: false, reason: 'composer-still-open', note: 'Check by hand — the post may not have gone through.' };
+      }
+      return {
+        ok: true,
+        mode: 'immediate',
+        submitted: true,
+        detectedHandle: detected,
+        selectorVersion: set.version,
+      };
+    });
+  }
+
   function publish(request) {
     if (!core || !core.composer || !publishGuard || !publishAdapter) {
       return Promise.resolve({ ok: false, reason: 'core-unavailable' });
@@ -1200,6 +1296,30 @@
         }
       );
       return true;
+    }
+
+    if (message.type === messages.TYPES.POST_NOW) {
+      var postNowRequest = messages.normalizeRequest(message);
+      if (!postNowRequest.ok) {
+        sendResponse({ ok: false, reason: postNowRequest.reason });
+        return false;
+      }
+      postImmediate(postNowRequest).then(
+        function (result) {
+          sendResponse(result);
+        },
+        function () {
+          postNowInFlight = false;
+          sendResponse({ ok: false, reason: 'post-now-failed' });
+        }
+      );
+      return true;
+    }
+
+    if (message.type === messages.TYPES.POST_NOW_STOP) {
+      postNowStopRequested = true;
+      sendResponse({ ok: true, stopping: postNowInFlight });
+      return false;
     }
 
     if (message.type === messages.TYPES.LIKE_STOP) {

@@ -470,6 +470,41 @@
           <p class="preview-body" data-plan-detail>Paste status ids to preview the schedule.</p>
         </article>
 
+        <article class="preview-card" aria-labelledby="postnow-heading">
+          <div class="preview-head">
+            <h3 id="postnow-heading">Post Now</h3>
+            <span class="badge badge-unknown" data-postnow-badge>idle</span>
+          </div>
+          <p class="action-note">Posts immediately, one after another, until the count is done. Takes the next unused link from the Library, pairs it with a caption from your weighted pool, and posts it on X. If the Library runs dry it harvests from Bookmarks first, then continues. Every post is verified before the next one starts.</p>
+          <div class="control-grid">
+            <label class="field">Posts to publish
+              <input type="number" data-postnow-count value="5" min="1" step="1">
+            </label>
+          </div>
+          <details class="advanced">
+            <summary>Caption pool (weighted)</summary>
+            <p class="note">One caption per line, with an optional weight after a pipe: <code>text|7</code>. The weight is how many of the run's slots that caption takes. Unweighted captions share the leftover slots shuffled. Example: <code>first|7</code> and <code>second|1</code> means caption 1 fills 7 of 10 posts, caption 2 one, the rest share 2.</p>
+            <label class="field">Caption pool
+              <textarea data-postnow-captions rows="5" placeholder="My first caption|7&#10;My second caption|1&#10;A caption with no weight"></textarea>
+            </label>
+            <div class="button-row">
+              <button class="button button-secondary" type="button" data-postnow-save-captions>Save pool</button>
+            </div>
+            <p class="action-note" id="postnow-captions-note" role="status"></p>
+          </details>
+          <div class="publish-form advanced">
+            <label class="field">
+              <input type="checkbox" data-postnow-confirm>
+              I understand this will post immediately on X from the confirmed account.
+            </label>
+            <div class="button-row">
+              <button class="button button-primary" type="button" data-postnow-start disabled>Post now</button>
+              <button class="button" type="button" data-postnow-stop disabled>Stop</button>
+            </div>
+          </div>
+          <p class="action-note" id="postnow-note" role="status">Tick the confirmation to enable Post Now.</p>
+        </article>
+
         <details class="advanced">
           <summary>Timing</summary>
           <div class="control-grid">

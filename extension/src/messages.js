@@ -24,6 +24,8 @@
     PUBLISH: 'queuebird:publish',
     LIKE: 'queuebird:like',
     LIKE_STOP: 'queuebird:like-stop',
+    POST_NOW: 'queuebird:post-now',
+    POST_NOW_STOP: 'queuebird:post-now-stop',
   });
 
   const REASONS = Object.freeze({
@@ -204,6 +206,34 @@
     }
 
     if (type === TYPES.LIKE_STOP) {
+      return { ok: true, type };
+    }
+
+    if (type === TYPES.POST_NOW) {
+      // An immediate post: the text goes into the composer and Post is clicked
+      // (not Schedule). Gated like publish: the acting handle and a per-run
+      // confirmation string.
+      const text = message.text;
+      if (typeof text !== 'string' || text.length === 0 || text.length > 10000) {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      const handle = message.handle;
+      if (typeof handle !== 'string' || handle.length === 0 || handle.length > 16) {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      if (typeof message.confirm !== 'string' || message.confirm.length === 0) {
+        return { ok: false, reason: REASONS.INVALID_CONFIRM };
+      }
+      return {
+        ok: true,
+        type,
+        text,
+        handle,
+        confirm: message.confirm,
+      };
+    }
+
+    if (type === TYPES.POST_NOW_STOP) {
       return { ok: true, type };
     }
 

@@ -1772,6 +1772,335 @@
     }
   }
 
+  /*
+   * Post Now — immediate posting from the queue with a weighted caption pool.
+   *
+   * One click posts N posts, one after another, each verified before the next
+   * starts. The queue is the Library's unused, non-dead ids; when it runs dry
+   * the run harvests Bookmarks to refill and continues. Captions come from
+   * the weighted pool saved per profile.
+   */
+
+  var postNowRunning = false;
+  var postNowStopRequested = false;
+
+  function setPostNowNote(text) {
+    var node = document.getElementById('postnow-note');
+    if (node) node.textContent = text;
+  }
+
+  function setPostNowCaptionsNote(text) {
+    var node = document.getElementById('postnow-captions-note');
+    if (node) node.textContent = text;
+  }
+
+  function captionsKey(profile) {
+    return 'captions::' + profile.handle;
+  }
+
+  function readCaptions(profile) {
+    return send({ type: messages.TYPES.READ, key: captionsKey(profile) }).then(function (record) {
+      var missing = !record || record.reason === 'missing';
+      var value = record && record.ok === true ? record.value : null;
+      var pool = value && Array.isArray(value.pool) ? value.pool : [];
+      return {
+        pool: pool,
+        revision: record && record.ok === true ? record.revision : 0,
+        missing: missing,
+      };
+    });
+  }
+
+  function writeCaptions(profile, pool, revision) {
+    return send({
+      type: messages.TYPES.WRITE,
+      key: captionsKey(profile),
+      value: { version: 1, pool: pool },
+      expectedRevision: revision,
+    });
+  }
+
+  function parseCaptionText(text) {
+    var lines = String(text || '').split(/\r?\n/);
+    var pool = [];
+    for (var i = 0; i < lines.length; i += 1) {
+      var line = lines[i].trim();
+      if (line.length === 0) continue;
+      var parts = line.split('|');
+      var captionText = parts[0].trim();
+      if (captionText.length === 0) continue;
+      var weight = null;
+      if (parts.length > 1 && parts[1].trim().length > 0) {
+        weight = Number(parts[1].trim());
+        if (!Number.isSafeInteger(weight) || weight < 0) {
+          return { ok: false, line: i + 1 };
+        }
+      }
+      pool.push({ text: captionText, weight: weight });
+    }
+    return { ok: true, pool: pool };
+  }
+
+  function onSaveCaptions() {
+    var textarea = document.querySelector('[data-postnow-captions]');
+    if (!textarea) return;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setPostNowCaptionsNote('Choose a profile first.');
+        return;
+      }
+      var parsed = parseCaptionText(textarea.value);
+      if (!parsed.ok) {
+        setPostNowCaptionsNote('Line ' + parsed.line + ': the weight after the pipe must be a whole number.');
+        return;
+      }
+      if (parsed.pool.length === 0) {
+        setPostNowCaptionsNote('The pool is empty — add at least one caption.');
+        return;
+      }
+      var dupes = new Set();
+      for (var i = 0; i < parsed.pool.length; i += 1) {
+        var text = parsed.pool[i].text;
+        if (dupes.has(text)) {
+          setPostNowCaptionsNote('Duplicate caption: "' + text.slice(0, 40) + '". Remove one.');
+          return;
+        }
+        dupes.add(text);
+      }
+      readCaptions(profile).then(function (current) {
+        writeCaptions(profile, parsed.pool, current.revision).then(function (written) {
+          if (written && written.ok === true) {
+            setPostNowCaptionsNote('Saved ' + parsed.pool.length + ' caption(s) for @' + profile.handle + '.');
+          } else {
+            setPostNowCaptionsNote('Not saved: ' + ((written && written.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function onPostNow() {
+    var countInput = document.querySelector('[data-postnow-count]');
+    var confirm = document.querySelector('[data-postnow-confirm]');
+    var start = document.querySelector('[data-postnow-start]');
+    var stop = document.querySelector('[data-postnow-stop]');
+
+    var count = Number(countInput ? countInput.value : 0);
+    if (!Number.isSafeInteger(count) || count < 1) {
+      setPostNowNote('Set how many posts to publish (a whole number, at least 1).');
+      return;
+    }
+    if (!confirm || !confirm.checked) {
+      setPostNowNote('Tick the confirmation first: these are real posts on X.');
+      return;
+    }
+
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setPostNowNote('Choose a profile first.');
+        return;
+      }
+      var gate = accounts.identityGate({ active: profile }, detectedIdentity());
+      if (!gate.ok) {
+        setPostNowNote(identityBlockText(gate.reason));
+        return;
+      }
+
+      readCaptions(profile).then(function (saved) {
+        var planResult = globalThis.QueuebirdCore['caption-pool'].buildPlan({
+          captions: saved.pool,
+          count: count,
+          seed: Date.now() >>> 0,
+        });
+        if (!planResult.ok) {
+          setPostNowNote(
+            saved.pool.length === 0
+              ? 'Add captions to the pool first (open "Caption pool (weighted)" above).'
+              : 'The caption pool could not be read: ' + planResult.reason + '.'
+          );
+          return;
+        }
+        var plan = planResult.plan;
+
+        findXTab().then(function (tab) {
+          if (!tab) {
+            setPostNowNote('Open x.com in a tab first, then Post Now.');
+            return;
+          }
+
+          postNowRunning = true;
+          postNowStopRequested = false;
+          if (start) start.disabled = true;
+          if (stop) stop.disabled = false;
+          setPostNowNote('Preparing ' + count + ' post(s) for @' + profile.handle + '...');
+
+          readLibrary(profile).then(function (library) {
+            var queue = library.record && library.record.ok === true
+              ? libraryModel.availableIds(libraryModel.buildLibraryState({
+                  record: library.record,
+                  handle: profile.handle,
+                }))
+              : [];
+
+            function refillIfNeeded() {
+              if (queue.length >= count) return Promise.resolve(null);
+              setPostNowNote('The Library is short — harvesting Bookmarks to top up...');
+              try {
+                chrome.tabs.update(tab.id, { url: 'https://x.com/i/history' });
+              } catch (_) {
+                return Promise.resolve(null);
+              }
+              return sleep(5000).then(function () {
+                return harvestIntoLibrary(profile, {
+                  limit: Math.min(100, count * 3),
+                  scroll: true,
+                  resume: true,
+                  anyPage: false,
+                }).then(function () {
+                  return readLibrary(profile).then(function (refreshed) {
+                    if (refreshed.record && refreshed.record.ok === true) {
+                      queue = libraryModel.availableIds(libraryModel.buildLibraryState({
+                        record: refreshed.record,
+                        handle: profile.handle,
+                      }));
+                    }
+                  });
+                });
+              });
+            }
+
+            refillIfNeeded().then(function () {
+              var index = 0;
+              var posted = 0;
+              var failed = 0;
+              var lastError = null;
+
+              function step() {
+                if (postNowStopRequested || index >= count || index >= queue.length) {
+                  postNowRunning = false;
+                  if (start) start.disabled = false;
+                  if (stop) stop.disabled = true;
+                  var parts = [];
+                  if (postNowStopRequested) parts.push('Stopped by you');
+                  parts.push(posted + ' of ' + count + ' posted');
+                  if (failed > 0) parts.push(failed + ' failed');
+                  if (index >= queue.length && posted < count) {
+                    parts.push('the Library ran dry');
+                  }
+                  if (lastError) parts.push('last: ' + lastError);
+                  setPostNowNote(parts.join(', ') + '.');
+                  recordAudit('post-now-finished', posted > 0 ? 'info' : 'warn', 'Post Now finished', {
+                    posted: posted,
+                    failed: failed,
+                    count: count,
+                  });
+                  return;
+                }
+
+                var statusId = queue[index];
+                var text = plan[index].text + '\nhttps://x.com/i/status/' + statusId;
+                setPostNowNote('Posting ' + (index + 1) + ' of ' + count + ': caption "' + plan[index].text.slice(0, 50) + '"...');
+
+                try {
+                  chrome.tabs.sendMessage(
+                    tab.id,
+                    {
+                      type: messages.TYPES.POST_NOW,
+                      text: text,
+                      handle: profile.handle,
+                      confirm: 'post-now @' + profile.handle,
+                    },
+                    function (result) {
+                      void chrome.runtime.lastError;
+                      index += 1;
+                      if (!result || result.ok !== true) {
+                        failed += 1;
+                        lastError = result ? result.reason : 'no response';
+                        setPostNowNote(
+                          'Post ' + index + ' failed (' + lastError + '). Stopping so nothing is silently skipped.'
+                        );
+                        postNowRunning = false;
+                        if (start) start.disabled = false;
+                        if (stop) stop.disabled = true;
+                        recordAudit('post-now-failed', 'warn', 'Post Now stopped on a failure', {
+                          index: index,
+                          reason: lastError,
+                        });
+                        return;
+                      }
+                      posted += 1;
+                      writeLibrary(
+                        profile,
+                        function (record) {
+                          return libraryModel.setUsed(record, statusId, true);
+                        },
+                        ''
+                      );
+                      setPostNowNote(
+                        'Posted ' + posted + ' of ' + count + '. Next in ~3s...'
+                      );
+                      recordAudit('post-now-item', 'info', 'Posted queue item', {
+                        statusId: statusId,
+                        index: index,
+                      });
+                      sleep(3000).then(step);
+                    }
+                  );
+                } catch (_) {
+                  postNowRunning = false;
+                  if (start) start.disabled = false;
+                  if (stop) stop.disabled = true;
+                  setPostNowNote('The X tab did not answer. Reload it and try again.');
+                }
+              }
+
+              step();
+            });
+          });
+        });
+      });
+    });
+  }
+
+  function onPostNowStop() {
+    postNowStopRequested = true;
+    findXTab().then(function (tab) {
+      if (tab) {
+        try {
+          chrome.tabs.sendMessage(tab.id, { type: messages.TYPES.POST_NOW_STOP }, function () {
+            void chrome.runtime.lastError;
+          });
+        } catch (_) {
+          // The loop checks the flag after the current post anyway.
+        }
+      }
+    });
+    setPostNowNote('Stopping after the current post...');
+  }
+
+  function bindPostNow() {
+    var start = document.querySelector('[data-postnow-start]');
+    if (start) {
+      start.addEventListener('click', onPostNow);
+      start.disabled = true;
+    }
+    var stop = document.querySelector('[data-postnow-stop]');
+    if (stop) {
+      stop.addEventListener('click', onPostNowStop);
+      stop.disabled = true;
+    }
+    var save = document.querySelector('[data-postnow-save-captions]');
+    if (save) save.addEventListener('click', onSaveCaptions);
+    var confirm = document.querySelector('[data-postnow-confirm]');
+    if (confirm) {
+      confirm.addEventListener('change', function () {
+        if (postNowRunning) return;
+        var button = document.querySelector('[data-postnow-start]');
+        if (button) button.disabled = !confirm.checked;
+      });
+    }
+  }
+
   function onLibraryToPlan() {
     if (!libraryModel) return;
     var state = lastLibraryState;
@@ -3169,6 +3498,7 @@
     bindPlan();
     bindLike();
     bindSourceList();
+    bindPostNow();
     bindSettings();
     bindLibrary();
     refresh();

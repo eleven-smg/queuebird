@@ -322,3 +322,27 @@ test('like/save requests require a confirm flag, a handle and one action', () =>
     type: TYPES.LIKE_STOP,
   });
 });
+
+test('post-now requests carry the text, handle and confirmation', () => {
+  const valid = {
+    type: TYPES.POST_NOW,
+    text: 'caption\nhttps://x.com/i/status/123',
+    handle: 'winniegoonx',
+    confirm: 'post-now @winniegoonx',
+  };
+  assert.deepEqual(normalizeRequest(valid), {
+    ok: true,
+    type: TYPES.POST_NOW,
+    text: valid.text,
+    handle: valid.handle,
+    confirm: valid.confirm,
+  });
+  assert.equal(normalizeRequest({ ...valid, confirm: '' }).reason, REASONS.INVALID_CONFIRM);
+  assert.equal(normalizeRequest({ ...valid, text: '' }).reason, REASONS.INVALID_VALUE);
+  assert.equal(normalizeRequest({ ...valid, text: 42 }).reason, REASONS.INVALID_VALUE);
+  assert.equal(normalizeRequest({ ...valid, handle: '' }).reason, REASONS.INVALID_VALUE);
+  assert.deepEqual(normalizeRequest({ type: TYPES.POST_NOW_STOP }), {
+    ok: true,
+    type: TYPES.POST_NOW_STOP,
+  });
+});
