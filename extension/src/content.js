@@ -133,11 +133,27 @@
         limit: 200,
       });
       lastArticles = result.stats ? result.stats.articles : 0;
-      var items = [];
-      var unresolvedThisPass = 0;
+      // Resolve relative hrefs to absolute URLs on the X page so the URL parser accepts them
+      var absoluteObservations = [];
       for (var index = 0; index < result.observations.length; index += 1) {
         var observation = result.observations[index];
-        var statusId = observationId(observation);
+        var href = observation.href;
+        if (typeof href === 'string' && href.charAt(0) === '/') {
+          try { href = location.origin + href; } catch (_) { href = null; }
+        }
+        absoluteObservations.push({ href: href, text: observation.text, hasVideo: observation.hasVideo, hasPhoto: observation.hasPhoto });
+      }
+
+      var items = [];
+      var unresolvedThisPass = 0;
+      for (var index = 0; index < absoluteObservations.length; index += 1) {
+        var observation = absoluteObservations[index];
+        var href = observation.href;
+        var statusId = null;
+        if (href) {
+          var parsed = core.url.parseStatusUrl(href);
+          if (parsed && parsed.ok === true) statusId = parsed.id;
+        }
         if (statusId === null) {
           unresolvedThisPass += 1;
           continue;
@@ -1121,7 +1137,7 @@
     // Verify: the composer must close after a real post.
     return waitFor(function () {
       return !document.querySelector(composer.composerBox);
-    }, 6000).then(function (closed) {
+    }, 15000).then(function (closed) {
       postNowInFlight = false;
       if (!closed) {
         return { ok: false, reason: 'composer-still-open', note: 'Check by hand — the post may not have gone through.' };

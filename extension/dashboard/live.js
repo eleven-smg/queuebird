@@ -1065,6 +1065,81 @@
     });
   }
 
+  function harvestIntoLibrary(profile, options, tab) {
+    return new Promise(function (resolve) {
+      if (!tab) {
+        resolve({ ok: false, note: 'No X tab is open. Open x.com in a tab and try again.', added: 0 });
+        return;
+      }
+      readLibrary(profile).then(function (known) {
+        var knownIds = options.resume ? known.ids.slice(0, 500) : [];
+        askHarvest(tab, options.limit, options.scroll, options.anyPage, knownIds).then(function (result) {
+          if (!result || result.ok !== true) {
+            if (result && result.reason === 'surface-unsupported') {
+              resolve({
+                ok: false,
+                note: 'This page is not a harvest surface (Home, Bookmarks, Likes, a profile, Search, a List or a Community). Tick "Allow any page" to collect here anyway. Nothing was read.',
+                added: 0,
+              });
+              return;
+            }
+            resolve({
+              ok: false,
+              note: 'Harvest failed: ' + ((result && result.reason) || 'no response from the X tab') + '. Nothing was saved.',
+              added: 0,
+            });
+            return;
+          }
+
+          var key = libraryModel.libraryKey(profile.handle);
+          send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+            var missing = !record || record.reason === 'missing';
+            if (!record || (record.ok !== true && !missing)) {
+              resolve({ ok: false, note: 'Cannot save: the stored library is unreadable.', added: 0 });
+              return;
+            }
+
+            var merged = libraryModel.mergeHarvest({
+              record: record.ok === true ? record.value : null,
+              observations: result.observations,
+              handle: profile.handle,
+              now: Date.now(),
+            });
+            if (!merged.ok) {
+              resolve({ ok: false, note: 'Not saved: ' + merged.reason + '.', added: 0 });
+              return;
+            }
+
+            send({
+              type: messages.TYPES.WRITE,
+              key: key,
+              value: merged.value,
+              expectedRevision: record.ok === true ? record.revision : 0,
+            }).then(function (written) {
+              if (!written || written.ok !== true) {
+                resolve({ ok: false, note: 'Not saved: ' + ((written && written.reason) || 'unknown error') + '.', added: 0 });
+                return;
+              }
+              var scrollNote = result.stats && result.stats.scrolls
+                ? ' after ' + result.stats.scrolls + ' scroll(s)'
+                : '';
+              var reached = result.stats && result.stats.truncated
+                ? ' Stopped at the run limit; run again to continue.'
+                : '';
+              resolve({
+                ok: true,
+                note: 'Collected ' + merged.added + ', skipped ' + merged.duplicates + ' duplicate(s), ' + merged.unresolved + ' unresolved' + scrollNote + '.' + reached,
+                added: merged.added,
+                duplicates: merged.duplicates,
+                unresolved: merged.unresolved,
+              });
+            });
+          });
+        });
+      });
+    });
+  }
+
   function harvestOptions() {
     var limitInput = document.querySelector('[data-harvest-limit]');
     var scrollInput = document.querySelector('[data-harvest-scroll]');
@@ -1095,17 +1170,25 @@
   }
 
   /**
-   * One harvest round against the open X tab, merged into the profile's
-   * Library. Resolves with `{ ok, note, added }` either way; the note is
-   * user-facing.
+   * One harvest round against the specified X tab (or the first X tab if
+   * not provided), merged into the profile's Library. Resolves with
+   * `{ ok, note, added }` either way; the note is user-facing.
    */
-  function harvestIntoLibrary(profile, options) {
+  function harvestIntoLibrary(profile, options, tab) {
     return new Promise(function (resolve) {
-      findXTab().then(function (tab) {
-        if (!tab) {
-          resolve({ ok: false, note: 'Open x.com in a tab first, then harvest. Nothing was read.', added: 0 });
-          return;
-        }
+      if (!tab) {
+        findXTab().then(function (foundTab) {
+          if (!foundTab) {
+            resolve({ ok: false, note: 'Open x.com in a tab first, then harvest. Nothing was read.', added: 0 });
+            return;
+          }
+          harvestOnTab(foundTab);
+        });
+        return;
+      }
+      harvestOnTab(tab);
+
+      function harvestOnTab(tab) {
         readLibrary(profile).then(function (known) {
           var knownIds = options.resume ? known.ids.slice(0, 500) : [];
           askHarvest(tab, options.limit, options.scroll, options.anyPage, knownIds).then(function (result) {
@@ -1956,7 +2039,7 @@
                   scroll: true,
                   resume: true,
                   anyPage: false,
-                }).then(function () {
+                }, tab).then(function () {
                   return readLibrary(profile).then(function (refreshed) {
                     if (refreshed.record && refreshed.record.ok === true) {
                       queue = libraryModel.availableIds(libraryModel.buildLibraryState({
