@@ -1950,7 +1950,7 @@
               } catch (_) {
                 return Promise.resolve(null);
               }
-              return sleep(5000).then(function () {
+              return sleep(8000).then(function () {
                 return harvestIntoLibrary(profile, {
                   limit: Math.min(100, count * 3),
                   scroll: true,
