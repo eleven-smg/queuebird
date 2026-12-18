@@ -1834,26 +1834,57 @@
                   timedOut: true,
                 };
               });
-              Promise.race([harvest, timer]).then(function (settled) {
-                var outcome = settled.outcome;
-                index += 1;
-                total += outcome.ok ? outcome.added : 0;
-                setSourceNote(
-                  '@' + handle + ': ' + outcome.note + ' (' + index + '/' + queue.length + ')'
-                );
-                recordAudit('source-walk-account', 'info', 'Walked @' + handle, {
-                  handle: handle,
-                  added: outcome.ok ? outcome.added : 0,
-                  timedOut: settled.timedOut === true,
-                });
-                sleep(3000).then(step);
-              });
+              Promise.race([harvest, timer]).then(
+                function (settled) {
+                  var outcome = settled.outcome;
+                  index += 1;
+                  total += outcome.ok ? outcome.added : 0;
+                  setSourceNote(
+                    '@' + handle + ': ' + outcome.note + ' (' + index + '/' + queue.length + ')'
+                  );
+                  recordAudit('source-walk-account', 'info', 'Walked @' + handle, {
+                    handle: handle,
+                    added: outcome.ok ? outcome.added : 0,
+                    timedOut: settled.timedOut === true,
+                  });
+                  sleep(3000).then(step);
+                },
+                function (error) {
+                  // One bad account must never freeze the whole walk: report it,
+                  // count it, and move on to the next handle.
+                  var reason = (error && (error.message || error.reason)) || 'unexpected error';
+                  index += 1;
+                  setSourceNote(
+                    '@' + handle + ' failed (' + reason + '); the walk moved on. (' +
+                      index + '/' + queue.length + ')'
+                  );
+                  recordAudit('source-walk-account', 'warn', 'Walk failed on @' + handle, {
+                    handle: handle,
+                    reason: reason,
+                  });
+                  sleep(3000).then(step);
+                }
+              );
+            }, function (error) {
+              var reason = (error && error.message) || 'unexpected error';
+              setSourceNote(
+                'The walk could not open @' + handle + ' (' + reason + '). The walk stopped.'
+              );
+              if (walkButton) walkButton.disabled = false;
+              if (stopButton) stopButton.disabled = true;
+              disarmWalkWatchdog();
             });
           });
         }
 
         step();
+      }, function (error) {
+        var reason = (error && error.message) || 'unexpected error';
+        setSourceNote('The walk could not start (' + reason + '). Nothing was changed.');
       });
+    }, function (error) {
+      var reason = (error && error.message) || 'unexpected error';
+      setSourceNote('The walk could not start (' + reason + '). Nothing was changed.');
     });
   }
 
