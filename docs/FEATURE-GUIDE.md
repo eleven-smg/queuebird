@@ -313,7 +313,7 @@ Likes and saves count toward X's automation limits; roughly 50 likes a run and
 a much smaller number per day are the safe zone — the rails cap the run at 50
 when ticked. There is **no day ceiling counter yet**.
 
-### 4.1 Harvest open X tab — **READ-ONLY (live check pending)**
+### 4.1 Harvest open X tab — **VERIFIED LIVE 2026-12-18**
 
 **What it is:** the collector.
 
@@ -352,6 +352,13 @@ holds, so the next run resumes instead of reading the top of the page again.
    save never costs you a like or a bookmark), only on posts that were newly
    added (older Library entries are never touched), with the same human pace
    and the same three-failures-then-stop rule as Like/save.
+
+   **Verified on live X (2026-12-18):** on the Likes page a dry run collected
+   2 posts and clicked nothing (`Dry run: would touch 2 post(s), nothing was
+   clicked.`); a following real run collected 4 more and unliked exactly those
+   4 (`Cleanup: 4 changed.`), while the 2 dry-run posts stayed liked. One
+   unliked post was re-opened directly and read `Likes. Like`,
+   `aria-pressed="false"`. Full record: `LIVE-CHECK-HARVEST-CLEANUP.md`.
 9. Click **Harvest open X tab**.
 
 **What you will see:** **Collected**, **Duplicates skipped**, **Unresolved** and
