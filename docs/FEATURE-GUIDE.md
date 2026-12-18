@@ -674,7 +674,7 @@ confirmed in X. The lesson is simple and it is not optional:
 
 Recorded in [`LIVE-PUBLISH-CHECK-2026-12-04.md`](LIVE-PUBLISH-CHECK-2026-12-04.md).
 
-### 7.9 Post Now — **BUILT (live two-post check pending)**
+### 7.9 Post Now — **BUILT, VERIFIED LIVE 2026-12-18**
 
 **What it is:** the "publish right now, one after another" button, next to the
 Schedule live panel.
@@ -697,14 +697,23 @@ from your weighted caption pool.
 5. Click **Post now**. **Stop** ends it after the current post.
 
 **What you will see:** a live note (`Preparing N post(s)…`, then progress per
-post), a badge that goes `running` → `idle`, and an audit entry for failures.
-If anything goes wrong the note says `Post Now stopped: <reason>.` and Start is
+post), a badge that goes `running` → `idle`, and an audit entry per post (with
+the post link when X's confirmation toast offers one) and for failures. If
+anything goes wrong the note says `Post Now stopped: <reason>.` and Start is
 re-enabled — it never freezes silently.
 
+**Verified on live X (2026-12-18):** a real run posted through this button on
+`@winniegoonx` — note `Preparing → Posting 1 of 1 → Posted 1 of 1 → 1 of 1
+posted`, caption from the weighted pool, the harvested link reposted, and the
+Library entry flipped to `used` automatically. Three test posts are listed with
+their URLs in `LIVE-CHECK-POSTNOW-RESULT.md` (they are deletable test content).
+
 **Limits:** one post at a time, paced; it does not retry after a possible
-submit. **Not yet verified against live X** — the local checks pass
-(`node --check`, `npm run verify`, 799 tests) but no real post has been
-published by this button yet.
+submit. A post is counted only once the composer really reacts (it closes, or
+the inline Home box clears) — if X leaves your text sitting there the run stops
+and tells you to check by hand rather than claiming success. The X tab must be
+signed in and able to show the Home composer; if X redirects the tab elsewhere
+the run stops with `composer-not-found`. `npm run verify` = 800 tests.
 
 ---
 
@@ -912,7 +921,7 @@ This is the short version. The full staging, risks and live checks are in
 | General queue across accounts | Not built (status strip only) | 2, 5 |
 | Timetable with presets, sessions, drip, days ahead | Window/gap/cap preview, no presets | 3 |
 | Batch handoff to X's scheduler | One post per click | 3 |
-| Post Now from the queue | Built (immediate posting, refill from Bookmarks); live two-post check pending | 4 |
+| Post Now from the queue | Built and **verified live 2026-12-18** (immediate posting, weighted captions, refill from Bookmarks, Library `used` marked) | 4 |
 | 10–20 accounts, cross-account reuse | Local profiles only | 5 |
 | Caption pool, per-media captions, caption-only | One manual caption | 6 |
 | Own-media rotation | Not built | 6 |

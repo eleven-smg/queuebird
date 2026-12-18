@@ -20,7 +20,15 @@ polled note/DOM state). No repo code was modified for either diagnosis.
 | --- | --- |
 | 1. `sleep()` never defined in `live.js` → `ReferenceError` in `refillIfNeeded` | Fixed in `ceb89a8` |
 | 2. Refill leaves the X tab on `x.com/i/history` (no inline composer) | Fixed in `ceb89a8` (returns to `x.com/home` + 4 s wait) |
-| 3. **`onPostNow` passes `{ok, value, revision}` to `buildLibraryState` instead of `record.value` → queue is always `[]` → "0 of N posted, the Library ran dry", `POST_NOW` never sent** | **OPEN — root cause of the current failure** |
+| 3. `onPostNow` passes `{ok, value, revision}` to `buildLibraryState` instead of `record.value` → queue is always `[]` → "0 of N posted, the Library ran dry", `POST_NOW` never sent | **Fixed in `c9f010c`** (+ regression test) |
+| 4. `postImmediate` required the composer to *close*; X's inline Home composer only *clears* → real posts were reported `composer-still-open` and their Library ids stayed unused (double-post hazard on retry) | **Fixed in `9357a59`** (accept closed **or** draft cleared; result carries a best-effort `statusUrl`) |
+
+**RESOLVED 2026-12-18 evening:** Post Now verified working end-to-end on live
+X through the real dashboard UI — note progression `Preparing → Posting 1 of 1
+→ Posted 1 of 1 → 1 of 1 posted` in 5 seconds, caption from the weighted pool,
+source link reposted, Library id automatically marked `used`, audit
+`post-now-finished {posted: 1, failed: 0}`. Full evidence (three post URLs,
+note table, harness hazards) is in `LIVE-CHECK-POSTNOW-RESULT.md`.
 
 ## Run B — observed note sequence (2026-12-18, all times UTC)
 
