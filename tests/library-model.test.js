@@ -175,6 +175,23 @@ test('buildLibraryState reports empty, ok and corrupt', () => {
   assert.equal(corrupt.reason, model.CORRUPT_LIBRARY);
 });
 
+test('regression: the read worker envelope is not a library record', () => {
+  // readLibrary() resolves with the worker envelope {ok, value, revision,
+  // reason}. buildLibraryState() must receive envelope.value — passing the
+  // envelope itself parses as corrupt, so availableIds() returns [] and every
+  // Post Now run ended with "the Library ran dry" while the UI showed items
+  // (diagnosed live 2026-12-18, Run B).
+  const envelope = { ok: true, value: merge().value, revision: 7, reason: 'ok' };
+
+  const wrong = model.buildLibraryState({ record: envelope, handle: 'alice' });
+  assert.equal(wrong.state, model.CORRUPT);
+  assert.deepEqual(model.availableIds(wrong), []);
+
+  const right = model.buildLibraryState({ record: envelope.value, handle: 'alice' });
+  assert.equal(right.state, model.OK);
+  assert.deepEqual(model.availableIds(right), ['1001', '1002', '1003']);
+});
+
 test('availableIds skips unavailable and used items', () => {
   const value = merge().value;
   value.items[1].availability = 'unavailable';

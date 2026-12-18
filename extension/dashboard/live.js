@@ -2070,9 +2070,13 @@
           setPostNowNote('Preparing ' + count + ' post(s) for @' + profile.handle + '...');
 
           readLibrary(profile).then(function (library) {
+            // readLibrary() returns the worker envelope {ok, value, revision};
+            // buildLibraryState() wants the library record itself. Passing the
+            // envelope made parseLibrary() fail, so the queue was always empty
+            // and every run ended with "the Library ran dry" (Run B, 2026-12-18).
             var queue = library.record && library.record.ok === true
               ? libraryModel.availableIds(libraryModel.buildLibraryState({
-                  record: library.record,
+                  record: library.record.value,
                   handle: profile.handle,
                 }))
               : [];
@@ -2103,7 +2107,7 @@
                     return readLibrary(profile).then(function (refreshed) {
                       if (refreshed.record && refreshed.record.ok === true) {
                         queue = libraryModel.availableIds(libraryModel.buildLibraryState({
-                          record: refreshed.record,
+                          record: refreshed.record.value,
                           handle: profile.handle,
                         }));
                       }

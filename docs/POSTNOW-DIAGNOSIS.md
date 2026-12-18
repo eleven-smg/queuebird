@@ -1,140 +1,197 @@
 # Post Now live diagnosis — 2026-12-18
 
-Diagnosed on live X with the unpacked extension (`dlpckecgcdchmfekohkfmahbmbojfkhe`,
-commit `e6ef65d`, clean tree), Chrome started by the throwaway harness
-(`%TEMP%\opencode\xsched-live\driver.cjs`, profile `%TEMP%\opencode\qb-live-profile`,
-CDP 9333). The dashboard was driven through Playwright-over-CDP with
-runtime-only instrumentation (a wrapped `chrome.tabs.sendMessage`/`update` and a
-note `MutationObserver` injected into the dashboard page). No repo code was
-modified for this diagnosis.
+Two instrumented live runs on real X (`@winniegoonx`), same unpacked extension
+(`dlpckecgcdchmfekohkfmahbmbojfkhe`), same throwaway Chrome profile
+(`%TEMP%\opencode\qb-live-profile`, CDP 9333). Both drove the real dashboard
+with runtime-only instrumentation (wrapped `chrome.tabs.sendMessage`/`update`,
+polled note/DOM state). No repo code was modified for either diagnosis.
 
-## Observed note sequence (all times UTC, 2026-12-18)
+- **Run A (05:23 UTC)** — original code (`e6ef65d`): found the `sleep` ReferenceError.
+  Fixed in `ceb89a8` (sleep helper, refill returns to Home, catch chain).
+- **Run B (16:02 UTC)** — the fixed code (`ceb89a8`): first end-to-end run after
+  those fixes. It gets further — refill harvests, tab returns to Home — but the run
+  still posts nothing. **A third, still-open defect was found: the Post Now queue
+  is built from the worker response envelope instead of `record.value`, so it is
+  always empty.**
+
+## Current status
+
+| Defect | Status |
+| --- | --- |
+| 1. `sleep()` never defined in `live.js` → `ReferenceError` in `refillIfNeeded` | Fixed in `ceb89a8` |
+| 2. Refill leaves the X tab on `x.com/i/history` (no inline composer) | Fixed in `ceb89a8` (returns to `x.com/home` + 4 s wait) |
+| 3. **`onPostNow` passes `{ok, value, revision}` to `buildLibraryState` instead of `record.value` → queue is always `[]` → "0 of N posted, the Library ran dry", `POST_NOW` never sent** | **OPEN — root cause of the current failure** |
+
+## Run B — observed note sequence (2026-12-18, all times UTC)
+
+Preconditions measured live: X Home tab signed in (`profileHref = /winniegoonx`),
+dashboard profile `winniegoonx` active, identity input filled (identity gate
+passed), one caption saved to the pool, Library `0`, count `1`, confirmation ticked.
 
 | Time | Event |
 | --- | --- |
-| 05:23:56.390Z | Dashboard loaded; note: `Tick the confirmation to enable Post Now.`; profile status `active` (`winniegoonx`), Library `0` |
-| 05:23:56.404Z | Identity input filled; dashboard shows `Identity: confirmed @winniegoonx.` |
-| 05:23:57.916Z | Post Now clicked (count = 1, confirmation ticked) |
-| 05:23:57.922Z | Note: `Preparing 1 post(s) for @winniegoonx...` |
-| 05:23:57.923Z | `chrome.tabs.update` → tab `1670656109` navigated to `https://x.com/i/history` |
-| 05:23:57.925Z | Note: `The Library is short — harvesting Bookmarks to top up...` |
-| 05:23:57.936Z | **`ReferenceError: sleep is not defined` at `dashboard/live.js:2036:15` (in `refillIfNeeded`, called from `live.js:2055:13`)** |
-| 05:24:02–03Z | X tab finishes loading `https://x.com/i/history` (5 articles) |
-| 05:23:57→05:25:33Z | Note never changes again; Library stays `0`; no `HARVEST` message is ever sent; no `POST_NOW` message is ever sent; Start stays disabled, Stop stays enabled; dashboard instrumentation marker unchanged (no page reload, no `pagehide`) |
+| 16:02:39.101Z | `x.com/home`: `composerCount = 1` with the exact shipped `composer.composerBox` selector |
+| 16:02:46.744Z | Post Now clicked (count = 1, confirmation ticked) |
+| 16:02:47.430Z | Note: `The Library is short — harvesting Bookmarks to top up...`; X tab navigating |
+| 16:02:50.811Z | X tab on `https://x.com/i/history`: **`composerCount = 0`** (sampled again 16:02:52.335Z, 16:02:53.586Z — always 0) |
+| 16:02:54.703Z | `[HOOK] tabs.sendMessage type=queuebird:harvest` → response `ok:true` with observations (13 ms later) |
+| 16:02:54.718Z | Library record merged: `capturedAt = 16:02:54.718Z`, `harvest.found = 3`, `duplicates = 0`, `unresolved = 0` (read back from storage) |
+| 16:02:54.726Z | `[HOOK] tabs.update → https://x.com/home` (the `ceb89a8` Home restore working as intended) |
+| 16:02:58.742Z | Audit log `post-now-finished` `{count: 1, failed: 0, posted: 0}` — `step()` exited exactly `sleep(4000)` after the Home restore |
+| 16:03:03.329Z | X tab on `x.com/home`, **`composerCount = 1`** (i.e. a composer was available at `step()` time) |
+| 16:03:09.431Z | Polled note: **`0 of 1 posted, the Library ran dry.`** Start re-enabled, Stop disabled, badge `idle`, Library label `3` |
 
-## Exact error
+Notes on the polling: the note poll at 16:03:03 still showed the refill message
+although the audit entry timestamps `step()`'s exit at 16:02:58.742; the audit
+write is synchronous with `setPostNowNote`, so treat 16:02:58.742Z as the exact
+exit time and the 16:03:09 poll as the first read that observed it (background-tab
+throttling on this machine). No dashboard reload occurred at any point — the
+injected hooks kept logging for the whole run.
 
-```
-ReferenceError: sleep is not defined
-    at refillIfNeeded (chrome-extension://dlpckecgcdchmfekohkfmahbmbojfkhe/dashboard/live.js:2036:15)
-    at chrome-extension://dlpckecgcdchmfekohkfmahbmbojfkhe/dashboard/live.js:2055:13
-```
+### Exact error / `result.reason`
 
-`sleep(...)` is called 5 times in `live.js` (lines 1800, 1806, 1828, 2036, 2129)
-but is defined in none of the 15 scripts `dashboard/index.html` loads. The first
-call throws synchronously inside `refillIfNeeded`, the promise chain dies as an
-unhandled rejection, and `step()` is never reached — so there is **no
-`result.reason` and no `chrome.runtime.lastError` to capture: no message is
-ever sent**. `recordAudit('post-now-failed')` never fires either, which is why
-the earlier session saw nothing in the audit trail.
+There is **no `result.reason` and no `chrome.runtime.lastError`**: `POST_NOW` was
+**never sent**. The instrumented `chrome.tabs.sendMessage` logged exactly one
+message all run (`queuebird:harvest`). The run terminated in `step()`'s entry
+guard (`index >= queue.length`, `0 >= 0`), so `lastError` stayed `null`, the note
+became `0 of 1 posted, the Library ran dry.`, and the audit trail shows
+`post-now-finished {posted: 0, failed: 0}` — no `post-now-item`, no
+`post-now-failed`.
 
-## X tab URL and composer state at POST_NOW time
+### Did the Library refill run?
 
-POST_NOW was **never sent**. At the moment the run died, the X tab was on
-`https://x.com/i/history`.
+Yes, fully: navigation to `x.com/i/history`, harvest `ok`, merge of 3 new items
+(`library:winniegoonx`, `capturedAt = 16:02:54.718Z`), write succeeded
+(`revision = 1`), tab restored to `x.com/home`. The stored items are
+`availability: "available"`, `used: false`, with valid numeric `statusId`s —
+exactly what `availableIds` accepts.
 
-Composer measurement with the exact shipped selector
+### X tab URL and composer at POST_NOW time
+
+Not applicable — no send happened. At `step()` time the tab was on
+`https://x.com/home` with the inline composer present (`composerCount = 1`).
+Composer measured with the exact shipped selector
 (`queuebird-core.js` `composer.composerBox`):
 
-- `https://x.com/home`: `composerCount = 1` (inline composer present)
-- `https://x.com/i/history`: `composerCount = 0` (sampled repeatedly; also at run end)
+- `https://x.com/home`: `composerCount = 1`
+- `https://x.com/i/history`: `composerCount = 0`
 
-## Leading hypothesis: refuted as the live blocker, confirmed as the next failure
+## Root cause of the current failure (Run B)
 
-- **Refuted:** the run does not fail with `composer-not-found`, because the
-  orchestration dies *before* any `POST_NOW` is sent (the `sleep` ReferenceError
-  above). The refill's `askHarvest` is never reached either, so the Library
-  refill did **not** run.
-- **Confirmed (latent):** the refill leaves the X tab on `x.com/i/history`,
-  where the inline composer is measurably absent (`composerCount = 0`). Once the
-  `sleep` bug is fixed, `postImmediate` will run on that tab and return
-  `composer-not-found` exactly as hypothesized. Both bugs must be fixed for an
-  end-to-end run.
+`readLibrary(profile)` returns the **full worker response** as `record`
+(`{ok, value, revision, reason}` — confirmed live: `recordTopLevelKeys =
+["ok","value","revision","reason"]`). Both queue builds in `onPostNow` hand that
+whole envelope to the pure model instead of the unwrapped record:
+
+- initial build — `extension/dashboard/live.js` line 2074: `record: library.record,`
+- post-refill build — line 2105: `record: refreshed.record,`
+
+`buildLibraryState` → `parseLibrary` cannot parse `{ok, value, revision}`, so the
+state is `corrupt` with `items: []`, and `availableIds` returns `[]`. This happens
+on **every** run, whether the Library is empty or full, so Post Now can never
+reach `step()`'s send.
+
+**Live replay of the exact shipped expression against the live stored record**
+(read-only, in the dashboard page, after the run):
+
+```json
+{
+  "shipped": { "state": "corrupt", "reason": "corrupt-library", "collected": 0, "queue": [] },
+  "fixed":   { "state": "ok", "collected": 3,
+               "queue": ["2133062335795233113", "2133128842336231557", "2132939754387673381"] }
+}
+```
+
+The Library **view** is not affected because it unwraps correctly
+(`renderLibraryWorkspace`, line 1022: `record: record ? record.value : null`).
+That is why the dashboard shows "3 collected" while Post Now insists the Library
+ran dry. `harvestIntoLibrary` and `writeLibrary` also unwrap `record.value`
+correctly — only the two `onPostNow` call sites have the bug.
+
+(Storage also contains `qb:library::winniegoonx` — double colon — holding one
+"direct write test" item from an earlier probe. `libraryModel.libraryKey()`
+returns the single-colon `library:winniegoonx`; the double-colon record is a test
+artifact, unrelated to this defect.)
+
+## Leading hypothesis (composer-not-found on Bookmarks): verdict
+
+- **Refuted as the live blocker in both runs.** Run A died before any send
+  (`sleep` ReferenceError); Run B died before any send (empty queue). In Run B
+  the `ceb89a8` Home restore provably worked: the tab was on `x.com/home` with a
+  composer when `step()` ran.
+- **The underlying measurement is confirmed:** `x.com/i/history` has no inline
+  composer (`composerCount = 0`), `x.com/home` has one. Without the Home restore
+  the next failure would indeed have been `composer-not-found`.
 
 ## Is the note reset a dashboard reload? Does the run continue?
 
-- **No reload occurred** in this run: the injected instrumentation marker
-  survived the whole window, no `pagehide`/`beforeunload` fired, and the note
-  never flipped back to the initial text — it froze on
-  `The Library is short — harvesting Bookmarks to top up...`.
-- **The run does not continue.** `postNowRunning` stays `true`, Start stays
-  disabled, Stop stays enabled, and the note is frozen until the dashboard is
-  reloaded. The earlier session's "note flips back to the initial text"
-  observation matches a dashboard page reload (the known driver/Chrome
-  instability), not product behaviour; the deterministic product behaviour is a
-  silent freeze with an unhandled promise rejection.
+- Run A: no reload (instrumentation marker survived, no `pagehide`); the run
+  **froze** on the refill note with Start disabled — an unhandled rejection.
+- Run B: no reload; the run **completed to `step()`'s exit** and re-enabled
+  Start. It does not continue posting afterwards.
+- The earlier session's "note flips back to the initial text" matches a dashboard
+  page reload (the known driver/Chrome instability), not product behaviour.
 
-## Root cause
+## Minimal fix recommendation (for the open defect)
 
-`dashboard/live.js` calls a `sleep(ms)` helper that was never defined (and is
-not defined by any other loaded script). Every code path that uses it throws
-`ReferenceError` on first use:
+In `extension/dashboard/live.js`, unwrap the worker response at the two
+`onPostNow` queue-build sites (both are already guarded by `record.ok === true`):
 
-- `refillIfNeeded` (line 2036) — Post Now with a short Library: **the observed
-  live failure** (run dies right after navigating the X tab to
-  `x.com/i/history`).
-- The post-success continuation `sleep(3000).then(step)` (line 2129) — even with
-  a full Library, the run would die silently after the first successful post.
-- The source-walk loop (lines 1800, 1806, 1828) — same failure class.
+```js
+// line 2074 (initial build)
+record: library.record.value,
+// line 2105 (post-refill build)
+record: refreshed.record.value,
+```
 
-## Minimal fix recommendation
+No other changes are needed for this defect: the refill, Home restore, harvest
+merge, and used-marking (`writeLibrary`) already handle the record shape
+correctly. After this fix the run reaches `POST_NOW` on `x.com/home` with the
+composer present — the direct `POST_NOW` path itself was already proven on live
+X on 2026-12-17 (`docs/LIVE-CHECK-POSTNOW-RESULT.md`).
 
-1. **Define the missing helper once** near the top of the `live.js` IIFE:
+Suggested regression test: feed `readLibrary`'s exact return shape
+(`{record: {ok, value, revision}, ids, missing}`) through the `onPostNow` queue
+build and assert a non-empty queue for a record with available items, so the
+envelope/unwrap mismatch cannot recur silently.
 
-   ```js
-   function sleep(ms) {
-     return new Promise(function (resolve) { setTimeout(resolve, ms); });
-   }
-   ```
+Then re-run the live Post Now check (count = 1–2) to confirm an actual post and
+the `setUsed` write, and finally the 5-case harvest live-check
+(`docs/LIVE-CHECK-HARVEST.md`).
 
-   This alone fixes the observed stall and the two latent call sites (post loop
-   continuation and source walk).
+## Run A — original failure, for the record (05:23 UTC, code `e6ef65d`)
 
-2. **Return the X tab to a composer surface after the refill**, before
-   `step()` runs — e.g. after `refillIfNeeded()` resolves, `chrome.tabs.update(tab.id, { url: 'https://x.com/home' })`
-   and wait for load, mirroring the existing 8 s navigation wait. Otherwise the
-   very next failure will be `composer-not-found` (composer measured absent on
-   `x.com/i/history`, present on `https://x.com/home`).
+Note sequence: `Tick the confirmation…` → click → `Preparing 1 post(s)…` →
+`tabs.update → x.com/i/history` → `The Library is short…` →
 
-3. *(Hardening, optional)* attach a `.catch` to the `refillIfNeeded().then(...`
-   chain that writes the error into the Post Now note and re-enables Start, so
-   a dead run can never freeze the UI silently again.
+```
+ReferenceError: sleep is not defined
+    at refillIfNeeded (dashboard/live.js:2036:15)
+```
 
-## Fixes implemented (2026-12-18)
-
-Both root causes are fixed in `extension/dashboard/live.js`:
-
-1. **`sleep` helper defined** near the top of the IIFE (line 56).
-2. **Refill returns the tab to Home** (`https://x.com/home`) and waits 4 s
-   before the next `step()`, so the composer exists for `POST_NOW`.
-3. **Hardening:** the `refillIfNeeded().then(...)` chain now has a `.catch`
-   that writes the error to the Post Now note and re-enables Start/Stop, so a
-   dead run can never freeze the UI silently again.
-
-Verification before commit:
-- `node --check extension/dashboard/live.js` — passed
-- `npm run check` — passed
-- `npm test` — 789 passing, 0 failing
-- `npm run build:check` — passed
-
-Live two-post verification is still pending because the throwaway Chrome
-profile is logged out and no password is available in this session.
+`sleep(...)` was called in 5 places in `live.js` but defined in none of the
+scripts the dashboard loads. The chain died as an unhandled rejection before any
+harvest or `POST_NOW`; the note froze, Start stayed disabled, and no audit entry
+was written. Fixes implemented in `ceb89a8`: `sleep` helper defined, refill
+returns the tab to Home with a 4 s wait, and a `.catch` on the refill chain that
+surfaces errors in the note and re-enables Start. Verification before that
+commit: `node --check`, `npm run check`, `npm test` (789 passing),
+`npm run build:check` — all passed.
 
 ## Evidence files
 
-- Console + exceptions (dashboard and X tab): `%TEMP%\opencode\xsched-live\diag\console.jsonl`
-- Timestamped dashboard/X samples: `%TEMP%\opencode\xsched-live\diag\timeline.jsonl`
-- Instrumented `chrome.tabs` event log: `%TEMP%\opencode\xsched-live\diag\dashboard-events.json`
-- Screenshots: `%TEMP%\opencode\xsched-live\diag\dash-final.png`, `%TEMP%\opencode\xsched-live\diag\x-final.png`
+Run B (this diagnosis):
 
-No credentials, cookies, tokens, or keys were captured or logged by this probe.
+- Full timestamped timeline + console capture: `%TEMP%\opencode\xsched-live\postnow-timeline.json`
+- Dashboard screenshot at run end (note `0 of 1 posted, the Library ran dry.`): `%TEMP%\opencode\xsched-live\shots\dash-after.png`
+- Read-only live replays: `%TEMP%\opencode\xsched-live\probe-library.cjs`, `probe-log.cjs`, `probe-queue.cjs` (outputs quoted above)
+- Harness (console/pageerror capture, control API 9335): `%TEMP%\opencode\xsched-live\postnow-driver.cjs`, run script `postnow-run.cjs`
+
+Run A:
+
+- Console + exceptions: `%TEMP%\opencode\xsched-live\diag\console.jsonl`
+- Timestamped samples: `%TEMP%\opencode\xsched-live\diag\timeline.jsonl`
+- `chrome.tabs` event log: `%TEMP%\opencode\xsched-live\diag\dashboard-events.json`
+- Screenshots: `%TEMP%\opencode\xsched-live\diag\dash-final.png`, `x-final.png`
+
+No credentials, cookies, tokens, or keys were captured or logged by either probe.
