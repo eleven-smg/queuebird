@@ -2777,9 +2777,24 @@
    * that has drifted too close stops the batch — nothing is silently skipped
    * and a submitted-but-unverified slot is never retried (core/batch.js).
    */
-  var PLAN_BATCH_MIN_LEAD_MS = 3 * 60 * 1000;
   var PLAN_BATCH_SLOT_GAP_MS = 3000;
   var PLAN_BATCH_RELOAD_WAIT_MS = 6000;
+  var PLAN_BATCH_MIN_LEAD_MS = 60 * 1000;
+
+  // X's picker works in 15-minute steps and the content script rounds to the
+  // nearest quarter, so a slot is schedulable exactly when its rounded
+  // instant is still in the future.
+  function planBatchQuarterOf(ms) {
+    return Math.round(ms / 900000) * 900000;
+  }
+
+  function planBatchSlotTooClose(slot, now) {
+    return (
+      !slot ||
+      typeof slot.at !== 'number' ||
+      planBatchQuarterOf(slot.at) < now + PLAN_BATCH_MIN_LEAD_MS
+    );
+  }
 
   function planBatchButtons() {
     return {
@@ -2878,13 +2893,13 @@
     var timezone = lastPlanState.timezone;
     var now = Date.now();
     var tooSoon = slots.filter(function (slot) {
-      return !slot || typeof slot.at !== 'number' || slot.at < now + PLAN_BATCH_MIN_LEAD_MS;
+      return planBatchSlotTooClose(slot, now);
     });
     if (tooSoon.length > 0) {
       setPlanNote(
         tooSoon.length === slots.length
-          ? 'Every slot starts too soon (the nearest is under 3 minutes away). Rebuild the preview with later times.'
-          : tooSoon.length + ' of ' + slots.length + ' slot(s) start too soon (under 3 minutes away). Rebuild the preview.'
+          ? 'Every slot rounds to a time under a minute away. Rebuild the preview with later times.'
+          : tooSoon.length + ' of ' + slots.length + ' slot(s) round to a time under a minute away. Rebuild the preview.'
       );
       return;
     }
@@ -2985,13 +3000,13 @@
               finish('A slot went missing;');
               return;
             }
-            if (typeof slot.at === 'number' && slot.at < Date.now() + 60000) {
+            if (planBatchSlotTooClose(slot, Date.now())) {
               var late = core.batch.fail(planBatch, item.statusId, 'slot-too-soon');
               if (late.ok) planBatch = late.batch;
               setSlotStatus(index, 'too close');
               finish(
                 'Slot ' + slot.day + ' ' + slot.time +
-                  ' is now too close — the batch stopped so nothing is scheduled blind. Rebuild the preview for the rest;'
+                  ' rounded to a time under a minute away — the batch stopped so nothing is scheduled blind. Rebuild the preview for the rest;'
               );
               return;
             }
