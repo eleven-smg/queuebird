@@ -2971,16 +2971,6 @@
             if (buttons.start) buttons.start.disabled = false;
             if (buttons.stop) buttons.stop.disabled = true;
             var s = core.batch.summary(planBatch);
-            var parts = [];
-            if (prefix) parts.push(prefix);
-            parts.push(s.verified + ' of ' + s.total + ' scheduled');
-            if (s.failed > 0) parts.push(s.failed + ' failed');
-            if (s.submitted > 0) {
-              parts.push(
-                s.submitted + ' need a hand-check in X\'s Scheduled tab before retrying'
-              );
-            }
-            setPlanNote(parts.join(', ') + '.');
             recordAudit(
               'plan-batch-finished',
               s.failed > 0 || s.submitted > 0 ? 'warn' : 'info',
@@ -2992,7 +2982,18 @@
                 total: s.total,
               }
             );
+            // Refresh first: it would otherwise overwrite the summary note.
             refreshPlanScheduleButton();
+            var parts = [];
+            if (prefix) parts.push(prefix);
+            parts.push(s.verified + ' of ' + s.total + ' scheduled');
+            if (s.failed > 0) parts.push(s.failed + ' failed');
+            if (s.submitted > 0) {
+              parts.push(
+                s.submitted + ' need a hand-check in X\'s Scheduled tab before retrying'
+              );
+            }
+            setPlanNote(parts.join(', ') + '.');
           }
 
           function step() {
@@ -3033,6 +3034,17 @@
                 ': ' + slot.day + ' ' + slot.time + ' for @' + profile.handle + '...'
             );
             setSlotStatus(index, 'scheduling...');
+
+            // pending -> submitted BEFORE anything touches X. Without this the
+            // verify/fail transitions are invalid and next() would return the
+            // same slot forever (live run 2026-12-18: one slot scheduled four
+            // times before the batch tripped over a picker error).
+            var started = core.batch.attempt(planBatch, item.statusId, Date.now());
+            if (!started.ok) {
+              finish('The batch refused its next slot (' + started.reason + ');');
+              return;
+            }
+            planBatch = started.batch;
 
             // One scheduled post per page load: the one-shot guard in the
             // content script locks after a submit, so reload the tab first.
