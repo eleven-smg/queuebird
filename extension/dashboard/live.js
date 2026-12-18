@@ -2951,6 +2951,21 @@
             handle: profile.handle,
           });
 
+          // The composer and the schedule picker only exist on the Home
+          // timeline. Wherever the operator left the X tab, start from Home.
+          try {
+            chrome.tabs.update(tab.id, { url: 'https://x.com/home' });
+          } catch (_) {
+            planBatchRunning = false;
+            if (buttons.start) buttons.start.disabled = false;
+            if (buttons.stop) buttons.stop.disabled = true;
+            setPlanNote('The X tab could not be navigated to Home. Open x.com and try again.');
+            return;
+          }
+          sleep(PLAN_BATCH_RELOAD_WAIT_MS).then(function () {
+            step();
+          });
+
           function finish(prefix) {
             planBatchRunning = false;
             if (buttons.start) buttons.start.disabled = false;
@@ -3096,8 +3111,6 @@
               sendPublish(0);
             });
           }
-
-          step();
         });
       });
     });
