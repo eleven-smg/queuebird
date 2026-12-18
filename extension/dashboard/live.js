@@ -53,6 +53,12 @@
     });
   }
 
+  function sleep(ms) {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, ms);
+    });
+  }
+
   function collect() {
     return send({ type: messages.TYPES.PING }).then(function (ping) {
       var entries = {};
@@ -2040,13 +2046,22 @@
                   resume: true,
                   anyPage: false,
                 }, tab).then(function () {
-                  return readLibrary(profile).then(function (refreshed) {
-                    if (refreshed.record && refreshed.record.ok === true) {
-                      queue = libraryModel.availableIds(libraryModel.buildLibraryState({
-                        record: refreshed.record,
-                        handle: profile.handle,
-                      }));
-                    }
+                  // Post Now needs the inline composer, which only exists on
+                  // the Home timeline. Return the tab there before posting.
+                  try {
+                    chrome.tabs.update(tab.id, { url: 'https://x.com/home' });
+                  } catch (_) {
+                    // Keep going; the next step will report the real failure.
+                  }
+                  return sleep(4000).then(function () {
+                    return readLibrary(profile).then(function (refreshed) {
+                      if (refreshed.record && refreshed.record.ok === true) {
+                        queue = libraryModel.availableIds(libraryModel.buildLibraryState({
+                          record: refreshed.record,
+                          handle: profile.handle,
+                        }));
+                      }
+                    });
                   });
                 });
               });
@@ -2138,6 +2153,14 @@
               }
 
               step();
+            }).catch(function (error) {
+              // Surface a dead run instead of freezing the UI silently.
+              postNowRunning = false;
+              if (start) start.disabled = false;
+              if (stop) stop.disabled = true;
+              var reason = (error && (error.message || error.reason)) || 'unknown error';
+              setPostNowNote('Post Now stopped: ' + reason + '.');
+              recordAudit('post-now-failed', 'warn', 'Post Now stopped unexpectedly', { reason: reason });
             });
           });
         });
