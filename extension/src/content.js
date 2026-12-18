@@ -378,6 +378,205 @@
     });
   }
 
+  /*
+   * Harvest-time cleanup: unlike / unbookmark the posts a harvest just
+   * collected.
+   *
+   * It is deliberately its own message, sent by the dashboard only AFTER the
+   * posts are safely stored in the Library. If the save fails, the owner keeps
+   * every like and bookmark; nothing is ever removed before the copy exists.
+   *
+   * Same rails as the like/save run: a human pace between actions, no
+   * duplicates, and three consecutive unverified results stop the run.
+   */
+  var CLEANUP_PACE_MS = 1500;
+  var CLEANUP_PACE_SPREAD = 900;
+  var CLEANUP_MAX_IDS = 200;
+  var CLEANUP_FAILURE_LIMIT = 3;
+
+  function locateButton(statusId, kind, tries) {
+    var attempt = 0;
+    function step() {
+      var button = freshButton(statusId, kind);
+      if (button) return Promise.resolve(button);
+      if (attempt >= tries) return Promise.resolve(null);
+      attempt += 1;
+      try {
+        window.scrollBy(0, Math.floor(window.innerHeight * 0.9));
+      } catch (_) {
+        return Promise.resolve(null);
+      }
+      return sleep(700).then(step);
+    }
+    return step();
+  }
+
+  /** One removal: click the action button until the state flips, or give up. */
+  function performRemoval(startButton, statusId, kind) {
+    return new Promise(function (resolve) {
+      var current = startButton;
+      if (!current || !actioned(current, kind)) {
+        resolve('already');
+        return;
+      }
+      try {
+        current.click();
+      } catch (_) {
+        resolve('failed');
+        return;
+      }
+      sleep(700).then(function () {
+        if (verifiedActioned(statusId, kind) === false) {
+          resolve('done');
+          return;
+        }
+        var types = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'];
+        var index = 0;
+        function fire() {
+          if (index >= types.length) {
+            sleep(700).then(function () {
+              var state = verifiedActioned(statusId, kind);
+              if (state === false) resolve('done');
+              else if (state === null) resolve('gone');
+              else resolve('failed');
+            });
+            return;
+          }
+          try {
+            current = freshButton(statusId, kind) || current;
+            current.dispatchEvent(
+              new MouseEvent(types[index], {
+                bubbles: true,
+                cancelable: true,
+                view: window,
+                button: 0,
+              })
+            );
+          } catch (_) {
+            // The readback decides.
+          }
+          index += 1;
+          sleep(40).then(fire);
+        }
+        fire();
+      });
+    });
+  }
+
+  function cleanupRun(request) {
+    if (!core || !core['harvest-action'] || !core.surface) {
+      return Promise.resolve({
+        ok: false,
+        reason: 'core-unavailable',
+        planned: 0,
+        done: 0,
+        already: 0,
+        missing: 0,
+        failed: 0,
+        stopped: false,
+      });
+    }
+    var input = request && typeof request === 'object' ? request : {};
+    var statusIds = Array.isArray(input.statusIds) ? input.statusIds.slice(0, CLEANUP_MAX_IDS) : [];
+    var unlike = input.unlike === true;
+    var unbookmark = input.unbookmark === true;
+    var dryRun = input.dryRun === true;
+
+    var surface = core.surface.classify(location.pathname);
+    var plan = core['harvest-action'].planActions({
+      surface: surface.ok === true ? surface.surface : null,
+      unlike: unlike,
+      unbookmark: unbookmark,
+      // The dry-run count comes from a real plan; nothing is executed below
+      // when the owner asked for a dry run.
+      dryRun: false,
+      statusIds: statusIds,
+    });
+    if (!plan.ok) {
+      return Promise.resolve({
+        ok: false,
+        reason: plan.reason,
+        planned: 0,
+        done: 0,
+        already: 0,
+        missing: 0,
+        failed: 0,
+        stopped: false,
+      });
+    }
+
+    var summary = {
+      ok: true,
+      reason: plan.reason,
+      planned: plan.actions.length,
+      done: 0,
+      already: 0,
+      missing: 0,
+      failed: 0,
+      stopped: false,
+      surface: surface.ok === true ? surface.surface : null,
+    };
+    if (plan.actions.length === 0) return Promise.resolve(summary);
+    if (dryRun) {
+      summary.reason = 'dry-run';
+      return Promise.resolve(summary);
+    }
+
+    // The harvest left the page scrolled to the end of the collected range.
+    // Walk it again from the top so the posts are on screen in the same order
+    // they were collected.
+    try {
+      window.scrollTo(0, 0);
+    } catch (_) {
+      // Positions are best effort; the locator scrolls if it must.
+    }
+
+    var failures = 0;
+    var chain = Promise.resolve();
+    plan.actions.forEach(function (action) {
+      chain = chain.then(function () {
+        if (summary.stopped) return;
+        if (likeStopRequested) {
+          summary.stopped = true;
+          summary.reason = 'user-stop';
+          return;
+        }
+        if (failures >= CLEANUP_FAILURE_LIMIT) {
+          summary.stopped = true;
+          summary.reason = 'verification-failed';
+          return;
+        }
+        return locateButton(action.statusId, action.kind, 3).then(function (button) {
+          if (!button) {
+            summary.missing += 1;
+            return;
+          }
+          return performRemoval(button, action.statusId, action.kind).then(function (outcome) {
+            if (outcome === 'done') {
+              summary.done += 1;
+              failures = 0;
+            } else if (outcome === 'already') {
+              summary.already += 1;
+            } else if (outcome === 'gone') {
+              summary.missing += 1;
+            } else {
+              summary.failed += 1;
+              failures += 1;
+            }
+            return sleep(CLEANUP_PACE_MS + Math.floor(Math.random() * CLEANUP_PACE_SPREAD));
+          });
+        });
+      });
+    });
+
+    return chain.then(function () {
+      if (summary.reason === 'ok' && summary.done + summary.already === summary.planned) {
+        summary.reason = 'ok';
+      }
+      return summary;
+    });
+  }
+
   function likeRun(request) {
     if (likeInFlight) {
       return Promise.resolve({ ok: false, reason: 'already-running' });
@@ -1285,6 +1484,9 @@
         limit: message.limit,
         scroll: message.scroll,
         anyPage: message.anyPage,
+        unlike: message.unlike,
+        unbookmark: message.unbookmark,
+        dryRun: message.dryRun,
         knownIds: message.knownIds,
       }).then(
         function (result) {
@@ -1292,6 +1494,18 @@
         },
         function () {
           sendResponse({ ok: false, reason: 'harvest-failed', observations: [], stats: null });
+        }
+      );
+      return true;
+    }
+
+    if (message.type === messages.TYPES.HARVEST_CLEANUP) {
+      cleanupRun(message).then(
+        function (result) {
+          sendResponse(result);
+        },
+        function () {
+          sendResponse({ ok: false, reason: 'cleanup-failed', planned: 0, done: 0 });
         }
       );
       return true;

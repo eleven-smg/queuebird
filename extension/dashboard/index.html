@@ -217,7 +217,7 @@
 
         <div class="primary-action">
           <button class="button button-primary" type="button" data-harvest-run>Harvest open X tab</button>
-          <p class="action-note">Read-only. It reads the posts already rendered in your open x.com tab and never clicks, likes or follows.</p>
+          <p class="action-note">Read-only by default. It reads the posts already rendered in your open x.com tab and never clicks, likes or follows — unless you tick an unlike/unbookmark box below.</p>
         </div>
 
         <div class="control-grid">
@@ -236,8 +236,20 @@
             <input type="checkbox" data-harvest-any-page>
             Allow any page
           </label>
+          <label class="field field-inline">
+            <input type="checkbox" data-harvest-unlike>
+            Unlike after harvest (Likes page only)
+          </label>
+          <label class="field field-inline">
+            <input type="checkbox" data-harvest-unbookmark>
+            Unbookmark after harvest (Bookmarks page only)
+          </label>
+          <label class="field field-inline">
+            <input type="checkbox" data-harvest-dry-run>
+            Dry run (collect only, never click)
+          </label>
         </div>
-        <p class="action-note">Up to 200 new posts per run. Continue skips what the Library already holds, so the next run keeps scrolling instead of starting at the top again.</p>
+        <p class="action-note">Up to 200 new posts per run. Continue skips what the Library already holds, so the next run keeps scrolling instead of starting at the top again. The unlike/unbookmark options only act on the matching page, only on posts this harvest saved, and only after they are safely stored; leave them off while testing.</p>
 
         <div class="card-grid">
           <article class="source-card">

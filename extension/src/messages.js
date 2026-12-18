@@ -21,6 +21,7 @@
     WRITE: 'queuebird:write',
     OPEN: 'queuebird:open',
     HARVEST: 'queuebird:harvest',
+    HARVEST_CLEANUP: 'queuebird:harvest-cleanup',
     PUBLISH: 'queuebird:publish',
     LIKE: 'queuebird:like',
     LIKE_STOP: 'queuebird:like-stop',
@@ -89,6 +90,20 @@
       if (anyPage !== undefined && typeof anyPage !== 'boolean') {
         return { ok: false, reason: REASONS.INVALID_VALUE };
       }
+      // Harvest-time cleanup flags: strict booleans only, so a malformed
+      // message can never trigger a click the owner did not ask for.
+      const unlike = message.unlike;
+      if (unlike !== undefined && typeof unlike !== 'boolean') {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      const unbookmark = message.unbookmark;
+      if (unbookmark !== undefined && typeof unbookmark !== 'boolean') {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      const dryRun = message.dryRun;
+      if (dryRun !== undefined && typeof dryRun !== 'boolean') {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
       const knownIds = message.knownIds;
       if (knownIds !== undefined) {
         if (!Array.isArray(knownIds) || knownIds.length > 5000) {
@@ -103,8 +118,41 @@
       const validated = { ok: true, type, limit: limit };
       if (scroll !== undefined) validated.scroll = scroll;
       if (anyPage !== undefined) validated.anyPage = anyPage;
+      if (unlike !== undefined) validated.unlike = unlike;
+      if (unbookmark !== undefined) validated.unbookmark = unbookmark;
+      if (dryRun !== undefined) validated.dryRun = dryRun;
       if (knownIds !== undefined) validated.knownIds = knownIds;
       return validated;
+    }
+
+    // Harvest-time cleanup: strictly validated, because this one clicks.
+    if (type === TYPES.HARVEST_CLEANUP) {
+      const statusIds = message.statusIds;
+      if (!Array.isArray(statusIds) || statusIds.length > 200) {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      for (const id of statusIds) {
+        if (typeof id !== 'string' || !/^[0-9]{1,20}$/.test(id)) {
+          return { ok: false, reason: REASONS.INVALID_VALUE };
+        }
+      }
+      const unlike = message.unlike;
+      if (unlike !== undefined && typeof unlike !== 'boolean') {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      const unbookmark = message.unbookmark;
+      if (unbookmark !== undefined && typeof unbookmark !== 'boolean') {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      const dryRun = message.dryRun;
+      if (dryRun !== undefined && typeof dryRun !== 'boolean') {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      const cleanup = { ok: true, type, statusIds };
+      if (unlike !== undefined) cleanup.unlike = unlike;
+      if (unbookmark !== undefined) cleanup.unbookmark = unbookmark;
+      if (dryRun !== undefined) cleanup.dryRun = dryRun;
+      return cleanup;
     }
 
     if (type === TYPES.PUBLISH) {

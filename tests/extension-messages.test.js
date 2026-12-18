@@ -273,6 +273,87 @@ test('harvest requests can ask for scrolling and pass known ids', () => {
   );
 });
 
+test('harvest cleanup requests are strictly validated because they click', () => {
+  assert.deepEqual(
+    normalizeRequest({ type: TYPES.HARVEST_CLEANUP, statusIds: ['111', '222'] }),
+    { ok: true, type: TYPES.HARVEST_CLEANUP, statusIds: ['111', '222'] }
+  );
+  assert.deepEqual(
+    normalizeRequest({
+      type: TYPES.HARVEST_CLEANUP,
+      statusIds: ['111'],
+      unlike: true,
+      unbookmark: false,
+      dryRun: true,
+    }),
+    {
+      ok: true,
+      type: TYPES.HARVEST_CLEANUP,
+      statusIds: ['111'],
+      unlike: true,
+      unbookmark: false,
+      dryRun: true,
+    }
+  );
+  // Missing ids, bad shapes and non-numeric ids are refused.
+  assert.equal(normalizeRequest({ type: TYPES.HARVEST_CLEANUP }).reason, REASONS.INVALID_VALUE);
+  assert.equal(
+    normalizeRequest({ type: TYPES.HARVEST_CLEANUP, statusIds: 'nope' }).reason,
+    REASONS.INVALID_VALUE
+  );
+  assert.equal(
+    normalizeRequest({ type: TYPES.HARVEST_CLEANUP, statusIds: [111] }).reason,
+    REASONS.INVALID_VALUE
+  );
+  assert.equal(
+    normalizeRequest({ type: TYPES.HARVEST_CLEANUP, statusIds: ['abc'] }).reason,
+    REASONS.INVALID_VALUE
+  );
+  assert.equal(
+    normalizeRequest({ type: TYPES.HARVEST_CLEANUP, statusIds: ['1; DROP'] }).reason,
+    REASONS.INVALID_VALUE
+  );
+  assert.equal(
+    normalizeRequest({ type: TYPES.HARVEST_CLEANUP, statusIds: new Array(201).fill('1') }).reason,
+    REASONS.INVALID_VALUE
+  );
+  // A flag that is not a real boolean never reaches the content script.
+  for (const value of ['yes', 1, null, {}]) {
+    assert.equal(
+      normalizeRequest({ type: TYPES.HARVEST_CLEANUP, statusIds: ['1'], unlike: value }).reason,
+      REASONS.INVALID_VALUE
+    );
+    assert.equal(
+      normalizeRequest({ type: TYPES.HARVEST_CLEANUP, statusIds: ['1'], unbookmark: value }).reason,
+      REASONS.INVALID_VALUE
+    );
+    assert.equal(
+      normalizeRequest({ type: TYPES.HARVEST_CLEANUP, statusIds: ['1'], dryRun: value }).reason,
+      REASONS.INVALID_VALUE
+    );
+  }
+});
+
+test('harvest requests carry the cleanup opt-in flags', () => {
+  assert.deepEqual(
+    normalizeRequest({ type: TYPES.HARVEST, unlike: true, unbookmark: false, dryRun: true }),
+    {
+      ok: true,
+      type: TYPES.HARVEST,
+      limit: undefined,
+      unlike: true,
+      unbookmark: false,
+      dryRun: true,
+    }
+  );
+  for (const value of ['yes', 1, null]) {
+    assert.equal(
+      normalizeRequest({ type: TYPES.HARVEST, unlike: value }).reason,
+      REASONS.INVALID_VALUE
+    );
+  }
+});
+
 test('like/save requests require a confirm flag, a handle and one action', () => {
   const valid = {
     type: TYPES.LIKE,

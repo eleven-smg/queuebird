@@ -1048,16 +1048,19 @@
     });
   }
 
-  function askHarvest(tab, limit, scroll, anyPage, knownIds) {
+  function askHarvest(tab, options, knownIds) {
     return new Promise(function (resolve) {
       try {
         chrome.tabs.sendMessage(
           tab.id,
           {
             type: messages.TYPES.HARVEST,
-            limit: limit,
-            scroll: scroll,
-            anyPage: anyPage,
+            limit: options.limit,
+            scroll: options.scroll,
+            anyPage: options.anyPage,
+            unlike: options.unlike === true,
+            unbookmark: options.unbookmark === true,
+            dryRun: options.dryRun === true,
             knownIds: knownIds,
           },
           function (response) {
@@ -1071,86 +1074,14 @@
     });
   }
 
-  function harvestIntoLibrary(profile, options, tab) {
-    return new Promise(function (resolve) {
-      if (!tab) {
-        resolve({ ok: false, note: 'No X tab is open. Open x.com in a tab and try again.', added: 0 });
-        return;
-      }
-      readLibrary(profile).then(function (known) {
-        var knownIds = options.resume ? known.ids.slice(0, 500) : [];
-        askHarvest(tab, options.limit, options.scroll, options.anyPage, knownIds).then(function (result) {
-          if (!result || result.ok !== true) {
-            if (result && result.reason === 'surface-unsupported') {
-              resolve({
-                ok: false,
-                note: 'This page is not a harvest surface (Home, Bookmarks, Likes, a profile, Search, a List or a Community). Tick "Allow any page" to collect here anyway. Nothing was read.',
-                added: 0,
-              });
-              return;
-            }
-            resolve({
-              ok: false,
-              note: 'Harvest failed: ' + ((result && result.reason) || 'no response from the X tab') + '. Nothing was saved.',
-              added: 0,
-            });
-            return;
-          }
-
-          var key = libraryModel.libraryKey(profile.handle);
-          send({ type: messages.TYPES.READ, key: key }).then(function (record) {
-            var missing = !record || record.reason === 'missing';
-            if (!record || (record.ok !== true && !missing)) {
-              resolve({ ok: false, note: 'Cannot save: the stored library is unreadable.', added: 0 });
-              return;
-            }
-
-            var merged = libraryModel.mergeHarvest({
-              record: record.ok === true ? record.value : null,
-              observations: result.observations,
-              handle: profile.handle,
-              now: Date.now(),
-            });
-            if (!merged.ok) {
-              resolve({ ok: false, note: 'Not saved: ' + merged.reason + '.', added: 0 });
-              return;
-            }
-
-            send({
-              type: messages.TYPES.WRITE,
-              key: key,
-              value: merged.value,
-              expectedRevision: record.ok === true ? record.revision : 0,
-            }).then(function (written) {
-              if (!written || written.ok !== true) {
-                resolve({ ok: false, note: 'Not saved: ' + ((written && written.reason) || 'unknown error') + '.', added: 0 });
-                return;
-              }
-              var scrollNote = result.stats && result.stats.scrolls
-                ? ' after ' + result.stats.scrolls + ' scroll(s)'
-                : '';
-              var reached = result.stats && result.stats.truncated
-                ? ' Stopped at the run limit; run again to continue.'
-                : '';
-              resolve({
-                ok: true,
-                note: 'Collected ' + merged.added + ', skipped ' + merged.duplicates + ' duplicate(s), ' + merged.unresolved + ' unresolved' + scrollNote + '.' + reached,
-                added: merged.added,
-                duplicates: merged.duplicates,
-                unresolved: merged.unresolved,
-              });
-            });
-          });
-        });
-      });
-    });
-  }
-
   function harvestOptions() {
     var limitInput = document.querySelector('[data-harvest-limit]');
     var scrollInput = document.querySelector('[data-harvest-scroll]');
     var resumeInput = document.querySelector('[data-harvest-resume]');
     var anyPageInput = document.querySelector('[data-harvest-any-page]');
+    var unlikeInput = document.querySelector('[data-harvest-unlike]');
+    var unbookmarkInput = document.querySelector('[data-harvest-unbookmark]');
+    var dryRunInput = document.querySelector('[data-harvest-dry-run]');
     var limit = limitInput ? Number(limitInput.value) : 50;
     if (!Number.isSafeInteger(limit) || limit < 1) limit = 50;
     if (limit > 200) limit = 200;
@@ -1159,6 +1090,9 @@
       scroll: scrollInput ? scrollInput.checked !== false : true,
       resume: resumeInput ? resumeInput.checked !== false : true,
       anyPage: anyPageInput ? anyPageInput.checked === true : false,
+      unlike: unlikeInput ? unlikeInput.checked === true : false,
+      unbookmark: unbookmarkInput ? unbookmarkInput.checked === true : false,
+      dryRun: dryRunInput ? dryRunInput.checked === true : false,
     };
   }
 
@@ -1173,6 +1107,80 @@
         missing: missing,
       };
     });
+  }
+
+  /**
+   * Ask the X tab to unlike / unbookmark the posts this harvest just stored.
+   *
+   * Runs only after the Library write succeeded, only when the owner ticked
+   * the matching box, and only on the surface where the action makes sense
+   * (the content script re-checks the page). Returns '' when nothing applies,
+   * otherwise a short user-facing sentence appended to the harvest note.
+   */
+  function cleanupAfterHarvest(profile, options, tab, result, known) {
+    var unlike = options.unlike === true;
+    var unbookmark = options.unbookmark === true;
+    if ((!unlike && !unbookmark) || !tab || !result || !Array.isArray(result.observations)) {
+      return Promise.resolve('');
+    }
+    var core = globalThis.QueuebirdCore;
+    if (!core || !core.url || typeof core.url.parseStatusUrl !== 'function') {
+      return Promise.resolve('');
+    }
+    var stored = new Set(known && Array.isArray(known.ids) ? known.ids : []);
+    var ids = [];
+    var seen = new Set();
+    for (var i = 0; i < result.observations.length; i += 1) {
+      var href = result.observations[i] && result.observations[i].href;
+      if (typeof href !== 'string') continue;
+      var parsed = core.url.parseStatusUrl(href);
+      if (!parsed || parsed.ok !== true) continue;
+      // Only posts that were NOT already in the Library: the owner asked to
+      // clean up what a harvest collects, not to touch older entries.
+      if (stored.has(parsed.id) || seen.has(parsed.id)) continue;
+      seen.add(parsed.id);
+      ids.push(parsed.id);
+      if (ids.length >= 200) break;
+    }
+    if (ids.length === 0) return Promise.resolve('');
+
+    return new Promise(function (resolve) {
+      try {
+        chrome.tabs.sendMessage(
+          tab.id,
+          {
+            type: messages.TYPES.HARVEST_CLEANUP,
+            statusIds: ids,
+            unlike: unlike,
+            unbookmark: unbookmark,
+            dryRun: options.dryRun === true,
+          },
+          function (response) {
+            void chrome.runtime.lastError;
+            resolve(cleanupNote(response));
+          }
+        );
+      } catch (_) {
+        resolve('');
+      }
+    });
+  }
+
+  function cleanupNote(response) {
+    if (!response || response.ok !== true) return '';
+    if (response.reason === 'dry-run') {
+      return 'Dry run: would touch ' + response.planned + ' post(s), nothing was clicked.';
+    }
+    if (response.reason === 'no-request' || response.planned === 0) return '';
+    var parts = [];
+    if (response.done) parts.push(response.done + ' changed');
+    if (response.already) parts.push(response.already + ' already done');
+    if (response.missing) parts.push(response.missing + ' not on screen');
+    if (response.failed) parts.push(response.failed + ' failed');
+    if (parts.length === 0) return '';
+    var sentence = 'Cleanup: ' + parts.join(', ') + '.';
+    if (response.stopped) sentence += ' Stopped early (' + response.reason + ').';
+    return sentence;
   }
 
   /**
@@ -1197,7 +1205,7 @@
       function harvestOnTab(tab) {
         readLibrary(profile).then(function (known) {
           var knownIds = options.resume ? known.ids.slice(0, 500) : [];
-          askHarvest(tab, options.limit, options.scroll, options.anyPage, knownIds).then(function (result) {
+          askHarvest(tab, options, knownIds).then(function (result) {
             if (!result || result.ok !== true) {
               if (result && result.reason === 'surface-unsupported') {
                 resolve({
@@ -1250,12 +1258,19 @@
                 var reached = result.stats && result.stats.truncated
                   ? ' Stopped at the run limit.'
                   : '';
-                resolve({
+                var note = 'Collected ' + merged.added + ', skipped ' + merged.duplicates + ' duplicate(s), ' + merged.unresolved + ' unresolved' + scrollNote + '.' + reached;
+                var outcome = {
                   ok: true,
-                  note: 'Collected ' + merged.added + ', skipped ' + merged.duplicates + ' duplicate(s), ' + merged.unresolved + ' unresolved' + scrollNote + '.' + reached,
+                  note: note,
                   added: merged.added,
                   duplicates: merged.duplicates,
                   unresolved: merged.unresolved,
+                };
+                // Cleanup only runs once the posts are safely stored: a failed
+                // save must never cost the owner a like or a bookmark.
+                cleanupAfterHarvest(profile, options, tab, result, known).then(function (cleanupNote) {
+                  if (cleanupNote) outcome.note += ' ' + cleanupNote;
+                  resolve(outcome);
                 });
               });
             });
