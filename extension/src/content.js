@@ -1333,22 +1333,55 @@
     postNowInFlight = true;
     submit.click();
 
-    // Verify: the composer must close after a real post.
+    // Verify the post really happened. X has two composers: a modal dialog
+    // that closes after posting, and the inline Home box that stays mounted
+    // and only clears. Waiting for "closed" alone reported composer-still-open
+    // on Home even though the post had gone out (live run 2026-12-18), which
+    // also left the Library id unused and would have double-posted on retry.
     return waitFor(function () {
-      return !document.querySelector(composer.composerBox);
-    }, 15000).then(function (closed) {
+      var box = document.querySelector(composer.composerBox);
+      if (!box) return { closed: true };
+      var draft = readDraft(box);
+      if (typeof draft === 'string' && draft.trim() === '') {
+        return { cleared: true };
+      }
+      return null;
+    }, 15000).then(function (outcome) {
       postNowInFlight = false;
-      if (!closed) {
+      if (!outcome) {
         return { ok: false, reason: 'composer-still-open', note: 'Check by hand — the post may not have gone through.' };
       }
       return {
         ok: true,
         mode: 'immediate',
         submitted: true,
+        cleared: outcome.cleared === true,
+        statusUrl: postedStatusUrl(),
         detectedHandle: detected,
         selectorVersion: set.version,
       };
     });
+  }
+
+  /**
+   * Best-effort link to the post that was just sent: X's success toast
+   * ("Your post was sent") carries a View link. Returns null when the toast
+   * is gone or has no status link — the post is still verified by the
+   * composer clearing/closing, this is only the evidence trail.
+   */
+  function postedStatusUrl() {
+    try {
+      var toasts = document.querySelectorAll('[data-testid="toast"]');
+      for (var i = 0; i < toasts.length; i += 1) {
+        var link = toasts[i].querySelector('a[href*="/status/"]');
+        if (link && typeof link.href === 'string' && link.href.length > 0) {
+          return link.href;
+        }
+      }
+    } catch (_) {
+      // A missing toast must never fail the run.
+    }
+    return null;
   }
 
   function publish(request) {

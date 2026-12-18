@@ -2190,6 +2190,7 @@
                       recordAudit('post-now-item', 'info', 'Posted queue item', {
                         statusId: statusId,
                         index: index,
+                        statusUrl: typeof result.statusUrl === 'string' ? result.statusUrl : null,
                       });
                       sleep(3000).then(step);
                     }
