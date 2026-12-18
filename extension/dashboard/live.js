@@ -2842,7 +2842,9 @@
       }
     } else if (!gate.ok) {
       setPlanNote(identityBlockText(gate.reason));
-    } else if (buttons.confirm && buttons.confirm.checked) {
+    } else if (buttons.confirm && buttons.confirm.checked && !planBatch) {
+      // Only speak before the first run: after one, the finished summary
+      // stays in the note until the next preview is built.
       setPlanNote(
         'Ready: ' +
           lastPlanState.slots.length +
