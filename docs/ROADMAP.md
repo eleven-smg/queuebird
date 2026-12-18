@@ -59,6 +59,25 @@ panel, never a native `prompt()`.
 
 Each phase ends with a tagged release candidate and a green CI run.
 
+### Status board (audited 2026-12-18)
+
+Evidence is the only mark. `npm run verify` (check + 799 tests + build:check)
+is green on `f7d4e02`; CI runs on `main` are green.
+
+| # | Phase | Status | Evidence / gap |
+|---|---|---|---|
+| M0 | Foundation | **DONE** | CI required on `main`; `npm test` green; backlog mapped |
+| M1 | Core engine | **DONE** | 26 pure `core/` modules, unit-tested, zero DOM globals |
+| M2 | Accounts & warm-up | **DONE** | identity guard + `core/ratelimit` caps tested |
+| M3 | Dashboard | **DONE** | seven workspaces, no `prompt()` |
+| M4 | Sources & Library | **PARTIAL** | harvest + resume + cleanup code done and tested; **live X acceptance pending**; wrapper→original resolution not built |
+| M5 | Plan & Publish | **PARTIAL** | Schedule live proven on X 2026-12-04; **Post Now built but its two-post live check is pending**; batch scheduling not built |
+| M6 | Cleanup & Insights | **PARTIAL** | unlike/unbookmark **during harvest** built + tested (post-save, opt-in); Cleanup workspace still preview-only; analytics not built |
+| M7 | Release hardening | **PARTIAL** | packaging + preview channel CI green; auto-update, migration, legacy deprecation not built |
+
+Open defects are tracked in `PROGRESS-2026-12-18.md`. Nothing above is marked
+DONE without a real command output or a recorded live check.
+
 ### M0 — Foundation
 Triage, decisions, CI, real test harness, repo hygiene, naming.
 **Exit:** CI required on `main`; `npm test` works; backlog mapped; name and

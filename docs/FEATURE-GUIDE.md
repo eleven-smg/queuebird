@@ -1,6 +1,6 @@
 # Queuebird feature guide
 
-**Applies to:** extension `v0.18.2` · updated 2026-12-05
+**Applies to:** extension `v0.18.2` · updated 2026-12-18
 **Written for:** the owner, with no coding knowledge assumed.
 
 This guide covers **every control in the extension dashboard**: what it is, what
@@ -38,13 +38,16 @@ build** it can:
 - preview the exact caption, link and time of a post;
 - **schedule one real post at a time** through X's own composer and native
   scheduler, after a tick-box confirmation;
+- **publish immediately** with **Post Now** — several posts, one after another,
+  refilling from your Bookmarks when the queue runs dry;
+- **unlike or unbookmark what a harvest just collected**, only if you tick the
+  box and only after the posts are safely saved;
 - preview a cleanup scan without removing anything;
 - export diagnostics, a profile book, and a private backup.
 
 It cannot yet do the things that made the original product a *bulk* scheduler:
-batch scheduling, scrolling harvest with resume, unbookmark during harvest,
-the general queue, captions pools, communities, analytics, or the DM bot. Those
-are staged in the rebuild plan.
+batch scheduling, the general queue, caption pools, communities, analytics, or
+the DM bot. Those are staged in the rebuild plan.
 
 ### The two surfaces
 
@@ -275,8 +278,9 @@ the Library, captions or the activity log.
 
 ## 4. Sources
 
-Harvesting is **READ-ONLY**. It reads and, when asked, scrolls the page for you;
-it never clicks a post, likes or follows.
+Harvesting is **READ-ONLY by default**. It reads and, when asked, scrolls the
+page for you; it never clicks a post, likes or follows — unless you explicitly
+tick an unlike/unbookmark box (see 4.1).
 
 ### 4.1b Like or save from here — **LIVE (verified on X, 2026-12-07)**
 
@@ -307,8 +311,7 @@ already done, elapsed seconds, and whether you stopped it.
 **Limits:** the pace is 1.8–3 seconds between posts and is not adjustable.
 Likes and saves count toward X's automation limits; roughly 50 likes a run and
 a much smaller number per day are the safe zone — the rails cap the run at 50
-when ticked. There is **no day ceiling counter yet** and **no unlike/unbookmark
-execution** yet.
+when ticked. There is **no day ceiling counter yet**.
 
 ### 4.1 Harvest open X tab — **READ-ONLY (live check pending)**
 
@@ -335,21 +338,37 @@ holds, so the next run resumes instead of reading the top of the page again.
    other page — Settings, Explore, a single post — it refuses and says so, so
    X's injected recommendations never sneak into your Library. Tick it only
    when you deliberately want "whatever this page renders".
-8. Click **Harvest open X tab**.
+8. **Optional cleanup** — three more boxes, all off by default:
+   - **Unlike after harvest (Likes page only)** — after the posts are safely
+     stored, unlike the ones this harvest just collected. Only works when the
+     open tab is your Likes page; on any other page the plan comes back empty
+     and nothing is clicked.
+   - **Unbookmark after harvest (Bookmarks page only)** — the same, for
+     bookmarks, only on the Bookmarks page.
+   - **Dry run (collect only, never click)** — reports how many posts it
+     *would* touch and clicks nothing.
+
+   Safety: cleanup runs **only after** the Library write succeeded (a failed
+   save never costs you a like or a bookmark), only on posts that were newly
+   added (older Library entries are never touched), with the same human pace
+   and the same three-failures-then-stop rule as Like/save.
+9. Click **Harvest open X tab**.
 
 **What you will see:** **Collected**, **Duplicates skipped**, **Unresolved** and
 **Captured**, plus a note saying how many scrolls it took. If it stopped at your
-run limit, the note tells you to run again to continue.
+run limit, the note tells you to run again to continue. When cleanup ran, the
+note ends with something like `Cleanup: 12 changed, 1 already done.`
 
 **Limits:** 200 new posts per run. The Library holds at most 500 posts. There is
-no wrapper → original resolution yet, and no unbookmark/unlike during harvest.
+no wrapper → original resolution yet.
 
 **If you skip it:** the Library stays empty and Plan has nothing to schedule.
 
-**What is still missing here (rebuild plan Stage 1):** unbookmark/unlike
-**during** harvest, source lists for a rights holder or their employees, and a
-verified live run. The scrolling and resume code is in place and unit-tested,
-but it has **not** been accepted against live X yet.
+**What is still missing here (rebuild plan Stage 1):** source lists for a
+rights holder or their employees, and a **verified live run** of both the
+harvest and the new cleanup path. The code is in place and unit-tested
+(`core/harvest-action.js`, 8 tests), but it has **not** been accepted against
+live X yet.
 
 ---
 
@@ -655,12 +674,45 @@ confirmed in X. The lesson is simple and it is not optional:
 
 Recorded in [`LIVE-PUBLISH-CHECK-2026-12-04.md`](LIVE-PUBLISH-CHECK-2026-12-04.md).
 
+### 7.9 Post Now — **BUILT (live two-post check pending)**
+
+**What it is:** the "publish right now, one after another" button, next to the
+Schedule live panel.
+
+**What it does:** takes the next **N** posts from the queue (default 5), and
+publishes them **immediately** — not scheduled — one at a time. When the queue
+runs dry it harvests your **Bookmarks** page to top up, then returns the X tab
+to Home before continuing so the composer is always there. Each caption comes
+from your weighted caption pool.
+
+**How to use it:**
+
+1. Publish → the **Post Now** card.
+2. Set **Posts** (1 per run minimum; default 5).
+3. Optionally fill **Caption pool**, one per line, `caption|weight` —
+   `My first caption|7` then `My second caption|1` means the first caption is
+   used about seven times as often. A line with no `|` is treated as weight 1.
+   Click **Save pool**.
+4. Tick the confirmation.
+5. Click **Post now**. **Stop** ends it after the current post.
+
+**What you will see:** a live note (`Preparing N post(s)…`, then progress per
+post), a badge that goes `running` → `idle`, and an audit entry for failures.
+If anything goes wrong the note says `Post Now stopped: <reason>.` and Start is
+re-enabled — it never freezes silently.
+
+**Limits:** one post at a time, paced; it does not retry after a possible
+submit. **Not yet verified against live X** — the local checks pass
+(`node --check`, `npm run verify`, 799 tests) but no real post has been
+published by this button yet.
+
 ---
 
 ## 8. Cleanup
 
-Cleanup is a **preview only** in this build. Nothing is unliked, unbookmarked or
-deleted.
+Cleanup is a **preview only** workspace in this build. Nothing here is unliked,
+unbookmarked or deleted — the working unlike/unbookmark lives in **Sources**
+during harvest (see 4.1).
 
 ### 8.1 Scan result — **PREVIEW**
 
@@ -704,16 +756,17 @@ window (days)** field.
 
 **If you rely on them:** you will think a rule is applied when it is not.
 
-### 8.4 Unlike / Unbookmark — **DISABLED**
+### 8.4 Unlike / Unbookmark — **DISABLED here; live during harvest**
 
 **What it is:** the execution buttons.
 
-**What it does:** nothing. Execution is not wired, and unknown items are never
-removed automatically.
+**What it does:** nothing **in this workspace**. Per your correction, the normal
+unbookmark/unlike happens **during harvest** (see 4.1), not here, so these
+buttons stay unwired on purpose. Unknown items are never removed automatically.
 
-**How to use it:** you cannot. Cleanup execution is Stage 8 of the rebuild plan —
-and per your correction, the normal unbookmark/unlike happens **during harvest**,
-not here.
+**How to use it:** use the **Sources** checkboxes instead — *Unlike after
+harvest* on the Likes page, *Unbookmark after harvest* on the Bookmarks page.
+Cleanup here remains Stage 8 of the rebuild plan.
 
 ---
 
@@ -801,9 +854,11 @@ rebuild.
 | Plan preview | Yes | No |
 | Publish preview | Yes | No |
 | Harvest open X tab | Stores locally | **Reads** the open page |
+| Harvest cleanup (unlike/unbookmark) | Stores locally first | **Writes only after the save succeeds, opt-in** |
 | Schedule live | Stores the result locally | **Writes one scheduled post** |
+| Post Now | Stores locally | **Writes one immediate post** |
 | Cleanup preview | Yes | No |
-| Cleanup execution | — | Disabled |
+| Cleanup execution | — | Disabled (the real one is in Sources, during harvest) |
 | Diagnostics, backup, restore | Yes | No |
 
 The extension asks for `storage` plus host access to `x.com` and `twitter.com`.
@@ -816,14 +871,18 @@ It does not store credentials, and it does not run while the browser is closed.
 - **One post per click.** There is no batch scheduling from Plan in this build.
 - **Harvest is capped at 200 new posts** per run, and the Library at 500. The
   scrolling/resume path is unit-tested but not yet accepted on live X.
-- **No unbookmark during harvest.** The Library keeps everything it collected.
+- **No unbookmark during harvest by default.** The Library keeps everything it
+  collected unless you tick *Unlike after harvest* / *Unbookmark after harvest*
+  on the matching page — and even then only posts this harvest just saved are
+  touched, only after the save succeeds.
 - **Plan is paper.** It computes slots but never reaches X.
 - **The Link field is not typed into the post.** Only the caption is.
 - **Queue strip** normally reads `0` / `not planned` because this build does not
   write the shared queue record.
 - **Outcome list** is static, not a history.
 - **Guardrails** is a decision preview; it does not enforce caps automatically.
-- **Cleanup** is preview only; Unlike and Unbookmark are disabled.
+- **Cleanup workspace** is preview only; unlike/unbookmark run **during
+  harvest** in Sources instead (opt-in, post-save).
 - **Warm-up totals** are cumulative, not reset per day.
 - **Backup scope** is profiles, warm-up plans and the log; the Library is not
   included.
@@ -848,12 +907,12 @@ This is the short version. The full staging, risks and live checks are in
 | Original ask | Today | Stage |
 |---|---|---|
 | Harvest bookmarks/Likes with scrolling, next-N, resume | Scrolling harvest up to 200 with resume from the Library; live check pending | 1 (code) |
-| Unbookmark/unlike during harvest | Not built | 1 |
+| Unbookmark/unlike during harvest | Built and unit-tested; opt-in boxes in Sources, runs only after the Library save; **live check pending** | 1 (code) |
 | Free shuffle and session spread | Free shuffle (seed + creator spacing) and spread preview; no session spread yet | 2 |
 | General queue across accounts | Not built (status strip only) | 2, 5 |
 | Timetable with presets, sessions, drip, days ahead | Window/gap/cap preview, no presets | 3 |
 | Batch handoff to X's scheduler | One post per click | 3 |
-| Post Now from the queue | Not built | 4 |
+| Post Now from the queue | Built (immediate posting, refill from Bookmarks); live two-post check pending | 4 |
 | 10–20 accounts, cross-account reuse | Local profiles only | 5 |
 | Caption pool, per-media captions, caption-only | One manual caption | 6 |
 | Own-media rotation | Not built | 6 |
