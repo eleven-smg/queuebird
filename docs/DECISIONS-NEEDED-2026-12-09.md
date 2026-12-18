@@ -41,9 +41,10 @@ handler — one bad account reports `@handle failed (reason); the walk moved on`
 and the walk continues instead of freezing. Commits `ceb89a8` and `664d895`;
 `npm run verify` green (799 tests); CI green on both.
 
-**Still needed from you (5 minutes):** open the dashboard, start a walk over
-your saved list, and confirm it reaches account 2 of 2. That is the live
-acceptance; the code path is unit-verified only.
+**Still needed from you (5 minutes):** ~~open the dashboard, start a walk over
+your saved list, and confirm it reaches account 2 of 2.~~ **DONE — verified
+live 2026-12-18:** a 2-account walk reached account 2 of 2 and collected 29
+posts (`LIVE-CHECK-WALK.md`).
 
 ## Already decided and shipped (no action needed)
 
