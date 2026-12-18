@@ -2466,19 +2466,32 @@
     publishText('[data-plan="' + name + '"]', value);
   }
 
+  /*
+   * Schedule all: hand every slot of the built preview to X's native
+   * scheduler, one scheduled post per page load. The pure bookkeeping lives
+   * in core/batch.js (QueuebirdCore['batch']); this is the adapter.
+   */
+  var lastPlanState = null;
+  var planBatch = null;
+  var planBatchRunning = false;
+  var planBatchStopRequested = false;
+
   function clearPlanRows(message) {
     var body = document.querySelector('[data-plan-rows]');
     if (!body) return;
     while (body.firstChild) body.removeChild(body.firstChild);
     var row = document.createElement('tr');
     var cell = document.createElement('td');
-    cell.colSpan = 3;
+    cell.colSpan = 4;
     cell.textContent = message;
     row.appendChild(cell);
     body.appendChild(row);
   }
 
   function clearPlanPreview(message) {
+    // A cleared or stale preview must never stay schedulable.
+    lastPlanState = null;
+    planBatch = null;
     planBadge('not built', 'badge-preview');
     setPlanStat('slots', '-');
     setPlanStat('days', '-');
@@ -2600,16 +2613,24 @@
     var body = document.querySelector('[data-plan-rows]');
     if (body) {
       while (body.firstChild) body.removeChild(body.firstChild);
-      shown.forEach(function (slot) {
+      shown.forEach(function (slot, slotIndex) {
         var row = document.createElement('tr');
+        row.setAttribute('data-slot-index', String(slotIndex));
         [slot.day, slot.time, slot.statusId].forEach(function (value) {
           var cell = document.createElement('td');
           cell.textContent = value;
           row.appendChild(cell);
         });
+        var statusCell = document.createElement('td');
+        statusCell.textContent = 'pending';
+        row.appendChild(statusCell);
         body.appendChild(row);
       });
     }
+
+    // This exact preview is what Schedule all hands to X.
+    lastPlanState = state;
+    planBatch = null;
 
     var detail = [];
     if (sessions) {
@@ -2744,6 +2765,329 @@
     );
   }
 
+  /*
+   * Schedule all — the batch handoff.
+   *
+   * For every slot of the built preview, in order: reload the X tab (one
+   * scheduled post per page load — the content script's one-shot publish guard
+   * locks after a submit), then send the guarded PUBLISH message with the
+   * slot's instant, a caption from the weighted pool and the post's link.
+   * Verified slots flip the preview row to "scheduled", mark the Library id
+   * used, and the batch moves on. A refused slot, a lost response or a slot
+   * that has drifted too close stops the batch — nothing is silently skipped
+   * and a submitted-but-unverified slot is never retried (core/batch.js).
+   */
+  var PLAN_BATCH_MIN_LEAD_MS = 3 * 60 * 1000;
+  var PLAN_BATCH_SLOT_GAP_MS = 3000;
+  var PLAN_BATCH_RELOAD_WAIT_MS = 6000;
+
+  function planBatchButtons() {
+    return {
+      start: document.querySelector('[data-plan-schedule]'),
+      stop: document.querySelector('[data-plan-schedule-stop]'),
+      confirm: document.querySelector('[data-plan-schedule-confirm]'),
+    };
+  }
+
+  function setSlotStatus(index, text) {
+    var row = document.querySelector(
+      '[data-plan-rows] tr[data-slot-index="' + index + '"]'
+    );
+    if (!row) return;
+    var cells = row.querySelectorAll('td');
+    var cell = cells.length > 0 ? cells[cells.length - 1] : null;
+    if (cell) cell.textContent = text;
+  }
+
+  function refreshPlanScheduleButton() {
+    var buttons = planBatchButtons();
+    if (!buttons.start) return;
+    var active = lastAccountsState && lastAccountsState.active;
+    var gate = active
+      ? accounts.identityGate({ active: active }, detectedIdentity())
+      : { ok: false, reason: 'no-profile' };
+    var built =
+      lastPlanState &&
+      lastPlanState.ok === true &&
+      Array.isArray(lastPlanState.slots) &&
+      lastPlanState.slots.length > 0;
+
+    buttons.start.disabled = !(
+      built &&
+      planBatchRunning === false &&
+      buttons.confirm &&
+      buttons.confirm.checked === true &&
+      gate.ok === true
+    );
+    if (buttons.stop) buttons.stop.disabled = planBatchRunning === false;
+    if (planBatchRunning) return;
+    if (!built) {
+      if (buttons.confirm && buttons.confirm.checked) {
+        setPlanNote('Build a preview first — Schedule all hands exactly the preview rows to X.');
+      }
+    } else if (!gate.ok) {
+      setPlanNote(identityBlockText(gate.reason));
+    } else if (buttons.confirm && buttons.confirm.checked) {
+      setPlanNote(
+        'Ready: ' +
+          lastPlanState.slots.length +
+          ' slot(s) for @' +
+          active.handle +
+          '. Each slot gets a caption from your weighted pool plus the post link.'
+      );
+    }
+  }
+
+  function onPlanScheduleStop() {
+    planBatchStopRequested = true;
+    setPlanNote('Stopping after the current slot...');
+  }
+
+  function onPlanScheduleAll() {
+    var core = globalThis.QueuebirdCore;
+    if (
+      !core ||
+      !core.batch ||
+      typeof core.batch.createBatch !== 'function'
+    ) {
+      setPlanNote('The batch module is missing; nothing was scheduled.');
+      return;
+    }
+    var buttons = planBatchButtons();
+    var active = lastAccountsState && lastAccountsState.active;
+    if (!active) {
+      setPlanNote('Choose a profile first.');
+      return;
+    }
+    var gate = accounts.identityGate({ active: active }, detectedIdentity());
+    if (!gate.ok) {
+      setPlanNote(identityBlockText(gate.reason));
+      refreshPlanScheduleButton();
+      return;
+    }
+    if (!buttons.confirm || !buttons.confirm.checked) {
+      setPlanNote('Tick the confirmation first: these are real scheduled posts on X.');
+      return;
+    }
+    if (!lastPlanState || !lastPlanState.ok) {
+      setPlanNote('Build a preview first.');
+      return;
+    }
+
+    var slots = lastPlanState.slots;
+    var timezone = lastPlanState.timezone;
+    var now = Date.now();
+    var tooSoon = slots.filter(function (slot) {
+      return !slot || typeof slot.at !== 'number' || slot.at < now + PLAN_BATCH_MIN_LEAD_MS;
+    });
+    if (tooSoon.length > 0) {
+      setPlanNote(
+        tooSoon.length === slots.length
+          ? 'Every slot starts too soon (the nearest is under 3 minutes away). Rebuild the preview with later times.'
+          : tooSoon.length + ' of ' + slots.length + ' slot(s) start too soon (under 3 minutes away). Rebuild the preview.'
+      );
+      return;
+    }
+
+    var created = core.batch.createBatch({ slots: slots });
+    if (!created.ok) {
+      setPlanNote('The batch was refused: ' + created.reason + '.');
+      return;
+    }
+
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setPlanNote('Choose a profile first.');
+        refreshPlanScheduleButton();
+        return;
+      }
+      readCaptions(profile).then(function (saved) {
+        var planResult = globalThis.QueuebirdCore['caption-pool'].buildPlan({
+          captions: saved.pool,
+          count: created.items.length,
+          seed: Date.now() >>> 0,
+        });
+        if (!planResult.ok) {
+          setPlanNote(
+            saved.pool.length === 0
+              ? 'Add captions to the pool first (Publish → "Caption pool (weighted)").'
+              : 'The caption pool could not be read: ' + planResult.reason + '.'
+          );
+          return;
+        }
+        var captions = planResult.plan;
+
+        findXTab().then(function (tab) {
+          if (!tab) {
+            setPlanNote('Open x.com in a tab first, then Schedule all.');
+            return;
+          }
+
+          planBatch = created;
+          planBatchRunning = true;
+          planBatchStopRequested = false;
+          if (buttons.start) buttons.start.disabled = true;
+          if (buttons.stop) buttons.stop.disabled = false;
+          setPlanNote(
+            'Scheduling ' + created.items.length + ' slot(s) for @' + profile.handle + '...'
+          );
+          recordAudit('plan-batch-start', 'info', 'Schedule all started', {
+            slots: created.items.length,
+            handle: profile.handle,
+          });
+
+          function finish(prefix) {
+            planBatchRunning = false;
+            if (buttons.start) buttons.start.disabled = false;
+            if (buttons.stop) buttons.stop.disabled = true;
+            var s = core.batch.summary(planBatch);
+            var parts = [];
+            if (prefix) parts.push(prefix);
+            parts.push(s.verified + ' of ' + s.total + ' scheduled');
+            if (s.failed > 0) parts.push(s.failed + ' failed');
+            if (s.submitted > 0) {
+              parts.push(
+                s.submitted + ' need a hand-check in X\'s Scheduled tab before retrying'
+              );
+            }
+            setPlanNote(parts.join(', ') + '.');
+            recordAudit(
+              'plan-batch-finished',
+              s.failed > 0 || s.submitted > 0 ? 'warn' : 'info',
+              'Schedule all finished',
+              {
+                scheduled: s.verified,
+                failed: s.failed,
+                uncertain: s.submitted,
+                total: s.total,
+              }
+            );
+            refreshPlanScheduleButton();
+          }
+
+          function step() {
+            var item = core.batch.next(planBatch);
+            if (!item) {
+              finish(planBatchStopRequested ? 'Stopped by you,' : '');
+              return;
+            }
+            var index = -1;
+            for (var i = 0; i < planBatch.items.length; i += 1) {
+              if (planBatch.items[i].statusId === item.statusId) {
+                index = i;
+                break;
+              }
+            }
+            var slot = lastPlanState.slots[index];
+            if (!slot) {
+              var missing = core.batch.fail(planBatch, item.statusId, 'slot-missing');
+              if (missing.ok) planBatch = missing.batch;
+              finish('A slot went missing;');
+              return;
+            }
+            if (typeof slot.at === 'number' && slot.at < Date.now() + 60000) {
+              var late = core.batch.fail(planBatch, item.statusId, 'slot-too-soon');
+              if (late.ok) planBatch = late.batch;
+              setSlotStatus(index, 'too close');
+              finish(
+                'Slot ' + slot.day + ' ' + slot.time +
+                  ' is now too close — the batch stopped so nothing is scheduled blind. Rebuild the preview for the rest;'
+              );
+              return;
+            }
+
+            var link = 'https://x.com/i/status/' + item.statusId;
+            var text = captions[index].text + '\n' + link;
+            setPlanNote(
+              'Scheduling ' + (index + 1) + ' of ' + planBatch.items.length +
+                ': ' + slot.day + ' ' + slot.time + ' for @' + profile.handle + '...'
+            );
+            setSlotStatus(index, 'scheduling...');
+
+            // One scheduled post per page load: the one-shot guard in the
+            // content script locks after a submit, so reload the tab first.
+            try {
+              chrome.tabs.reload(tab.id);
+            } catch (_) {
+              // The send below reports an unreachable tab.
+            }
+
+            function sendPublish(tryCount) {
+              send({
+                type: messages.TYPES.PUBLISH,
+                text: text,
+                link: link,
+                at: slot.at,
+                handle: profile.handle,
+                timezone: timezone,
+                dryRun: false,
+                confirm: 'publish @' + profile.handle,
+              }).then(function (result) {
+                if (result === null && tryCount < 2) {
+                  // The content script may not be injected yet right after the
+                  // reload; the message was not delivered, so retrying is safe.
+                  sleep(2000).then(function () {
+                    sendPublish(tryCount + 1);
+                  });
+                  return;
+                }
+                if (!result || result.ok !== true || result.mode !== 'live') {
+                  var reason = result ? (result.reason || 'unknown') : 'no response';
+                  var failed = core.batch.fail(planBatch, item.statusId, String(reason));
+                  if (failed.ok) planBatch = failed.batch;
+                  setSlotStatus(index, 'failed: ' + reason);
+                  recordAudit('plan-batch-slot', 'warn', 'Slot failed', {
+                    statusId: item.statusId,
+                    reason: String(reason),
+                    day: slot.day,
+                    time: slot.time,
+                  });
+                  finish(
+                    'Slot ' + slot.day + ' ' + slot.time + ' failed (' + reason +
+                      ') — the batch stopped so nothing is silently skipped.'
+                  );
+                  return;
+                }
+                var verified = core.batch.verify(planBatch, item.statusId);
+                if (verified.ok) planBatch = verified.batch;
+                setSlotStatus(
+                  index,
+                  'scheduled' + (result.chip ? ' (' + result.chip + ')' : '')
+                );
+                recordAudit('plan-batch-slot', 'info', 'Slot scheduled', {
+                  statusId: item.statusId,
+                  day: slot.day,
+                  time: slot.time,
+                  chip: typeof result.chip === 'string' ? result.chip : null,
+                });
+                writeLibrary(
+                  profile,
+                  function (record) {
+                    return libraryModel.setUsed(record, item.statusId, true);
+                  },
+                  ''
+                );
+                setPlanNote(
+                  'Scheduled ' + (index + 1) + ' of ' + planBatch.items.length +
+                    (planBatchStopRequested
+                      ? '. Stopping after this slot...'
+                      : '. Next in ~3s...')
+                );
+                sleep(PLAN_BATCH_SLOT_GAP_MS).then(step);
+              });
+            }
+
+            sleep(PLAN_BATCH_RELOAD_WAIT_MS).then(function () {
+              sendPublish(0);
+            });
+          }
+
+          step();
+        });
+      });
+    });
+  }
+
   function renderPlan(accountsState) {
     if (!planModel) return;
 
@@ -2761,6 +3105,7 @@
         active ? 'Ready to preview for @' + active.handle + '.' : 'Choose a profile first.'
       );
     }
+    refreshPlanScheduleButton();
   }
 
   function bindPlan() {
@@ -2780,6 +3125,17 @@
 
     var shuffleButton = document.querySelector('[data-plan-shuffle]');
     if (shuffleButton) shuffleButton.addEventListener('click', onPlanShuffle);
+
+    var scheduleButton = document.querySelector('[data-plan-schedule]');
+    if (scheduleButton) scheduleButton.addEventListener('click', onPlanScheduleAll);
+
+    var scheduleStop = document.querySelector('[data-plan-schedule-stop]');
+    if (scheduleStop) scheduleStop.addEventListener('click', onPlanScheduleStop);
+
+    var scheduleConfirm = document.querySelector('[data-plan-schedule-confirm]');
+    if (scheduleConfirm) {
+      scheduleConfirm.addEventListener('change', refreshPlanScheduleButton);
+    }
 
     var preset = document.querySelector('[data-plan-preset]');
     if (preset) {

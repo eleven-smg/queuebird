@@ -443,6 +443,18 @@
           <p class="action-note">Primary action. Local only, no scheduling. Shuffle reorders the ids so the same creators are pulled apart; it uses the Seed field under Timing.</p>
         </div>
 
+        <div class="primary-action">
+          <div class="button-row">
+            <button class="button button-primary" type="button" data-plan-schedule disabled>Schedule all</button>
+            <button class="button" type="button" data-plan-schedule-stop disabled>Stop after this slot</button>
+          </div>
+          <label class="field">
+            <input type="checkbox" data-plan-schedule-confirm>
+            I understand this will hand every slot in the preview to X's native scheduler on the confirmed account.
+          </label>
+          <p class="action-note">Live and opt-in. It schedules exactly the preview rows, one per slot, each with a caption from your weighted pool plus the post's link. X's picker uses 15-minute steps, so a slot lands on the nearest quarter. The X tab is reloaded between slots (one scheduled post per page load), and a failing or unclear slot stops the batch instead of being skipped.</p>
+        </div>
+
         <form class="publish-form" data-plan-form>
           <label class="field">Status ids, one per line
             <textarea data-plan-items rows="4" placeholder="1800000000000000000&#10;1800000000000000001,unavailable"></textarea>
@@ -471,10 +483,11 @@
                   <th scope="col">Day</th>
                   <th scope="col">Time</th>
                   <th scope="col">Post</th>
+                  <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody data-plan-rows>
-                <tr><td colspan="3">Build a preview to see the slots.</td></tr>
+                <tr><td colspan="4">Build a preview to see the slots.</td></tr>
               </tbody>
             </table>
           </div>
