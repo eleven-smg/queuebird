@@ -26,14 +26,24 @@ native scheduler), keeps the false-success check, and 10 minutes is still
 "now" for your purposes; literal instant posting would need the composer's
 Post button path verified separately.
 
-## 3. Walk stall diagnosis (needs you at the machine, 5 minutes)
+## 3. Walk stall diagnosis — ROOT CAUSE FOUND (2026-12-18), fix pushed
 
-The saved-accounts walk (Harvest each) stalls on the first account on this
-machine; the watchdog now reports it and keeps your data, but the root cause
-is unknown. **Recommend: when you're back, we open the dashboard's DevTools
-console, start a walk, and read the error together** — five minutes.
-Reason: it's the last unexplained defect; everything else in Stage 1–2 is
-verified.
+The saved-accounts walk (Harvest each) stalled on the first account because
+`sleep()` **did not exist** in `extension/dashboard/live.js` — the walk called
+`sleep(6000)` right after navigating the tab, which threw
+`ReferenceError: sleep is not defined` inside a promise chain with **no
+rejection handler**, so the walk died silently and only the 120 s watchdog
+reported it. The same missing helper froze Post Now (see
+`POSTNOW-DIAGNOSIS.md`).
+
+**Fixed:** `sleep()` is defined, and every hop of the walk now has a rejection
+handler — one bad account reports `@handle failed (reason); the walk moved on`
+and the walk continues instead of freezing. Commits `ceb89a8` and `664d895`;
+`npm run verify` green (799 tests); CI green on both.
+
+**Still needed from you (5 minutes):** open the dashboard, start a walk over
+your saved list, and confirm it reaches account 2 of 2. That is the live
+acceptance; the code path is unit-verified only.
 
 ## Already decided and shipped (no action needed)
 
