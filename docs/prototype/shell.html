@@ -88,6 +88,8 @@
           <li><span>Status</span><strong data-profile="status">no profile</strong></li>
           <li><span>Timezone</span><strong data-profile="timezone">-</strong></li>
           <li><span>Daily cap</span><strong data-profile="cap">-</strong></li>
+          <li><span>Proxy</span><strong data-profile="proxy">-</strong></li>
+          <li><span>Browser proxy</span><strong data-profile="browser-proxy">-</strong></li>
         </ul>
 
         <details class="advanced" data-warmup>
@@ -181,10 +183,26 @@
                 <input type="number" name="follows" data-profile-edit-follows min="0" step="1">
               </label>
             </div>
+            <p class="action-note">0 means not configured. Stored locally; changing limits does not touch X.</p>
+            <div class="control-grid">
+              <label class="field">Proxy
+                <select data-profile-edit-proxy-type>
+                  <option value="">Direct (no proxy)</option>
+                  <option value="http">HTTP</option>
+                  <option value="socks5">SOCKS5</option>
+                </select>
+              </label>
+              <label class="field">Proxy host
+                <input type="text" data-profile-edit-proxy-host autocomplete="off" spellcheck="false" maxlength="253" placeholder="proxy.example.com">
+              </label>
+              <label class="field">Proxy port
+                <input type="number" data-profile-edit-proxy-port min="1" max="65535" step="1" placeholder="8080">
+              </label>
+            </div>
+            <p class="action-note">Brand proxy: pick HTTP or SOCKS5 and enter the host and port this brand&rsquo;s Chrome is launched with (<code>--proxy-server</code>). Before every live action Queuebird compares this with the browser&rsquo;s real proxy and refuses to act on a mismatch. Credentials are never stored.</p>
             <div class="button-row">
               <button class="button button-secondary" type="submit">Save profile</button>
             </div>
-            <p class="action-note">0 means not configured. Stored locally; changing limits does not touch X.</p>
           </form>
           <p class="action-note" id="profile-edit-note" role="status"></p>
         </details>

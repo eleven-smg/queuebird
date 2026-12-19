@@ -7,9 +7,10 @@
  * Contract: core/README.md ("core/profiles.js - issue #94").
  *
  * A profile is the explicit record of one X account: its handle, display name,
- * timezone, warm-up stage, daily limits and status. `createProfile` validates
- * and normalises one; it never invents a clock value, so `createdAt` is either
- * supplied by the caller or `null`.
+ * timezone, warm-up stage, daily limits, status and an optional proxy record
+ * (`{ type, host, port }`, for the one-Chrome-instance-per-brand model).
+ * `createProfile` validates and normalises one; it never invents a clock
+ * value, so `createdAt` is either supplied by the caller or `null`.
  *
  * `identityGuard` is the safety check before any queue, publish or cleanup
  * action: it only allows the action when the profile is known, confirmed and
@@ -36,6 +37,7 @@ const INVALID_WARMUP_STAGE = 'invalid-warmup-stage';
 const INVALID_LIMITS = 'invalid-limits';
 const INVALID_STATUS = 'invalid-status';
 const INVALID_BASES = 'invalid-bases';
+const INVALID_PROXY = 'invalid-proxy';
 const NO_PROFILE = 'no-profile';
 const PROFILE_UNKNOWN = 'profile-unknown';
 const IDENTITY_UNCONFIRMED = 'identity-unconfirmed';
@@ -47,6 +49,19 @@ const DEFAULT_TIMEZONE = 'UTC';
 const MAX_DISPLAY_NAME = 50;
 const MAX_WARMUP_STAGE = 365;
 const HANDLE = /^[a-z0-9_]{1,15}$/;
+
+/**
+ * The optional per-profile proxy: `{ type, host, port }`, or `null` for
+ * "this brand runs direct". This is what the per-brand model needs: one
+ * Chrome instance per brand, each launched with its own `--proxy-server`,
+ * and `core/proxy.js` refuses live actions when the browser proxy does not
+ * match this record. Credentials are deliberately unsupported — they are
+ * never stored, and an input carrying them is refused.
+ */
+const PROXY_TYPES = Object.freeze(['http', 'socks5']);
+const PROXY_KEYS = Object.freeze(['type', 'host', 'port']);
+const MAX_PROXY_HOST = 253;
+const PROXY_HOST = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/;
 const PROFILE_FIELDS = Object.freeze([
   'handle',
   'displayName',
@@ -141,6 +156,55 @@ function readLimits(value) {
 }
 
 /**
+ * Validates the optional proxy field.
+ *
+ * Accepts `undefined`/`null` (direct), or a plain object with exactly
+ * `type` ('http' | 'socks5'), `host` (hostname or IPv4, no scheme, no
+ * credentials) and `port` (1-65535). Anything else — including an object
+ * that carries username/password or any extra key — is refused, never
+ * trimmed into shape: a proxy record that silently loses its port would
+ * point live actions at the wrong exit.
+ */
+function readProxy(value) {
+  if (value === undefined || value === null) {
+    return { ok: true, proxy: null };
+  }
+  if (!isPlainObject(value)) return { ok: false };
+
+  try {
+    const keys = Object.keys(value);
+    if (keys.length !== PROXY_KEYS.length) return { ok: false };
+    for (const key of PROXY_KEYS) {
+      if (!has(value, key)) return { ok: false };
+    }
+
+    const type = value.type;
+    if (typeof type !== 'string' || !PROXY_TYPES.includes(type)) {
+      return { ok: false };
+    }
+
+    const host = typeof value.host === 'string' ? value.host.trim() : '';
+    if (
+      host.length === 0 ||
+      host.length > MAX_PROXY_HOST ||
+      !PROXY_HOST.test(host)
+    ) {
+      return { ok: false };
+    }
+
+    const port = value.port;
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      return { ok: false };
+    }
+
+    return { ok: true, proxy: deepFreeze({ type, host, port }) };
+  } catch (_) {
+    // A hostile getter is not a proxy value.
+    return { ok: false };
+  }
+}
+
+/**
  * Builds a validated profile.
  *
  * Returns `{ ok, profile, reason }`. On failure `profile` is `null` and
@@ -159,6 +223,7 @@ function createProfile(input) {
   let rawStage;
   let rawLimits;
   let rawStatus;
+  let rawProxy;
   try {
     rawHandle = input.handle;
     rawDisplay = input.displayName;
@@ -167,6 +232,7 @@ function createProfile(input) {
     rawStage = input.warmupStage;
     rawLimits = input.limits;
     rawStatus = input.status;
+    rawProxy = input.proxy;
   } catch (_) {
     return { ok: false, profile: null, reason: INVALID_INPUT };
   }
@@ -224,6 +290,11 @@ function createProfile(input) {
     status = rawStatus;
   }
 
+  const proxy = readProxy(rawProxy);
+  if (!proxy.ok) {
+    return { ok: false, profile: null, reason: INVALID_PROXY };
+  }
+
   return {
     ok: true,
     profile: {
@@ -234,6 +305,7 @@ function createProfile(input) {
       warmupStage,
       limits: limits.limits,
       status,
+      proxy: proxy.proxy,
     },
     reason: OK,
   };
@@ -537,6 +609,14 @@ function copyProfile(profile) {
       follows: profile.limits.follows,
     },
     status: profile.status,
+    proxy:
+      profile.proxy === null || profile.proxy === undefined
+        ? null
+        : {
+            type: profile.proxy.type,
+            host: profile.proxy.host,
+            port: profile.proxy.port,
+          },
   };
 }
 
@@ -678,5 +758,6 @@ module.exports = {
   importProfiles,
   STATUSES,
   LIMIT_FIELDS,
+  PROXY_TYPES,
   EXPORT_VERSION,
 };

@@ -11,7 +11,12 @@ const manifest = JSON.parse(
 );
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-const ALLOWED_PERMISSIONS = new Set(['storage', 'alarms']);
+// `proxy` is deliberate: the brand-proxy guard reads the browser's effective
+// proxy (chrome.proxy.settings.get) before every live action and refuses a
+// mismatch. It adds a Chrome permission warning ("Read and change your proxy
+// settings" family) — if that trade-off is ever rejected, remove the proxy
+// field and core/proxy.js together, not just the permission.
+const ALLOWED_PERMISSIONS = new Set(['storage', 'alarms', 'proxy']);
 const ALLOWED_HOSTS = new Set(['https://x.com/*', 'https://twitter.com/*']);
 
 test('manifest is MV3 and matches the package version', () => {

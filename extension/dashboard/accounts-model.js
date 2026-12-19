@@ -43,6 +43,14 @@
         replies: profile.limits.replies,
         follows: profile.limits.follows,
       },
+      proxy:
+        profile.proxy === null || profile.proxy === undefined
+          ? null
+          : {
+              type: profile.proxy.type,
+              host: profile.proxy.host,
+              port: profile.proxy.port,
+            },
     };
   }
 
@@ -176,6 +184,7 @@
       warmupStage: found.profile.warmupStage,
       limits: source.limits === undefined ? found.profile.limits : source.limits,
       status: found.profile.status,
+      proxy: source.proxy === undefined ? found.profile.proxy : source.proxy,
     });
     if (!built.ok) {
       return { ok: false, book: null, reason: built.reason };

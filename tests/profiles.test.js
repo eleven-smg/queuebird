@@ -51,6 +51,7 @@ test('createProfile fills safe defaults from a handle alone', () => {
     warmupStage: 0,
     limits: { posts: 0, replies: 0, follows: 0 },
     status: 'active',
+    proxy: null,
   });
 });
 

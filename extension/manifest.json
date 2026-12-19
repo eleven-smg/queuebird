@@ -4,7 +4,7 @@
   "version": "0.18.2",
   "description": "Plan and publish X posts with the native scheduler.",
   "minimum_chrome_version": "102",
-  "permissions": ["storage"],
+  "permissions": ["storage", "proxy"],
   "host_permissions": ["https://x.com/*", "https://twitter.com/*"],
   "background": {
     "service_worker": "src/worker.js"

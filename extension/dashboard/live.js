@@ -25,6 +25,7 @@
   var likeModel = globalThis.QueuebirdLikeModel;
   var communitiesModel = globalThis.QueuebirdCommunitiesModel;
   var communityCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['communities'];
+  var proxyCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['proxy'];
   var sourceList = globalThis.QueuebirdCore && globalThis.QueuebirdCore['source-list'];
   if (!messages || !model) return;
 
@@ -188,7 +189,7 @@
 
     var active = accountsState && accountsState.active;
     var blocked = !accountsState || accountsState.state === accounts.CORRUPT;
-    var fields = form.querySelectorAll('input');
+    var fields = form.querySelectorAll('input, select');
     Array.prototype.forEach.call(fields, function (field) {
       field.disabled = blocked || !active;
     });
@@ -208,10 +209,16 @@
     var posts = document.querySelector('[data-profile-edit-posts]');
     var replies = document.querySelector('[data-profile-edit-replies]');
     var follows = document.querySelector('[data-profile-edit-follows]');
+    var proxyType = document.querySelector('[data-profile-edit-proxy-type]');
+    var proxyHost = document.querySelector('[data-profile-edit-proxy-host]');
+    var proxyPort = document.querySelector('[data-profile-edit-proxy-port]');
     if (timezone) timezone.value = active.timezone;
     if (posts) posts.value = String(active.limits.posts);
     if (replies) replies.value = String(active.limits.replies);
     if (follows) follows.value = String(active.limits.follows);
+    if (proxyType) proxyType.value = active.proxy ? active.proxy.type : '';
+    if (proxyHost) proxyHost.value = active.proxy ? active.proxy.host : '';
+    if (proxyPort) proxyPort.value = active.proxy ? String(active.proxy.port) : '';
     setProfileEditNote('Editing @' + active.handle + '.');
   }
 
@@ -233,6 +240,21 @@
         var posts = document.querySelector('[data-profile-edit-posts]');
         var replies = document.querySelector('[data-profile-edit-replies]');
         var follows = document.querySelector('[data-profile-edit-follows]');
+        var proxyType = document.querySelector('[data-profile-edit-proxy-type]');
+        var proxyHost = document.querySelector('[data-profile-edit-proxy-host]');
+        var proxyPort = document.querySelector('[data-profile-edit-proxy-port]');
+
+        var proxyTypeValue = proxyType ? proxyType.value : '';
+        var proxy;
+        if (proxyTypeValue === '') {
+          proxy = null;
+        } else {
+          proxy = {
+            type: proxyTypeValue,
+            host: proxyHost ? proxyHost.value.trim() : '',
+            port: Number(proxyPort ? proxyPort.value : NaN),
+          };
+        }
 
         var result = accounts.updateProfile(record.value, profile.handle, {
           timezone: timezone ? timezone.value : '',
@@ -241,18 +263,29 @@
             replies: replies ? Number(replies.value) : NaN,
             follows: follows ? Number(follows.value) : NaN,
           },
+          proxy: proxy,
         });
 
         if (!result.ok) {
-          setProfileEditNote('Not saved: ' + result.reason + '.');
+          setProfileEditNote(
+            result.reason === 'invalid-proxy'
+              ? 'Not saved: the proxy needs a host (hostname or IP, no scheme, no credentials) and a port from 1 to 65535.'
+              : 'Not saved: ' + result.reason + '.'
+          );
           return;
         }
 
         writeProfiles(result.book, record.revision).then(function (saved) {
           if (saved) {
-            setProfileEditNote('Saved @' + profile.handle + '.');
+            setProfileEditNote(
+              'Saved @' + profile.handle + '. ' +
+                (proxyTypeValue === ''
+                  ? 'Proxy: direct.'
+                  : 'Proxy: ' + proxyTypeValue + ' ' + (proxyHost ? proxyHost.value.trim() : '') + ':' + (proxyPort ? proxyPort.value : '') + '.')
+            );
             recordAudit('profile-edited', 'info', 'Edited @' + profile.handle, {
               handle: profile.handle,
+              proxy: proxyTypeValue === '' ? 'direct' : proxyTypeValue + ':' + (proxyPort ? proxyPort.value : ''),
             });
           }
         });
@@ -424,6 +457,106 @@
       'invalid-input': 'The profile could not be read.',
     };
     return known[reason] || 'Identity is not confirmed (' + reason + ').';
+  }
+
+  /*
+   * Brand proxy guard.
+   *
+   * A profile may carry an optional proxy ({type, host, port}); the model is
+   * one Chrome instance per brand, each launched with its own
+   * `--user-data-dir` and `--proxy-server`. The extension cannot change the
+   * browser proxy per account, so before every live action the browser's
+   * effective proxy (read with the `proxy` permission) is compared with the
+   * profile's record and a mismatch or an unprovable state blocks the action.
+   * The parsed browser state is cached between actions and re-read on every
+   * dashboard refresh and whenever Chrome reports a settings change; the gate
+   * itself stays synchronous like the identity gate.
+   */
+
+  var browserProxyState = null;
+
+  function refreshBrowserProxy() {
+    if (!proxyCore) return;
+    try {
+      if (
+        typeof chrome === 'undefined' ||
+        !chrome.proxy ||
+        !chrome.proxy.settings ||
+        typeof chrome.proxy.settings.get !== 'function'
+      ) {
+        browserProxyState = { ok: false, mode: 'unknown', proxy: null, reason: 'proxy-unsupported' };
+        return;
+      }
+      chrome.proxy.settings.get({}, function (details) {
+        void chrome.runtime.lastError;
+        browserProxyState = proxyCore.browserProxy(details || null);
+        renderProxyLine();
+      });
+    } catch (_) {
+      browserProxyState = { ok: false, mode: 'unknown', proxy: null, reason: 'proxy-unsupported' };
+    }
+  }
+
+  function bindProxyWatcher() {
+    try {
+      if (
+        typeof chrome !== 'undefined' &&
+        chrome.proxy &&
+        chrome.proxy.settings &&
+        chrome.proxy.settings.onChange &&
+        typeof chrome.proxy.settings.onChange.addListener === 'function'
+      ) {
+        chrome.proxy.settings.onChange.addListener(function () {
+          refreshBrowserProxy();
+        });
+      }
+    } catch (_) {
+      // refresh() re-reads the proxy on every pass, so a missing event is fine.
+    }
+  }
+
+  function proxyGate(profile) {
+    if (!proxyCore) {
+      return profile && profile.proxy
+        ? { ok: false, decision: 'block', reason: 'proxy-unknown' }
+        : { ok: true, decision: 'allow', reason: 'no-proxy-required' };
+    }
+    return proxyCore.proxyGate({
+      profileProxy: profile ? profile.proxy || null : null,
+      browser: browserProxyState,
+    });
+  }
+
+  function proxyBlockText(reason) {
+    var known = {
+      'proxy-mismatch':
+        "The browser is not on this profile's proxy. Launch this brand's Chrome with its own --proxy-server (see Accounts → Brand proxy), then reload this dashboard.",
+      'proxy-unverified':
+        "The browser's proxy could not be proven for this profile. Set the brand's Chrome proxy with --proxy-server and reload the dashboard.",
+      'proxy-unknown':
+        'The browser proxy could not be read. Reload the dashboard so the proxy check can run.',
+      'proxy-unsupported':
+        'This browser does not expose proxy settings to Queuebird. Live actions stay blocked while this profile has a proxy configured.',
+    };
+    return known[reason] || 'The proxy check blocked this action (' + reason + ').';
+  }
+
+  function renderProxyLine() {
+    var active = lastAccountsState && lastAccountsState.active ? lastAccountsState.active : null;
+    var configured = active ? active.proxy || null : null;
+    var label;
+    if (!active) {
+      label = '-';
+    } else if (proxyCore) {
+      label = proxyCore.formatProxy(configured);
+    } else {
+      label = configured ? 'configured' : 'direct';
+    }
+    setText('[data-profile="proxy"]', label);
+    setText(
+      '[data-profile="browser-proxy"]',
+      proxyCore && browserProxyState ? proxyCore.formatBrowser(browserProxyState) : 'unreadable'
+    );
   }
 
   function renderPublishIdentity(accountsState) {
@@ -605,13 +738,16 @@
     var gate = active
       ? accounts.identityGate({ active: active }, detectedIdentity())
       : { ok: false, reason: 'no-profile' };
+    var pGate = active ? proxyGate(active) : { ok: true, reason: 'no-profile' };
     var built = badge && badge.textContent === 'preview';
 
-    button.disabled = !(built && confirm.checked && gate.ok);
+    button.disabled = !(built && confirm.checked && gate.ok && pGate.ok);
     if (!built) {
       setPublishLiveNote('Build a preview first.');
     } else if (!gate.ok) {
       setPublishLiveNote(identityBlockText(gate.reason));
+    } else if (!pGate.ok) {
+      setPublishLiveNote(proxyBlockText(pGate.reason));
     } else if (!confirm.checked) {
       setPublishLiveNote('Tick the live confirmation to enable the live button.');
     } else {
@@ -638,6 +774,12 @@
       var gate = accounts.identityGate({ active: profile }, detectedIdentity());
       if (!gate.ok) {
         setPublishNote(identityBlockText(gate.reason));
+        refreshLiveButton();
+        return;
+      }
+      var pGate = proxyGate(profile);
+      if (!pGate.ok) {
+        setPublishNote(proxyBlockText(pGate.reason));
         refreshLiveButton();
         return;
       }
@@ -1290,6 +1432,11 @@
         setHarvestNote('Choose a profile first.');
         return;
       }
+      var pGate = proxyGate(profile);
+      if (!pGate.ok) {
+        setHarvestNote(proxyBlockText(pGate.reason));
+        return;
+      }
 
       setHarvestNote('Reading the open X tab...');
       harvestIntoLibrary(profile, options).then(function (outcome) {
@@ -1400,6 +1547,11 @@
       var gate = accounts.identityGate({ active: profile }, detectedIdentity());
       if (!gate.ok) {
         setLikeNote(identityBlockText(gate.reason));
+        return;
+      }
+      var pGate = proxyGate(profile);
+      if (!pGate.ok) {
+        setLikeNote(proxyBlockText(pGate.reason));
         return;
       }
 
@@ -1757,6 +1909,11 @@
         setSourceNote('Choose a profile first.');
         return;
       }
+      var pGate = proxyGate(profile);
+      if (!pGate.ok) {
+        setSourceNote(proxyBlockText(pGate.reason));
+        return;
+      }
       readSourceList(profile).then(function (state) {
         if (!state.ok) {
           setSourceNote('The saved list is unreadable; nothing was walked.');
@@ -2040,6 +2197,11 @@
       var gate = accounts.identityGate({ active: profile }, detectedIdentity());
       if (!gate.ok) {
         setPostNowNote(identityBlockText(gate.reason));
+        return;
+      }
+      var pGate = proxyGate(profile);
+      if (!pGate.ok) {
+        setPostNowNote(proxyBlockText(pGate.reason));
         return;
       }
 
@@ -2823,6 +2985,7 @@
     var gate = active
       ? accounts.identityGate({ active: active }, detectedIdentity())
       : { ok: false, reason: 'no-profile' };
+    var pGate = active ? proxyGate(active) : { ok: true, reason: 'no-profile' };
     var built =
       lastPlanState &&
       lastPlanState.ok === true &&
@@ -2834,7 +2997,8 @@
       planBatchRunning === false &&
       buttons.confirm &&
       buttons.confirm.checked === true &&
-      gate.ok === true
+      gate.ok === true &&
+      pGate.ok === true
     );
     if (buttons.stop) buttons.stop.disabled = planBatchRunning === false;
     if (planBatchRunning) return;
@@ -2844,6 +3008,8 @@
       }
     } else if (!gate.ok) {
       setPlanNote(identityBlockText(gate.reason));
+    } else if (!pGate.ok) {
+      setPlanNote(proxyBlockText(pGate.reason));
     } else if (buttons.confirm && buttons.confirm.checked && !planBatch) {
       // Only speak before the first run: after one, the finished summary
       // stays in the note until the next preview is built.
@@ -2881,6 +3047,12 @@
     var gate = accounts.identityGate({ active: active }, detectedIdentity());
     if (!gate.ok) {
       setPlanNote(identityBlockText(gate.reason));
+      refreshPlanScheduleButton();
+      return;
+    }
+    var pGate = proxyGate(active);
+    if (!pGate.ok) {
+      setPlanNote(proxyBlockText(pGate.reason));
       refreshPlanScheduleButton();
       return;
     }
@@ -3522,6 +3694,7 @@
   }
 
   function refresh() {
+    refreshBrowserProxy();
     collect()
       .then(function (snapshot) {
         render(model.buildDashboardState(snapshot));
@@ -3535,6 +3708,7 @@
         renderSettings(snapshot, accountsState);
         renderGuardrails();
         renderAudit(snapshot);
+        renderProxyLine();
       })
       .catch(function () {
         render(model.buildDashboardState({ ping: null, entries: {} }));
@@ -4562,6 +4736,7 @@
     bindSettings();
     bindLibrary();
     bindCommunities();
+    bindProxyWatcher();
     refresh();
     try {
       chrome.storage.onChanged.addListener(refresh);
