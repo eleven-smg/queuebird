@@ -535,20 +535,48 @@ actually want to post.
 spacing and days-ahead are **not** in this build. They are Stage 3 of the
 rebuild plan.
 
-### 6.4 Preview card — **PREVIEW**
+### 6.4 Preview card — **PREVIEW + VERIFIED LIVE BATCH**
 
 **What it is:** the timetable readout.
 
 **What it does:** shows **Slots**, **Days**, **Skipped**, **Conflicts**, the
-table (Day, Time, Post), and a line naming the first slot and its zone. A
-conflict or skipped id is named, not hidden.
+table (Day, Time, Post, Status), and a line naming the first slot and its zone.
+A conflict or skipped id is named, not hidden.
 
 **How to use it:** read it, fix what it names, rebuild.
 
-**If you skip it:** you will not notice that some posts were skipped.
+### 6.4b Schedule all — **BUILT, VERIFIED LIVE 2026-12-18**
 
-**What is missing (the central gap):** there is **no path from this card to X**.
-Publish schedules one post per click. Batch handoff is Stage 3.
+**What it is:** the one-click handoff from the preview to X's native scheduler.
+
+**What it does:** schedules exactly the preview rows, in order. Each slot gets
+a caption from your weighted pool plus the post's link, opens X's own schedule
+picker, and verifies the chip before moving on. The X tab is reloaded between
+slots (one scheduled post per page load), every success marks the Library id
+used, and a failing or unclear slot **stops the batch** — remaining slots stay
+pending, nothing is silently skipped, and a slot that may have reached X is
+never retried automatically.
+
+**How to use it:**
+
+1. Plan → build the preview (set the Timing window start far enough out — the
+   first slot lands about a minute after you build).
+2. Tick **I understand this will hand every slot…**
+3. Click **Schedule all**. **Stop after this slot** ends it cleanly.
+4. Watch the note and the Status column: `pending` → `scheduling...` →
+   `scheduled (Will send on <X's own chip text>)` or `failed: <reason>`.
+
+**Verified on live X (2026-12-18):** a slot scheduled through this button with
+X's chip read back, the Library id marked used, and a scheduled post that X
+then published by itself at the exact slot time
+(`/winniegoonx/status/2134030945623629962`). Full run records, including the
+bugs the live runs caught (stale-tab start, timezone mismatch, the repeated-slot
+bug) are in `LIVE-CHECK-SCHEDULE-ALL.md`.
+
+**Limits:** roughly 20–40 s per slot (tab reload between slots). The batch
+stops on the first failure or on a slot whose rounded time has drifted too
+close — rebuild the preview to continue. X's own scheduled-post limits still
+apply above this.
 
 ---
 
@@ -927,7 +955,7 @@ This is the short version. The full staging, risks and live checks are in
 | Free shuffle and session spread | Free shuffle (seed + creator spacing) and spread preview; no session spread yet | 2 |
 | General queue across accounts | Not built (status strip only) | 2, 5 |
 | Timetable with presets, sessions, drip, days ahead | Window/gap/cap preview, no presets | 3 |
-| Batch handoff to X's scheduler | One post per click | 3 |
+| Batch handoff to X's scheduler | **Built + verified live 2026-12-18** (Schedule all) | 3 |
 | Post Now from the queue | Built and **verified live 2026-12-18** (immediate posting, weighted captions, refill from Bookmarks, Library `used` marked) | 4 |
 | 10–20 accounts, cross-account reuse | Local profiles only | 5 |
 | Caption pool, per-media captions, caption-only | One manual caption | 6 |

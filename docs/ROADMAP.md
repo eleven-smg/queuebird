@@ -71,7 +71,7 @@ is green on `f7d4e02`; CI runs on `main` are green.
 | M2 | Accounts & warm-up | **DONE** | identity guard + `core/ratelimit` caps tested |
 | M3 | Dashboard | **DONE** | seven workspaces, no `prompt()` |
 | M4 | Sources & Library | **PARTIAL** | harvest + resume + cleanup code done and tested; **live X acceptance pending**; wrapper→original resolution not built |
-| M5 | Plan & Publish | **PARTIAL** | Schedule live proven on X 2026-12-04; **Post Now built but its two-post live check is pending**; batch scheduling not built |
+| M5 | Plan & Publish | **MOSTLY DONE** | Schedule live proven on X 2026-12-04; **Post Now verified live 2026-12-18** (`LIVE-CHECK-POSTNOW-RESULT.md`); **Schedule all batch handoff built + verified live 2026-12-18** (`LIVE-CHECK-SCHEDULE-ALL.md`) |
 | M6 | Cleanup & Insights | **PARTIAL** | unlike/unbookmark **during harvest** built + tested (post-save, opt-in); Cleanup workspace still preview-only; analytics not built |
 | M7 | Release hardening | **PARTIAL** | packaging + preview channel CI green; auto-update, migration, legacy deprecation not built |
 
