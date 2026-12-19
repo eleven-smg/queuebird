@@ -19,7 +19,7 @@ test('the committed dashboard and vendor bundle match a fresh build', () => {
   }
 });
 
-test('the dashboard keeps all seven workspaces', () => {
+test('the dashboard keeps all eight workspaces', () => {
   const html = files['dashboard/index.html'];
 
   for (const workspace of [
@@ -28,6 +28,7 @@ test('the dashboard keeps all seven workspaces', () => {
     'library',
     'plan',
     'publish',
+    'communities',
     'cleanup',
     'settings',
   ]) {

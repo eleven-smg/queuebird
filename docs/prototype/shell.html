@@ -44,6 +44,7 @@
         <li><a href="#library" data-workspace-link>Library</a></li>
         <li><a href="#plan" data-workspace-link>Plan</a></li>
         <li><a href="#publish" data-workspace-link>Publish</a></li>
+        <li><a href="#communities" data-workspace-link>Communities</a></li>
         <li><a href="#cleanup" data-workspace-link>Cleanup</a></li>
         <li><a href="#settings" data-workspace-link>Settings</a></li>
       </ul>
@@ -642,6 +643,141 @@
           <div class="button-row">
             <button class="button button-secondary" type="button" disabled>Stop run</button>
           </div>
+        </details>
+      </section>
+
+      <section class="workspace" id="communities" aria-labelledby="communities-heading">
+        <h2 id="communities-heading" tabindex="-1">Communities</h2>
+        <p class="lead">Named collections of communities, one collection per posting session. Build a plan of which saved post goes to which community. Local only — X requires community membership before it accepts a post, and this account&rsquo;s Join was refused on live X (2026-12-19).</p>
+
+        <div class="primary-action">
+          <button class="button button-primary" type="button" data-community-build>Build community plan</button>
+          <p class="action-note">Primary action. Local only, nothing is posted or scheduled. Each community in the chosen collection takes up to the number of posts below from your unused Library posts, starting at a different point in the queue; a link already recorded for that community is skipped.</p>
+        </div>
+
+        <ul class="stat-list" aria-label="Community collections summary">
+          <li><span>Collections</span><strong data-community="collections">-</strong></li>
+          <li><span>Communities</span><strong data-community="communities">-</strong></li>
+          <li><span>Sessions mapped</span><strong data-community="sessions">-</strong></li>
+        </ul>
+
+        <article class="preview-card" aria-labelledby="community-collections-heading">
+          <div class="preview-head">
+            <h3 id="community-collections-heading">Collections</h3>
+            <span class="badge badge-unknown" data-community-badge>local</span>
+          </div>
+          <p class="action-note">Up to 5 collections, 50 communities each. A community is a numeric id or an <code>x.com/i/communities/&lt;id&gt;</code> URL.</p>
+          <div class="control-grid">
+            <label class="field">New collection name
+              <input type="text" data-community-name maxlength="40" autocomplete="off" spellcheck="false" placeholder="Tech">
+            </label>
+          </div>
+          <div class="button-row">
+            <button class="button button-secondary" type="button" data-community-create>Create collection</button>
+          </div>
+          <div class="control-grid">
+            <label class="field">Add to collection
+              <select data-community-target>
+                <option value="">No collections yet</option>
+              </select>
+            </label>
+            <label class="field">Community URL or id
+              <input type="text" data-community-input maxlength="300" autocomplete="off" spellcheck="false" placeholder="1234567890 or x.com/i/communities/1234567890">
+            </label>
+          </div>
+          <div class="button-row">
+            <button class="button button-secondary" type="button" data-community-add>Add community</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <caption>Saved communities</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Collection</th>
+                  <th scope="col">Community</th>
+                  <th scope="col">Link</th>
+                  <th scope="col">Remove</th>
+                </tr>
+              </thead>
+              <tbody data-community-rows>
+                <tr><td colspan="4">No communities saved yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="preview-card" aria-labelledby="community-sessions-heading">
+          <div class="preview-head">
+            <h3 id="community-sessions-heading">Sessions</h3>
+            <span class="badge badge-unknown">1&ndash;12</span>
+          </div>
+          <p class="action-note">Assign a collection to each posting session. Building a plan for a session uses the collection mapped to it.</p>
+          <div class="control-grid">
+            <label class="field">Session
+              <select data-community-session></select>
+            </label>
+            <label class="field">Collection
+              <select data-community-session-collection>
+                <option value="">Not mapped</option>
+              </select>
+            </label>
+          </div>
+          <div class="button-row">
+            <button class="button button-secondary" type="button" data-community-assign>Assign session</button>
+          </div>
+          <p class="action-note" id="community-session-note" role="status"></p>
+        </article>
+
+        <article class="preview-card" aria-labelledby="community-plan-heading">
+          <div class="preview-head">
+            <h3 id="community-plan-heading">Community plan</h3>
+            <span class="badge badge-preview" data-community-plan-badge>not built</span>
+          </div>
+          <div class="control-grid">
+            <label class="field">Plan for session
+              <select data-community-plan-session></select>
+            </label>
+            <label class="field">Posts per community
+              <input type="number" data-community-per value="3" min="1" max="10" step="1">
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <caption>Community plan rows</caption>
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">Community</th>
+                  <th scope="col">Post</th>
+                  <th scope="col">Link</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody data-community-plan-rows>
+                <tr><td colspan="5">Build a community plan to see the rows.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="action-note" id="community-note" role="status"></p>
+        </article>
+
+        <article class="preview-card" aria-labelledby="community-post-heading">
+          <div class="preview-head">
+            <h3 id="community-post-heading">Post to a community</h3>
+            <span class="badge badge-unavailable">blocked</span>
+          </div>
+          <p class="action-note">X only accepts a community post from a member. Live probe 2026-12-19: this account&rsquo;s <strong>Join</strong> was refused by X (&ldquo;Your account state is not valid&rdquo;), and posting without joining was refused (&ldquo;To post, you must first become a member&rdquo;). The live buttons below stay disabled until a member account is available for verification; the planner above is local and works. See <code>docs/LIVE-CHECK-COMMUNITIES-PROBE.md</code>.</p>
+          <div class="publish-form">
+            <div class="button-row">
+              <button class="button button-primary" type="button" data-community-post-next disabled>Post first planned (disabled until verified)</button>
+              <button class="button" type="button" data-community-post-stop disabled>Stop</button>
+            </div>
+          </div>
+        </article>
+
+        <details class="advanced">
+          <summary>How community planning works</summary>
+          <p class="note">A collection holds up to 50 community ids or URLs. One account can keep up to 5 collections, and each session 1&ndash;12 maps to one collection. Building the plan takes your unused, live Library posts and gives each community in that collection up to the chosen number, starting further down the queue for each community so the same top posts are not posted everywhere. Links already recorded as posted to a community are skipped. Nothing here posts or schedules anything.</p>
         </details>
       </section>
 

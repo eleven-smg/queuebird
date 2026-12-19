@@ -23,6 +23,8 @@
   var audit = globalThis.QueuebirdAuditModel;
   var libraryModel = globalThis.QueuebirdLibraryModel;
   var likeModel = globalThis.QueuebirdLikeModel;
+  var communitiesModel = globalThis.QueuebirdCommunitiesModel;
+  var communityCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['communities'];
   var sourceList = globalThis.QueuebirdCore && globalThis.QueuebirdCore['source-list'];
   if (!messages || !model) return;
 
@@ -3528,6 +3530,7 @@
         renderWarmup(snapshot, accountsState);
         renderPublish(accountsState);
         renderPlan(accountsState);
+        renderCommunities(snapshot, accountsState);
         renderLibraryWorkspace(snapshot, accountsState);
         renderSettings(snapshot, accountsState);
         renderGuardrails();
@@ -3993,6 +3996,508 @@
     setGuardrailsNote('Denied: ' + check.reason + '.' + retry);
   }
 
+  // ------------------------------------------------------------ Communities
+
+  var lastCommunityPlan = null;
+
+  function setCommunityNote(text) {
+    var node = document.getElementById('community-note');
+    if (node) node.textContent = text;
+  }
+
+  function setCommunitySessionNote(text) {
+    var node = document.getElementById('community-session-note');
+    if (node) node.textContent = text;
+  }
+
+  function communityKeys(profile) {
+    if (!communitiesModel || !profile) return null;
+    return communitiesModel.storeKeys(profile.handle);
+  }
+
+  var COMMUNITY_REASONS = {
+    'invalid-state': 'The saved community record is not valid; it was left untouched.',
+    'invalid-collection': 'That collection is not valid.',
+    'invalid-community': 'That is not a community id or URL. Use the numeric id or x.com/i/communities/<id>.',
+    'invalid-name': 'Enter a name (1-40 characters) for the collection.',
+    duplicate: 'That is already saved.',
+    'collection-full': 'That collection already holds 50 communities.',
+    'too-many-collections': 'One account can keep at most 5 collections.',
+    'unknown-collection': 'That collection does not exist.',
+    'invalid-session': 'Sessions are numbered 1 to 12.',
+    'invalid-queue': 'The Library queue could not be read.',
+    'invalid-count': 'Posts per community must be 1 to 10.',
+    'empty-queue': 'The Library has no unused live posts yet — harvest or free some in Library first.',
+    'empty-collection': 'That collection has no communities yet — add one first.',
+    'nothing-new': 'Nothing new to plan: every queued post is already recorded for each community in this collection.',
+  };
+
+  function communityReasonText(reason) {
+    return COMMUNITY_REASONS[reason] || 'Not saved: ' + reason + '.';
+  }
+
+  function readCommunities(profile) {
+    var keys = communityKeys(profile);
+    if (!keys) {
+      return Promise.resolve({ ok: false, reason: 'invalid-name', state: null, revision: 0, missing: true });
+    }
+    return send({ type: messages.TYPES.READ, key: keys.state }).then(function (record) {
+      var missing = !record || record.reason === 'missing';
+      var revision = record && record.ok === true ? record.revision : 0;
+      if (!missing && (!record || record.ok !== true)) {
+        return { ok: false, reason: 'corrupt-communities', state: null, revision: 0, missing: false };
+      }
+      var value = record && record.ok === true ? record.value : null;
+      var parsed = communitiesModel.readState(value, profile.handle);
+      if (!parsed.ok) {
+        return { ok: false, reason: parsed.reason, state: null, revision: revision, missing: missing };
+      }
+      return { ok: true, state: parsed.state, reason: parsed.reason, revision: revision, missing: missing };
+    });
+  }
+
+  function writeCommunities(profile, state, revision) {
+    var keys = communityKeys(profile);
+    if (!keys) return Promise.resolve(null);
+    return send({
+      type: messages.TYPES.WRITE,
+      key: keys.state,
+      value: state,
+      expectedRevision: revision,
+    });
+  }
+
+  function readCommunityDone(profile) {
+    var keys = communityKeys(profile);
+    if (!keys) return Promise.resolve({ ok: false, reason: 'invalid-name', done: {} });
+    return send({ type: messages.TYPES.READ, key: keys.done }).then(function (record) {
+      if (!record || record.reason === 'missing') return { ok: true, done: {} };
+      if (record.ok === true && record.value && typeof record.value === 'object' && !Array.isArray(record.value)) {
+        return { ok: true, done: record.value };
+      }
+      return { ok: false, reason: 'unreadable', done: {} };
+    });
+  }
+
+  function setSelectOptions(select, options, placeholder) {
+    if (!select) return;
+    var previous = select.value;
+    while (select.firstChild) select.removeChild(select.firstChild);
+    if (placeholder !== null && placeholder !== undefined) {
+      var blank = document.createElement('option');
+      blank.value = '';
+      blank.textContent = placeholder;
+      select.appendChild(blank);
+    }
+    var kept = false;
+    for (var i = 0; i < options.length; i += 1) {
+      var option = document.createElement('option');
+      option.value = options[i].value;
+      option.textContent = options[i].label;
+      select.appendChild(option);
+      if (options[i].value === previous) kept = true;
+    }
+    if (options.length > 0) {
+      select.value = kept ? previous : options[0].value;
+    } else if (placeholder !== null && placeholder !== undefined) {
+      select.value = '';
+    }
+  }
+
+  function renderCommunityRows(state) {
+    var body = document.querySelector('[data-community-rows]');
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+    var rows = communitiesModel.rows(state);
+    if (rows.length === 0) {
+      var emptyRow = document.createElement('tr');
+      var emptyCell = document.createElement('td');
+      emptyCell.colSpan = 4;
+      emptyCell.textContent = 'No communities saved yet.';
+      emptyRow.appendChild(emptyCell);
+      body.appendChild(emptyRow);
+      return;
+    }
+    rows.forEach(function (row) {
+      var tr = document.createElement('tr');
+      var collection = document.createElement('td');
+      collection.textContent = row.collection;
+      tr.appendChild(collection);
+      var name = document.createElement('td');
+      name.textContent = row.name + ' (' + row.id + ')';
+      tr.appendChild(name);
+      var linkCell = document.createElement('td');
+      var link = document.createElement('a');
+      link.href = row.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'Open';
+      linkCell.appendChild(link);
+      tr.appendChild(linkCell);
+      var removeCell = document.createElement('td');
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'button button-secondary';
+      remove.setAttribute('data-community-remove', row.id);
+      remove.setAttribute('data-community-collection', row.collection);
+      remove.textContent = 'Remove';
+      removeCell.appendChild(remove);
+      tr.appendChild(removeCell);
+      body.appendChild(tr);
+    });
+  }
+
+  function renderCommunityPlan() {
+    var badge = document.querySelector('[data-community-plan-badge]');
+    var body = document.querySelector('[data-community-plan-rows]');
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+    var plan = lastCommunityPlan;
+    if (!plan || !Array.isArray(plan.plan) || plan.plan.length === 0) {
+      var empty = document.createElement('tr');
+      var cell = document.createElement('td');
+      cell.colSpan = 5;
+      cell.textContent = 'Build a community plan to see the rows.';
+      empty.appendChild(cell);
+      body.appendChild(empty);
+      if (badge) badge.textContent = 'not built';
+      return;
+    }
+    if (badge) badge.textContent = 'preview';
+    plan.plan.forEach(function (row) {
+      var tr = document.createElement('tr');
+      var number = document.createElement('td');
+      number.textContent = String(row.position + 1);
+      tr.appendChild(number);
+      var community = document.createElement('td');
+      community.textContent = row.communityName;
+      tr.appendChild(community);
+      var post = document.createElement('td');
+      post.textContent = row.id;
+      tr.appendChild(post);
+      var link = document.createElement('td');
+      link.textContent = row.link || '-';
+      tr.appendChild(link);
+      var status = document.createElement('td');
+      status.textContent = 'planned';
+      tr.appendChild(status);
+      body.appendChild(tr);
+    });
+  }
+
+  function renderCommunities(snapshot, accountsState) {
+    if (!communitiesModel || !communityCore) return;
+    var active = accountsState && accountsState.active ? accountsState.active : null;
+    var stat = function (name, value) {
+      setText('[data-community="' + name + '"]', value);
+    };
+    var targetSelect = document.querySelector('[data-community-target]');
+    var sessionCollection = document.querySelector('[data-community-session-collection]');
+    var badge = document.querySelector('[data-community-badge]');
+
+    var sessionOptions = [];
+    for (var n = 1; n <= 12; n += 1) {
+      sessionOptions.push({ value: String(n), label: 'Session ' + n });
+    }
+    setSelectOptions(document.querySelector('[data-community-session]'), sessionOptions, null);
+    setSelectOptions(document.querySelector('[data-community-plan-session]'), sessionOptions, null);
+
+    if (!active) {
+      stat('collections', '-');
+      stat('communities', '-');
+      stat('sessions', '-');
+      if (badge) badge.textContent = 'local';
+      setSelectOptions(targetSelect, [], 'No collections yet');
+      setSelectOptions(sessionCollection, [], 'Not mapped');
+      renderCommunityRows(null);
+      lastCommunityPlan = null;
+      renderCommunityPlan();
+      setCommunityNote('Choose a profile first.');
+      return;
+    }
+
+    var keys = communityKeys(active);
+    var entry = keys && snapshot && snapshot.entries ? snapshot.entries[keys.state] : null;
+    var value = entry && Object.prototype.hasOwnProperty.call(entry, 'value') ? entry.value : null;
+    var parsed = entry ? communitiesModel.readState(value, active.handle) : { ok: true, state: communityCore.emptyState(active.handle), reason: 'empty' };
+    if (!parsed.ok) {
+      stat('collections', '-');
+      stat('communities', '-');
+      stat('sessions', '-');
+      if (badge) badge.textContent = 'corrupt';
+      renderCommunityRows(null);
+      setCommunityNote(communityReasonText(parsed.reason));
+      return;
+    }
+
+    var state = parsed.state;
+    var summary = communitiesModel.summarize(state);
+    stat('collections', String(summary.collections));
+    stat('communities', String(summary.communities));
+    stat('sessions', String(summary.sessions));
+    if (badge) badge.textContent = 'local';
+
+    var names = state.collections.map(function (c) { return { value: c.name, label: c.name }; });
+    setSelectOptions(targetSelect, names, names.length === 0 ? 'No collections yet' : null);
+    setSelectOptions(sessionCollection, names, 'Not mapped');
+    renderCommunityRows(state);
+    renderCommunityPlan();
+
+    var sessionSelect = document.querySelector('[data-community-session]');
+    var planSessionSelect = document.querySelector('[data-community-plan-session]');
+    if (sessionSelect && planSessionSelect) {
+      var mapped = communitiesModel.collectionForSession(state, planSessionSelect.value);
+      if (summary.collections === 0) {
+        setCommunityNote('Create a collection and add communities first.');
+      } else if (!mapped) {
+        setCommunityNote('Session ' + planSessionSelect.value + ' has no collection mapped yet.');
+      } else if (!lastCommunityPlan || lastCommunityPlan.handle !== active.handle) {
+        setCommunityNote('Ready to plan for session ' + planSessionSelect.value + ' → ' + mapped + '. Click Build community plan.');
+      }
+    }
+  }
+
+  function onCommunityCreate() {
+    if (!communitiesModel || !communityCore) return;
+    var input = document.querySelector('[data-community-name]');
+    var name = input ? input.value : '';
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setCommunityNote('Choose a profile first.');
+        return;
+      }
+      readCommunities(profile).then(function (current) {
+        if (!current.ok) {
+          setCommunityNote(communityReasonText(current.reason));
+          return;
+        }
+        var result = communityCore.addCollection(current.state, { name: name, communities: [] });
+        if (!result.ok) {
+          setCommunityNote(communityReasonText(result.reason));
+          return;
+        }
+        writeCommunities(profile, result.state, current.revision).then(function (written) {
+          if (written && written.ok === true) {
+            setCommunityNote('Created collection “' + result.state.collections[result.state.collections.length - 1].name + '”.');
+            if (input) input.value = '';
+            refresh();
+          } else {
+            setCommunityNote('Not saved: ' + ((written && written.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function onCommunityAdd() {
+    if (!communitiesModel || !communityCore) return;
+    var target = document.querySelector('[data-community-target]');
+    var input = document.querySelector('[data-community-input]');
+    var collectionName = target ? target.value : '';
+    var raw = input ? input.value : '';
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setCommunityNote('Choose a profile first.');
+        return;
+      }
+      var community = communityCore.normalizeCommunity(raw);
+      if (community === null) {
+        setCommunityNote(communityReasonText('invalid-community'));
+        return;
+      }
+      if (!collectionName) {
+        setCommunityNote('Choose a collection first.');
+        return;
+      }
+      readCommunities(profile).then(function (current) {
+        if (!current.ok) {
+          setCommunityNote(communityReasonText(current.reason));
+          return;
+        }
+        var result = communityCore.addCommunity(current.state, collectionName, raw);
+        if (!result.ok) {
+          setCommunityNote(communityReasonText(result.reason));
+          return;
+        }
+        writeCommunities(profile, result.state, current.revision).then(function (written) {
+          if (written && written.ok === true) {
+            setCommunityNote('Added ' + community.name + ' (' + community.id + ') to ' + collectionName + '.');
+            if (input) input.value = '';
+            refresh();
+          } else {
+            setCommunityNote('Not saved: ' + ((written && written.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function onCommunityRemove(event) {
+    var button = event.target.closest('[data-community-remove]');
+    if (!button || !communityCore) return;
+    var id = button.getAttribute('data-community-remove');
+    var collectionName = button.getAttribute('data-community-collection');
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setCommunityNote('Choose a profile first.');
+        return;
+      }
+      readCommunities(profile).then(function (current) {
+        if (!current.ok) {
+          setCommunityNote(communityReasonText(current.reason));
+          return;
+        }
+        var result = communityCore.removeCommunity(current.state, collectionName, id);
+        if (!result.ok) {
+          setCommunityNote(communityReasonText(result.reason));
+          return;
+        }
+        if (!result.removed) {
+          setCommunityNote('That community is not in the collection.');
+          return;
+        }
+        writeCommunities(profile, result.state, current.revision).then(function (written) {
+          if (written && written.ok === true) {
+            setCommunityNote('Removed community ' + id + ' from ' + collectionName + '.');
+            refresh();
+          } else {
+            setCommunityNote('Not saved: ' + ((written && written.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function onCommunityAssign() {
+    if (!communitiesModel || !communityCore) return;
+    var sessionSelect = document.querySelector('[data-community-session]');
+    var collectionSelect = document.querySelector('[data-community-session-collection]');
+    var session = sessionSelect ? sessionSelect.value : '';
+    var collectionName = collectionSelect ? collectionSelect.value : '';
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setCommunitySessionNote('Choose a profile first.');
+        return;
+      }
+      readCommunities(profile).then(function (current) {
+        if (!current.ok) {
+          setCommunitySessionNote(communityReasonText(current.reason));
+          return;
+        }
+        var result = communityCore.setSession(current.state, session, collectionName);
+        if (!result.ok) {
+          setCommunitySessionNote(communityReasonText(result.reason));
+          return;
+        }
+        writeCommunities(profile, result.state, current.revision).then(function (written) {
+          if (written && written.ok === true) {
+            setCommunitySessionNote(
+              collectionName === ''
+                ? 'Session ' + session + ' is not mapped.'
+                : 'Session ' + session + ' → ' + collectionName + '.'
+            );
+            refresh();
+          } else {
+            setCommunitySessionNote('Not saved: ' + ((written && written.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function onCommunityBuild() {
+    if (!communitiesModel || !communityCore) return;
+    var sessionSelect = document.querySelector('[data-community-plan-session]');
+    var perInput = document.querySelector('[data-community-per]');
+    var session = Number(sessionSelect ? sessionSelect.value : '');
+    var perCommunity = Number(perInput ? perInput.value : '');
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setCommunityNote('Choose a profile first.');
+        return;
+      }
+      readCommunities(profile).then(function (current) {
+        if (!current.ok) {
+          setCommunityNote(communityReasonText(current.reason));
+          return;
+        }
+        var state = current.state;
+        var collectionName = communitiesModel.collectionForSession(state, session);
+        if (!collectionName) {
+          setCommunityNote('Session ' + session + ' has no collection mapped. Assign one under Sessions first.');
+          return;
+        }
+        readLibrary(profile).then(function (library) {
+          if (!library || (library.record && library.record.ok !== true && !library.missing)) {
+            setCommunityNote('The Library could not be read; the plan was not built.');
+            return;
+          }
+          var libraryValue = library.record && library.record.ok === true ? library.record.value : null;
+          var queue = communitiesModel.queueFromLibrary(libraryValue);
+          if (!queue.ok) {
+            setCommunityNote(communityReasonText('invalid-queue'));
+            return;
+          }
+          readCommunityDone(profile).then(function (doneRecord) {
+            if (!doneRecord.ok) {
+              setCommunityNote('The “already posted to community” record is unreadable; nothing was planned so no repeat can happen.');
+              return;
+            }
+            var built = communityCore.buildPlan({
+              state: state,
+              session: session,
+              queue: queue.queue,
+              perCommunity: perCommunity,
+              done: doneRecord.done,
+            });
+            if (!built.ok) {
+              lastCommunityPlan = null;
+              renderCommunityPlan();
+              setCommunityNote(communityReasonText(built.reason));
+              return;
+            }
+            lastCommunityPlan = {
+              handle: profile.handle,
+              session: session,
+              collection: collectionName,
+              perCommunity: built.perCommunity,
+              plan: built.plan,
+            };
+            renderCommunityPlan();
+            var note =
+              'Ready: ' + built.plan.length + ' row(s) across ' + built.communities + ' community(s) for @' + profile.handle +
+              ' — session ' + session + ' (' + collectionName + '), up to ' + built.perCommunity +
+              ' post(s) per community. Local only: nothing was posted or scheduled.';
+            setCommunityNote(note);
+            recordAudit('community-plan-built', 'info', 'Community plan built', {
+              handle: profile.handle,
+              session: session,
+              collection: collectionName,
+              rows: built.plan.length,
+              communities: built.communities,
+              perCommunity: built.perCommunity,
+            });
+          });
+        });
+      });
+    });
+  }
+
+  function bindCommunities() {
+    var create = document.querySelector('[data-community-create]');
+    if (create) create.addEventListener('click', onCommunityCreate);
+    var add = document.querySelector('[data-community-add]');
+    if (add) add.addEventListener('click', onCommunityAdd);
+    var rows = document.querySelector('[data-community-rows]');
+    if (rows) rows.addEventListener('click', onCommunityRemove);
+    var assign = document.querySelector('[data-community-assign]');
+    if (assign) assign.addEventListener('click', onCommunityAssign);
+    var build = document.querySelector('[data-community-build]');
+    if (build) build.addEventListener('click', onCommunityBuild);
+    var planSession = document.querySelector('[data-community-plan-session]');
+    if (planSession) planSession.addEventListener('change', refresh);
+  }
+
   function bindAccounts() {
     var addForm = document.querySelector('[data-profile-add]');
     if (addForm) addForm.addEventListener('submit', onAdd);
@@ -4056,6 +4561,7 @@
     bindPostNow();
     bindSettings();
     bindLibrary();
+    bindCommunities();
     refresh();
     try {
       chrome.storage.onChanged.addListener(refresh);

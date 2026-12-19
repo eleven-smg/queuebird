@@ -1,6 +1,6 @@
 # Queuebird feature guide
 
-**Applies to:** extension `v0.18.2` · updated 2026-12-18
+**Applies to:** extension `v0.18.2` · updated 2026-12-19
 **Written for:** the owner, with no coding knowledge assumed.
 
 This guide covers **every control in the extension dashboard**: what it is, what
@@ -40,20 +40,31 @@ build** it can:
   scheduler, after a tick-box confirmation;
 - **publish immediately** with **Post Now** — several posts, one after another,
   refilling from your Bookmarks when the queue runs dry;
+- **schedule a whole preview in one go** with **Schedule all** — each slot is
+  handed to X's native scheduler with a caption from the weighted pool plus the
+  post's link;
+- **like or save posts from the page you are on** (including Home), stopping
+  when you press Stop;
 - **unlike or unbookmark what a harvest just collected**, only if you tick the
   box and only after the posts are safely saved;
+- **harvest a saved list of accounts one by one** with **Harvest each account**;
+- **plan community posts locally** — collections of communities, sessions
+  mapped to collections, and a spread plan (live community posting is blocked
+  in this build; see section 8);
 - preview a cleanup scan without removing anything;
 - export diagnostics, a profile book, and a private backup.
 
 It cannot yet do the things that made the original product a *bulk* scheduler:
-batch scheduling, the general queue, caption pools, communities, analytics, or
-the DM bot. Those are staged in the rebuild plan.
+a general queue shared across accounts, caption pools beyond the one used by
+Schedule all / Post Now, per-media captions, photo pools, analytics, or the DM
+bot — and live community posting is blocked on X until a member account is
+available. Those are staged in the rebuild plan.
 
 ### The two surfaces
 
 | Surface | Where it is | What it does |
 |---|---|---|
-| **Dashboard** | Click the Queuebird toolbar button, or the small Queuebird chip at the bottom-right of any `x.com` page | Seven workspaces: Accounts, Sources, Library, Plan, Publish, Cleanup, Settings |
+| **Dashboard** | Click the Queuebird toolbar button, or the small Queuebird chip at the bottom-right of any `x.com` page | Eight workspaces: Accounts, Sources, Library, Plan, Publish, Communities, Cleanup, Settings |
 | **Queuebird chip** | Bottom-right of `x.com` and `twitter.com` pages | Opens the dashboard in a tab. It never touches the composer, the queue or the account |
 
 ### Quick start, click by click
@@ -752,13 +763,141 @@ the run stops with `composer-not-found`. `npm run verify` = 800 tests.
 
 ---
 
-## 8. Cleanup
+## 8. Communities
+
+**What it is:** the workspace for planning posts into **X Communities**
+(group-based feeds at `x.com/i/communities/<id>`). In this build it is a
+**local planner** plus clearly disabled live buttons. Nothing in this workspace
+posts to or changes X.
+
+**Read this first — why live posting is disabled.** X only accepts a community
+post from an account that is a **member** of that community. On 2026-12-19 the
+test account `@winniegoonx` was refused a join on two different public
+communities ("Sorry, you can't join right now — Your account state is not
+valid."), and clicking **Post** inside a community without membership showed
+"Posting in a Community — To post, you must first become a member." That is an
+account-level block on X's side, not a Queuebird bug. The full record is in
+`docs/LIVE-CHECK-COMMUNITIES-PROBE.md` and the dashboard check is in
+`docs/LIVE-CHECK-COMMUNITIES.md`. Whether X's native scheduler even accepts
+community posts is **not proven yet** — it can only be tested from a member
+account. Until then the two live buttons in 8.6 stay disabled.
+
+### 8.1 Summary and collections — **LIVE (local)**
+
+**What it is:** the three counters (**Collections**, **Communities**,
+**Sessions mapped**) and the **Collections** card.
+
+**What it does:**
+
+- **New collection name** (up to 40 characters) + **Create collection**: adds a
+  named collection for the active profile. One profile can keep up to **5
+  collections**. Names must be unique; a blank or too-long name is refused with
+  a reason.
+- **Add to collection** + **Community URL or id** + **Add community**: saves a
+  community into the chosen collection. Accepted forms: the bare numeric id
+  (`1840500894334603337`), `x.com/i/communities/<id>`, or
+  `x.com/<handle>/communities/<id>` (with or without `https://`). A bare id is
+  stored with the display name `Community <id>`. Junk such as `not-a-community`
+  is refused with "That is not a community id or URL." A community already in
+  that collection is refused as a duplicate; a collection holds at most **50
+  communities**.
+- The **Saved communities** table lists every saved community as
+  Collection · Community (name and id) · **Open** (opens
+  `x.com/i/communities/<id>` in a new tab) · **Remove**.
+
+**How to use it:** choose your profile under Accounts, open **Communities**,
+type a collection name and click **Create collection**. Pick the collection in
+**Add to collection**, paste a community URL from X, and click **Add community**.
+Repeat for each community. To drop one, click **Remove** on its row.
+
+**If you skip it:** the plan has nothing to allocate and says "Create a
+collection and add communities first."
+
+### 8.2 Sessions — **LIVE (local)**
+
+**What it is:** the mapping from a posting session (1 to 12) to one collection.
+
+**What it does:** **Assign session** stores "Session N → *collection*" for the
+active profile. Choosing **Not mapped** clears that session's mapping. Building
+a plan for a session uses the collection mapped to it.
+
+**How to use it:** pick **Session** (1–12) and **Collection**, click **Assign
+session**, and read the confirmation under the button ("Session 1 → Tech.").
+
+**If you skip it:** the plan says "Session N has no collection mapped."
+
+### 8.3 Build community plan — **PREVIEW (local)**
+
+**What it is:** the main button of the workspace and the **Community plan**
+card below it.
+
+**What it does:**
+
+- **Plan for session** chooses which mapped session to plan (the collection
+  comes from 8.2).
+- **Posts per community** (1–10, default 3; capped at 10) is how many unused
+  Library posts each community gets.
+- Clicking **Build community plan** reads the active profile's **Library**
+  (items that are not marked unavailable and not already marked `used`), then
+  walks the communities in the chosen collection in order. Community 1 takes up
+  to N posts from the top of the queue; community 2 takes up to N posts
+  starting N further down, community 3 starts 2×N down, and so on — so each
+  community gets a different slice of the queue.
+- Ids recorded as already posted to a community (stored under
+  `communities-done:<handle>`, up to 5,000 per community) are skipped for that
+  community.
+- The table shows **# · Community · Post (status id) · Link · Status
+  (`planned`)**, and the badge flips from `not built` to `preview`. The note
+  states the totals, e.g. "Ready: 6 row(s) across 2 community(s) for
+  @winniegoonx — session 1 (Tech), up to 3 post(s) per community. Local only:
+  nothing was posted or scheduled."
+- If the queue is empty, every community already has all queued links recorded,
+  or the saved record is corrupt, the plan is refused with a plain reason and
+  nothing is written.
+
+**How to use it:** save at least one unused post in **Library** (harvest
+first), map a session to a collection, pick the session and number of posts per
+community, and click **Build community plan**. Change the session or rebuild any
+time; it never touches X.
+
+**If you skip it:** no rows are produced.
+
+### 8.4 What is stored, and where
+
+- `communities:<handle>` — the collections, saved communities and
+  session-to-collection map for that profile. Corrupt data is shown as `corrupt`
+  and is never silently overwritten.
+- `communities-done:<handle>` — the "already posted to community" memory. The
+  planner reads it and the core module can record new entries, but because live
+  posting is blocked the dashboard does not write it yet.
+- Nothing in this workspace reads or writes X. See section 11.
+
+### 8.5 Live posting to a community — **BLOCKED (not built/verified)**
+
+**What it is:** the **Post to a community** card, marked `blocked`.
+
+**What it does:** nothing. **Post first planned (disabled until verified)** and
+**Stop** are disabled on purpose and will stay disabled until the live
+acceptance run can be made from a member account (record in
+`docs/LIVE-CHECK-COMMUNITIES-PROBE.md`). Do not treat the planner as proof that
+community posts can be published or scheduled.
+
+**How to unblock:** sign in with an X account that can successfully **Join** a
+public community, then run the acceptance steps in `docs/REMAINING-WORK.md`
+(section 1): open that community, click **Post**, check whether a **Schedule
+post** control exists in the community composer, schedule one, and record
+whether the chip appears and the post publishes. That result decides whether
+live community posting hands off to X's scheduler or posts immediately.
+
+---
+
+## 9. Cleanup
 
 Cleanup is a **preview only** workspace in this build. Nothing here is unliked,
 unbookmarked or deleted — the working unlike/unbookmark lives in **Sources**
 during harvest (see 4.1).
 
-### 8.1 Scan result — **PREVIEW**
+### 9.1 Scan result — **PREVIEW**
 
 **What it is:** the pasted scan the cleanup preview reads.
 
@@ -775,7 +914,7 @@ the save is unverified; that item is **blocked**, never actioned.
 
 **If you skip it:** the preview has nothing to classify.
 
-### 8.2 Preview affected items / Clear preview — **PREVIEW**
+### 9.2 Preview affected items / Clear preview — **PREVIEW**
 
 **What it is:** the classifier.
 
@@ -788,7 +927,7 @@ cannot prove.
 
 **If you skip it:** you cannot see what would be at risk.
 
-### 8.3 Rules — **NOT WIRED**
+### 9.3 Rules — **NOT WIRED**
 
 **What it is:** five retention choices — **All collected**, **First 25**,
 **Past week**, **Confirmed dead**, **Live media only** — plus a **Retention
@@ -800,7 +939,7 @@ window (days)** field.
 
 **If you rely on them:** you will think a rule is applied when it is not.
 
-### 8.4 Unlike / Unbookmark — **DISABLED here; live during harvest**
+### 9.4 Unlike / Unbookmark — **DISABLED here; live during harvest**
 
 **What it is:** the execution buttons.
 
@@ -814,9 +953,9 @@ Cleanup here remains Stage 8 of the rebuild plan.
 
 ---
 
-## 9. Settings
+## 10. Settings
 
-### 9.1 Download diagnostics — **LIVE**
+### 10.1 Download diagnostics — **LIVE**
 
 **What it is:** a support file with no private values.
 
@@ -830,7 +969,7 @@ report.
 
 **If you skip it:** a problem is harder to diagnose remotely.
 
-### 9.2 Stats — **LIVE**
+### 10.2 Stats - **LIVE**
 
 **What it is:** six readouts: **Version**, **Channel**, **Storage keys**,
 **Dry run**, **Active profile**, **Timezone**.
@@ -841,7 +980,7 @@ report.
 
 **If you skip it:** you may report the wrong version.
 
-### 9.3 Recent activity — **LIVE**
+### 10.3 Recent activity - **LIVE**
 
 **What it is:** a local audit log of dashboard changes.
 
@@ -854,7 +993,7 @@ touching profiles, plans or the Library.
 
 **If you skip it:** you cannot tell what changed between two attempts.
 
-### 9.4 Backup and restore — **LIVE**
+### 10.4 Backup and restore - **LIVE**
 
 **What it is:** a portable copy of the locally stored data.
 
@@ -871,7 +1010,7 @@ paste a backup and click **Restore backup**.
 
 **If you skip it:** a browser-profile reset loses your profiles and plans.
 
-### 9.5 About this build — **LIVE text**
+### 10.5 About this build - **LIVE text**
 
 **What it is:** a short statement of what this build is.
 
@@ -886,7 +1025,7 @@ rebuild.
 
 ---
 
-## 10. What is local and what touches X
+## 11. What is local and what touches X
 
 | Operation | Local only | Touches X |
 |---|---|---|
@@ -898,9 +1037,14 @@ rebuild.
 | Plan preview | Yes | No |
 | Publish preview | Yes | No |
 | Harvest open X tab | Stores locally | **Reads** the open page |
+| Like / save / unlike / unbookmark from the open page | Stores locally | **Clicks X's buttons** (likes, saves, removes) |
 | Harvest cleanup (unlike/unbookmark) | Stores locally first | **Writes only after the save succeeds, opt-in** |
+| Harvest each account (saved list) | Stores locally | **Reads** each saved profile's page |
 | Schedule live | Stores the result locally | **Writes one scheduled post** |
-| Post Now | Stores locally | **Writes one immediate post** |
+| Schedule all | Stores the result locally | **Writes each previewed slot as a scheduled post, one per page load** |
+| Post Now | Stores locally | **Writes immediate posts, one after another** |
+| Communities planning | Yes | No |
+| Communities live posting | — | Disabled until verified (X refuses join for the test account) |
 | Cleanup preview | Yes | No |
 | Cleanup execution | — | Disabled (the real one is in Sources, during harvest) |
 | Diagnostics, backup, restore | Yes | No |
@@ -910,17 +1054,28 @@ It does not store credentials, and it does not run while the browser is closed.
 
 ---
 
-## 11. Known limits and rough edges
+## 12. Known limits and rough edges
 
-- **One post per click.** There is no batch scheduling from Plan in this build.
-- **Harvest is capped at 200 new posts** per run, and the Library at 500. The
-  scrolling/resume path is unit-tested but not yet accepted on live X.
+- **Plan preview is paper.** Building or shuffling a preview never reaches X.
+  Only **Schedule all** (one slot per page load), **Schedule live** and **Post
+  Now** touch X, each after its own confirmation.
+- **Schedule all posts one slot at a time** through X's composer. A large
+  preview takes time; closing the tab mid-run leaves the remaining slots
+  unposted (the finished ones stay scheduled on X).
+- **Harvest is capped at 200 new posts** per run, and the Library at 500. Both
+  the scrolling harvest/resume and the cleanup boxes were verified on live X
+  (2026-12-06 and 2026-12-18).
 - **No unbookmark during harvest by default.** The Library keeps everything it
   collected unless you tick *Unlike after harvest* / *Unbookmark after harvest*
   on the matching page — and even then only posts this harvest just saved are
   touched, only after the save succeeds.
-- **Plan is paper.** It computes slots but never reaches X.
-- **The Link field is not typed into the post.** Only the caption is.
+- **Communities live posting is blocked.** The collections, sessions and plan
+  are local and verified; the live buttons are disabled because X refused the
+  test account a community join (2026-12-19). Whether X's scheduler accepts
+  community posts is still unproven.
+- **The Publish Link field is not typed into the post.** In Publish's manual
+  preview only the caption is typed; Schedule all and Post Now append the
+  post's link to the caption from the weighted pool.
 - **Queue strip** normally reads `0` / `not planned` because this build does not
   write the shared queue record.
 - **Outcome list** is static, not a history.
@@ -943,27 +1098,27 @@ It does not store credentials, and it does not run while the browser is closed.
 
 ---
 
-## 12. Where each original feature stands
+## 13. Where each original feature stands
 
 This is the short version. The full staging, risks and live checks are in
 [`REBUILD-PLAN.md`](REBUILD-PLAN.md).
 
 | Original ask | Today | Stage |
 |---|---|---|
-| Harvest bookmarks/Likes with scrolling, next-N, resume | Scrolling harvest up to 200 with resume from the Library; live check pending | 1 (code) |
-| Unbookmark/unlike during harvest | Built and unit-tested; opt-in boxes in Sources, runs only after the Library save; **live check pending** | 1 (code) |
-| Free shuffle and session spread | Free shuffle (seed + creator spacing) and spread preview; no session spread yet | 2 |
+| Harvest bookmarks/Likes with scrolling, next-N, resume | Scrolling harvest up to 200 with resume; **verified live 2026-12-06** (`LIVE-CHECK-HARVEST-RESULT.md`); saved-account walk verified 2026-12-18 (`LIVE-CHECK-WALK.md`) | 1 (done) |
+| Unbookmark/unlike during harvest | Opt-in boxes in Sources, run only after the Library save; **verified live 2026-12-18, dry run + real** (`LIVE-CHECK-HARVEST-CLEANUP.md`) | 1 (done) |
+| Free shuffle and session spread | Free shuffle (seed + creator spacing); preview spread for the chosen window; Communities has its own per-session collection mapping | 2 |
 | General queue across accounts | Not built (status strip only) | 2, 5 |
 | Timetable with presets, sessions, drip, days ahead | Window/gap/cap preview, no presets | 3 |
-| Batch handoff to X's scheduler | **Built + verified live 2026-12-18** (Schedule all) | 3 |
-| Post Now from the queue | Built and **verified live 2026-12-18** (immediate posting, weighted captions, refill from Bookmarks, Library `used` marked) | 4 |
+| Batch handoff to X's scheduler | **Built + verified live 2026-12-18** (Schedule all) | 3 (done) |
+| Post Now from the queue | Built and **verified live 2026-12-18** (immediate posting, weighted captions, refill from Bookmarks, Library `used` marked) | 4 (done) |
 | 10–20 accounts, cross-account reuse | Local profiles only | 5 |
-| Caption pool, per-media captions, caption-only | One manual caption | 6 |
+| Caption pool, per-media captions, caption-only | **Weighted caption pool** built and verified live 2026-12-18 (used by Schedule all / Post Now); per-media captions and caption-only not built | 6 |
 | Own-media rotation | Not built | 6 |
 | Photo pool + Mix Pics | Media label only | 7 |
 | Cleanup/delete execution | Preview only, buttons disabled | 8 |
-| Like/save/unbookmark from current position, no cap, stop | Not built | 9 |
-| Community posting and scheduling | Not built | 10 |
+| Like/save/unbookmark from current position, no cap, stop | **Built + verified live 2026-12-07** (`LIVE-CHECK-LIKE-RESULT.md`): like, save, unlike/unbookmark from the open page (incl. Home), Next-N and Stop | 9 (done) |
+| Community posting and scheduling | Collections + sessions + spread planner built and verified in the dashboard 2026-12-19; **live posting blocked** (X refused join for the test account, `LIVE-CHECK-COMMUNITIES-PROBE.md`) | 10 (planner done, live blocked) |
 | Analytics | Not built | 11 |
 | Client-account proxy | Not built | 12 |
 | DM reply bot | Not built | 13 |
