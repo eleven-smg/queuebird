@@ -46,6 +46,7 @@
         <li><a href="#plan" data-workspace-link>Plan</a></li>
         <li><a href="#publish" data-workspace-link>Publish</a></li>
         <li><a href="#communities" data-workspace-link>Communities</a></li>
+        <li><a href="#dm" data-workspace-link>DM Bot</a></li>
         <li><a href="#cleanup" data-workspace-link>Cleanup</a></li>
         <li><a href="#settings" data-workspace-link>Settings</a></li>
       </ul>
@@ -800,6 +801,178 @@
         </details>
       </section>
 
+      <section class="workspace" id="dm" aria-labelledby="dm-heading">
+        <h2 id="dm-heading" tabindex="-1">DM Bot</h2>
+        <p class="lead">Replies to <strong>incoming</strong> direct messages only. It never starts a conversation, never messages a stranger first, and every reply ends with an automated label. Rules, limits and dry runs work locally now; live inbox scanning and sending stay disabled until they are verified on a real inbox with a second account.</p>
+
+        <div class="primary-action">
+          <button class="button button-primary" type="button" data-dm-rule-save>Save rule</button>
+          <p class="action-note">Primary action. Saves the rule described below (or the one being edited). Up to 10 rules; first matching rule wins from top to bottom.</p>
+        </div>
+
+        <ul class="stat-list" aria-label="DM Bot summary">
+          <li><span>Rules</span><strong data-dm="rules">-</strong></li>
+          <li><span>Enabled</span><strong data-dm="enabled">-</strong></li>
+          <li><span>Replies logged</span><strong data-dm="logged">-</strong></li>
+        </ul>
+
+        <article class="preview-card" aria-labelledby="dm-rules-heading">
+          <div class="preview-head">
+            <h3 id="dm-rules-heading">Reply rules</h3>
+            <span class="badge badge-unknown" data-dm-rules-badge>local</span>
+          </div>
+          <div class="control-grid">
+            <label class="field">Rule name
+              <input type="text" data-dm-rule-name maxlength="40" autocomplete="off" placeholder="Pricing question">
+            </label>
+            <label class="field">When a message
+              <select data-dm-rule-match>
+                <option value="contains">contains a keyword</option>
+                <option value="equals">is exactly a keyword</option>
+                <option value="any">any message</option>
+              </select>
+            </label>
+          </div>
+          <div class="control-grid">
+            <label class="field">Keywords (comma separated, for contains / equals)
+              <input type="text" data-dm-rule-keywords maxlength="600" autocomplete="off" spellcheck="false" placeholder="price, cost, shipping">
+            </label>
+            <label class="field">From
+              <select data-dm-rule-sender>
+                <option value="any">anyone</option>
+                <option value="follows-me">people I follow back</option>
+              </select>
+            </label>
+          </div>
+          <label class="field">Reply text
+            <textarea data-dm-rule-template rows="3" maxlength="400" placeholder="Hi {{sender}}, thanks for the message! We usually reply within a day."></textarea>
+          </label>
+          <p class="action-note">Placeholders: <code>{{sender}}</code> (their handle) and <code>{{time}}</code>. An automated label is added automatically at the end unless your text already says it is automated, so a person always knows a bot answered.</p>
+          <div class="button-row">
+            <button class="button button-secondary" type="button" data-dm-rule-cancel hidden>Cancel edit</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <caption>Saved rules, checked top to bottom</caption>
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">Rule</th>
+                  <th scope="col">When</th>
+                  <th scope="col">From</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody data-dm-rule-rows>
+                <tr><td colspan="6">No rules yet. Write one above and click Save rule.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="action-note" id="dm-rule-note" role="status"></p>
+        </article>
+
+        <article class="preview-card" aria-labelledby="dm-limits-heading">
+          <div class="preview-head">
+            <h3 id="dm-limits-heading">Limits</h3>
+            <span class="badge badge-unknown">local</span>
+          </div>
+          <div class="control-grid">
+            <label class="field">Max replies per hour
+              <input type="number" data-dm-limit-max min="1" max="30" step="1" value="20">
+            </label>
+            <label class="field">Same person cooldown (minutes)
+              <input type="number" data-dm-limit-cooldown min="0" max="10080" step="1" value="30">
+            </label>
+          </div>
+          <div class="control-grid">
+            <label class="field">Ignore messages older than (hours)
+              <input type="number" data-dm-limit-age min="1" max="720" step="1" value="24">
+            </label>
+          </div>
+          <div class="button-row">
+            <button class="button button-secondary" type="button" data-dm-limits-save>Save limits</button>
+          </div>
+          <p class="action-note" id="dm-limits-note" role="status"></p>
+        </article>
+
+        <article class="preview-card" aria-labelledby="dm-dryrun-heading">
+          <div class="preview-head">
+            <h3 id="dm-dryrun-heading">Dry run</h3>
+            <span class="badge badge-preview" data-dm-plan-badge>not run</span>
+          </div>
+          <p class="action-note">A dry run decides which replies <em>would</em> go out. It sends nothing and changes nothing. Paste an inbox scan below (the JSON the live scanner will produce) and click Run dry run.</p>
+          <label class="field">Inbox scan (JSON)
+            <textarea data-dm-scan rows="4" spellcheck="false" placeholder='[{"id":"1001","threadId":"900","sender":"alice","text":"hello there","at":1766000000000,"inbound":true,"followsMe":false}]'></textarea>
+          </label>
+          <div class="button-row">
+            <button class="button button-secondary" type="button" data-dm-dryrun>Run dry run</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <caption>Replies a dry run would send</caption>
+              <thead>
+                <tr>
+                  <th scope="col">To</th>
+                  <th scope="col">Rule</th>
+                  <th scope="col">Reply</th>
+                </tr>
+              </thead>
+              <tbody data-dm-plan-rows>
+                <tr><td colspan="3">Run a dry run to see the planned replies.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="action-note" id="dm-note" role="status"></p>
+        </article>
+
+        <article class="preview-card" aria-labelledby="dm-live-heading">
+          <div class="preview-head">
+            <h3 id="dm-live-heading">Live inbox</h3>
+            <span class="badge badge-unavailable">live pending</span>
+          </div>
+          <p class="action-note">Not wired yet. Scanning <code>x.com/messages</code> and sending a reply in an open thread needs a live check on a real inbox, and that needs a second account that can send a DM in. The buttons stay disabled until then, so nothing can be sent by accident.</p>
+          <div class="button-row">
+            <button class="button button-primary" type="button" data-dm-live-start disabled>Scan inbox &amp; reply (disabled until verified)</button>
+            <button class="button" type="button" data-dm-live-stop disabled>Stop</button>
+          </div>
+          <p class="action-note">Safety rules already enforced by the planner: incoming messages only, never twice to the same message, newest unanswered message per thread only, per-person cooldown, per-hour cap, automated label on every reply.</p>
+        </article>
+
+        <article class="preview-card" aria-labelledby="dm-log-heading">
+          <div class="preview-head">
+            <h3 id="dm-log-heading">Replied log</h3>
+            <span class="badge badge-unknown" data-dm-log-badge>empty</span>
+          </div>
+          <p class="action-note">Every live reply is recorded here by message id so it is never answered twice. Dry runs never write here.</p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <caption>Replies recorded for this profile</caption>
+              <thead>
+                <tr>
+                  <th scope="col">When</th>
+                  <th scope="col">To</th>
+                  <th scope="col">Message id</th>
+                  <th scope="col">Rule</th>
+                </tr>
+              </thead>
+              <tbody data-dm-log-rows>
+                <tr><td colspan="4">No replies recorded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="button-row">
+            <button class="button" type="button" data-dm-log-clear>Clear replied log</button>
+          </div>
+          <p class="action-note" id="dm-log-note" role="status"></p>
+        </article>
+
+        <details class="advanced">
+          <summary>How the DM Bot decides</summary>
+          <p class="note">Rules are checked in order; the first enabled rule that matches an incoming message wins. <strong>Contains</strong> matches when the message includes any keyword (case-insensitive); <strong>equals</strong> matches when the whole message is one of the keywords. A <strong>follows-me</strong> rule only applies when the scan says the sender is followed back; if that is unknown it does not match. Only the newest unanswered incoming message in a thread is eligible, messages older than the age limit are ignored, a person is not answered again inside the cooldown after the last reply, and the hourly cap counts the replied log. Nothing is ever sent to start a conversation.</p>
+        </details>
+      </section>
+
       <section class="workspace" id="cleanup" aria-labelledby="cleanup-heading">
         <h2 id="cleanup-heading" tabindex="-1">Cleanup</h2>
         <p class="lead">Scan first, preview affected items, then confirm. Unknown items are never removed automatically.</p>
@@ -932,6 +1105,7 @@
   <script src="library-model.js"></script>
   <script src="like-model.js"></script>
   <script src="communities-model.js"></script>
+  <script src="dm-model.js"></script>
   <script src="live.js"></script>
 </body>
 </html>

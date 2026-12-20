@@ -25,6 +25,9 @@
   var likeModel = globalThis.QueuebirdLikeModel;
   var communitiesModel = globalThis.QueuebirdCommunitiesModel;
   var communityCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['communities'];
+  var dmModel = globalThis.QueuebirdDMBotModel;
+  var dmRulesCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['dm-rules'];
+  var dmReplyCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['dm-reply'];
   var proxyCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['proxy'];
   var sourceList = globalThis.QueuebirdCore && globalThis.QueuebirdCore['source-list'];
   if (!messages || !model) return;
@@ -38,6 +41,9 @@
   var publishProfile = null;
   var planProfile = null;
   var profileEditHandle = null;
+  var dmEditingId = null;
+  var dmLimitsHandle = null;
+  var lastDMPlan = null;
   var lastAccountsState = null;
   var lastLibraryState = null;
   var libraryFilter = { availability: 'all', media: 'all', used: 'all', query: '' };
@@ -3705,6 +3711,7 @@
         renderPlan(accountsState);
         renderCommunities(snapshot, accountsState);
         renderLibraryWorkspace(snapshot, accountsState);
+        renderDM(snapshot, accountsState);
         renderSettings(snapshot, accountsState);
         renderGuardrails();
         renderAudit(snapshot);
@@ -4672,6 +4679,566 @@
     if (planSession) planSession.addEventListener('change', refresh);
   }
 
+  // ---------------------------------------------------------------------
+  // DM Bot workspace (local rules, limits, dry run, replied log)
+  // ---------------------------------------------------------------------
+
+  var DM_REASONS = {
+    'corrupt-dm': 'The saved DM Bot record is not valid; it was left untouched.',
+    'no-core': 'The DM core is missing; rebuild and reload the extension.',
+    'invalid-name': 'Enter a rule name (1-40 characters).',
+    'invalid-match': 'Choose when the rule applies.',
+    'invalid-keywords': 'Add 1 to 10 keywords (up to 60 characters each), separated by commas.',
+    'invalid-sender': 'Choose who the rule applies to.',
+    'invalid-template': 'Write a reply (up to 400 characters). Only {{sender}} and {{time}} placeholders are allowed.',
+    duplicate: 'A rule with that name already exists.',
+    'too-many-rules': 'At most 10 rules are allowed.',
+    'unknown-rule': 'That rule no longer exists.',
+    'not-found': 'That rule no longer exists.',
+    'invalid-settings': 'Limits out of range: max per hour 1-30, cooldown 0-10080 minutes, age 1-720 hours.',
+    'invalid-json': 'That is not valid JSON.',
+    'empty-scan': 'The scan is empty.',
+    'invalid-messages': 'The scan must be a JSON array of messages with id, threadId, sender, text, at and inbound (true/false).',
+  };
+
+  function dmReasonText(reason) {
+    return DM_REASONS[reason] || 'Not saved: ' + reason + '.';
+  }
+
+  function setDMNote(selector, text) {
+    var node = document.querySelector(selector);
+    if (node) node.textContent = text;
+  }
+
+  function dmKeyFor(profile) {
+    if (!dmModel || !profile) return null;
+    return dmModel.storeKey(profile.handle);
+  }
+
+  function readDM(profile) {
+    var key = dmKeyFor(profile);
+    if (!key) {
+      return Promise.resolve({ ok: false, reason: 'invalid-name', state: null, revision: 0, missing: true });
+    }
+    return send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+      var missing = !record || record.reason === 'missing';
+      var revision = record && record.ok === true ? record.revision : 0;
+      if (!missing && (!record || record.ok !== true)) {
+        return { ok: false, reason: 'corrupt-dm', state: null, revision: 0, missing: false };
+      }
+      var value = record && record.ok === true ? record.value : null;
+      var parsed = dmModel.readState(value, profile.handle);
+      if (!parsed.ok) {
+        return { ok: false, reason: parsed.reason, state: null, revision: revision, missing: missing };
+      }
+      return { ok: true, state: parsed.state, reason: parsed.reason, revision: revision, missing: missing };
+    });
+  }
+
+  function writeDM(profile, state, revision) {
+    var key = dmKeyFor(profile);
+    if (!key) return Promise.resolve(null);
+    return send({
+      type: messages.TYPES.WRITE,
+      key: key,
+      value: state,
+      expectedRevision: revision,
+    });
+  }
+
+  function dmRuleFormValues() {
+    var name = document.querySelector('[data-dm-rule-name]');
+    var match = document.querySelector('[data-dm-rule-match]');
+    var keywords = document.querySelector('[data-dm-rule-keywords]');
+    var sender = document.querySelector('[data-dm-rule-sender]');
+    var template = document.querySelector('[data-dm-rule-template]');
+    var list = (keywords ? keywords.value : '')
+      .split(',')
+      .map(function (part) {
+        return part.trim();
+      })
+      .filter(function (part) {
+        return part.length > 0;
+      });
+    return {
+      name: name ? name.value : '',
+      match: match ? match.value : 'contains',
+      keywords: list,
+      sender: sender ? sender.value : 'any',
+      template: template ? template.value : '',
+    };
+  }
+
+  function resetDMRuleForm() {
+    dmEditingId = null;
+    var fields = ['[data-dm-rule-name]', '[data-dm-rule-keywords]', '[data-dm-rule-template]'];
+    fields.forEach(function (selector) {
+      var node = document.querySelector(selector);
+      if (node) node.value = '';
+    });
+    var match = document.querySelector('[data-dm-rule-match]');
+    if (match) match.value = 'contains';
+    var sender = document.querySelector('[data-dm-rule-sender]');
+    if (sender) sender.value = 'any';
+    var cancel = document.querySelector('[data-dm-rule-cancel]');
+    if (cancel) cancel.hidden = true;
+  }
+
+  function fillDMRuleForm(rule) {
+    dmEditingId = rule.id;
+    var name = document.querySelector('[data-dm-rule-name]');
+    var match = document.querySelector('[data-dm-rule-match]');
+    var keywords = document.querySelector('[data-dm-rule-keywords]');
+    var sender = document.querySelector('[data-dm-rule-sender]');
+    var template = document.querySelector('[data-dm-rule-template]');
+    if (name) name.value = rule.name;
+    if (match) match.value = rule.match;
+    if (keywords) keywords.value = (rule.keywords || []).join(', ');
+    if (sender) sender.value = rule.sender;
+    if (template) template.value = rule.template;
+    var cancel = document.querySelector('[data-dm-rule-cancel]');
+    if (cancel) cancel.hidden = false;
+  }
+
+  function renderDMRules(state) {
+    var body = document.querySelector('[data-dm-rule-rows]');
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+    var rules = state && Array.isArray(state.rules) ? state.rules : [];
+    if (rules.length === 0) {
+      var empty = document.createElement('tr');
+      var cell = document.createElement('td');
+      cell.colSpan = 6;
+      cell.textContent = 'No rules yet. Write one above and click Save rule.';
+      empty.appendChild(cell);
+      body.appendChild(empty);
+      return;
+    }
+    rules.forEach(function (rule, index) {
+      var tr = document.createElement('tr');
+      var order = document.createElement('td');
+      order.textContent = String(index + 1);
+      tr.appendChild(order);
+      var name = document.createElement('td');
+      name.textContent = rule.name;
+      tr.appendChild(name);
+      var when = document.createElement('td');
+      when.textContent = dmModel.keywordText(rule);
+      tr.appendChild(when);
+      var from = document.createElement('td');
+      from.textContent = dmModel.senderText(rule);
+      tr.appendChild(from);
+      var status = document.createElement('td');
+      status.textContent = rule.enabled === false ? 'off' : 'on';
+      tr.appendChild(status);
+      var actions = document.createElement('td');
+      var make = function (attr, label) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'button button-secondary';
+        button.setAttribute(attr, rule.id);
+        button.textContent = label;
+        return button;
+      };
+      actions.appendChild(make('data-dm-rule-edit', 'Edit'));
+      actions.appendChild(make('data-dm-rule-up', 'Up'));
+      actions.appendChild(make('data-dm-rule-down', 'Down'));
+      actions.appendChild(make('data-dm-rule-toggle', rule.enabled === false ? 'Enable' : 'Disable'));
+      actions.appendChild(make('data-dm-rule-remove', 'Remove'));
+      tr.appendChild(actions);
+      body.appendChild(tr);
+    });
+  }
+
+  function renderDMLog(state) {
+    var body = document.querySelector('[data-dm-log-rows]');
+    var badge = document.querySelector('[data-dm-log-badge]');
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+    var rows = dmModel.logRows(state);
+    if (badge) badge.textContent = rows.length === 0 ? 'empty' : rows.length + ' recorded';
+    if (rows.length === 0) {
+      var empty = document.createElement('tr');
+      var cell = document.createElement('td');
+      cell.colSpan = 4;
+      cell.textContent = 'No replies recorded yet.';
+      empty.appendChild(cell);
+      body.appendChild(empty);
+      return;
+    }
+    rows.forEach(function (row) {
+      var tr = document.createElement('tr');
+      var when = document.createElement('td');
+      when.textContent = new Date(row.at).toLocaleString();
+      tr.appendChild(when);
+      var to = document.createElement('td');
+      to.textContent = row.sender;
+      tr.appendChild(to);
+      var id = document.createElement('td');
+      id.textContent = row.messageId;
+      tr.appendChild(id);
+      var rule = document.createElement('td');
+      rule.textContent = row.ruleId;
+      tr.appendChild(rule);
+      body.appendChild(tr);
+    });
+  }
+
+  function renderDMPlan() {
+    var body = document.querySelector('[data-dm-plan-rows]');
+    var badge = document.querySelector('[data-dm-plan-badge]');
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+    var result = lastDMPlan;
+    if (!result || !Array.isArray(result.plan) || result.plan.length === 0) {
+      var empty = document.createElement('tr');
+      var cell = document.createElement('td');
+      cell.colSpan = 3;
+      cell.textContent = 'Run a dry run to see the planned replies.';
+      empty.appendChild(cell);
+      body.appendChild(empty);
+      if (badge) badge.textContent = result ? 'no replies' : 'not run';
+      return;
+    }
+    if (badge) badge.textContent = result.plan.length + ' planned';
+    result.plan.forEach(function (item) {
+      var tr = document.createElement('tr');
+      var to = document.createElement('td');
+      to.textContent = '@' + item.sender;
+      tr.appendChild(to);
+      var rule = document.createElement('td');
+      rule.textContent = item.ruleName;
+      tr.appendChild(rule);
+      var reply = document.createElement('td');
+      reply.textContent = item.text;
+      tr.appendChild(reply);
+      body.appendChild(tr);
+    });
+  }
+
+  function renderDM(snapshot, accountsState) {
+    if (!dmModel) return;
+    var active = accountsState && accountsState.active ? accountsState.active : null;
+    var stat = function (name, value) {
+      setText('[data-dm="' + name + '"]', value);
+    };
+    if (!active) {
+      stat('rules', '-');
+      stat('enabled', '-');
+      stat('logged', '-');
+      renderDMRules(null);
+      renderDMLog(null);
+      lastDMPlan = null;
+      renderDMPlan();
+      setDMNote('#dm-rule-note', 'Choose a profile first.');
+      return;
+    }
+
+    var key = dmKeyFor(active);
+    var entry = key && snapshot && snapshot.entries ? snapshot.entries[key] : null;
+    var value = entry && Object.prototype.hasOwnProperty.call(entry, 'value') ? entry.value : null;
+    var parsed = entry
+      ? dmModel.readState(value, active.handle)
+      : { ok: true, state: dmModel.emptyState(active.handle), reason: 'empty' };
+    if (!parsed.ok) {
+      stat('rules', '-');
+      stat('enabled', '-');
+      stat('logged', '-');
+      renderDMRules(null);
+      renderDMLog(null);
+      setDMNote('#dm-rule-note', dmReasonText(parsed.reason));
+      return;
+    }
+
+    var state = parsed.state;
+    var summary = dmModel.summarize(state);
+    stat('rules', String(summary.rules));
+    stat('enabled', String(summary.enabled));
+    stat('logged', String(summary.logged));
+    renderDMRules(state);
+    renderDMLog(state);
+
+    if (dmLimitsHandle !== active.handle) {
+      dmLimitsHandle = active.handle;
+      var max = document.querySelector('[data-dm-limit-max]');
+      var cooldown = document.querySelector('[data-dm-limit-cooldown]');
+      var age = document.querySelector('[data-dm-limit-age]');
+      if (max) max.value = String(state.settings.maxPerHour);
+      if (cooldown) cooldown.value = String(state.settings.cooldownMin);
+      if (age) age.value = String(state.settings.maxAgeHours);
+      if (lastDMPlan && lastDMPlan.handle !== active.handle) {
+        lastDMPlan = null;
+        renderDMPlan();
+      }
+    }
+  }
+
+  function onDMRuleSave() {
+    if (!dmModel || !dmRulesCore) return;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setDMNote('#dm-rule-note', 'Choose a profile first.');
+        return;
+      }
+      readDM(profile).then(function (current) {
+        if (!current.ok) {
+          setDMNote('#dm-rule-note', dmReasonText(current.reason));
+          return;
+        }
+        var values = dmRuleFormValues();
+        var result = dmEditingId
+          ? dmRulesCore.updateRule(current.state.rules, dmEditingId, values)
+          : dmRulesCore.addRule(current.state.rules, values);
+        if (!result.ok) {
+          setDMNote('#dm-rule-note', dmReasonText(result.reason));
+          return;
+        }
+        var next = {
+          version: 1,
+          handle: current.state.handle,
+          rules: result.rules,
+          settings: current.state.settings,
+          log: current.state.log,
+        };
+        writeDM(profile, next, current.revision).then(function (saved) {
+          if (saved && saved.ok === true) {
+            var savedName = dmEditingId ? 'Updated' : 'Saved';
+            setDMNote('#dm-rule-note', savedName + ' rule. Rules are checked top to bottom.');
+            resetDMRuleForm();
+            recordAudit('dm-rule-saved', 'info', 'DM rule saved', { handle: profile.handle });
+            refresh();
+          } else {
+            setDMNote('#dm-rule-note', 'Not saved: ' + ((saved && saved.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function onDMRuleRowClick(event) {
+    if (!dmModel || !dmRulesCore) return;
+    var button = event.target && event.target.closest ? event.target.closest('button') : null;
+    if (!button) return;
+    var edit = button.getAttribute('data-dm-rule-edit');
+    var up = button.getAttribute('data-dm-rule-up');
+    var down = button.getAttribute('data-dm-rule-down');
+    var toggle = button.getAttribute('data-dm-rule-toggle');
+    var remove = button.getAttribute('data-dm-rule-remove');
+    if (!edit && !up && !down && !toggle && !remove) return;
+
+    var id = edit || up || down || toggle || remove;
+    activeProfile().then(function (profile) {
+      if (!profile) return;
+      readDM(profile).then(function (current) {
+        if (!current.ok) {
+          setDMNote('#dm-rule-note', dmReasonText(current.reason));
+          return;
+        }
+        if (edit) {
+          var found = current.state.rules.filter(function (rule) {
+            return rule.id === edit;
+          })[0];
+          if (found) {
+            fillDMRuleForm(found);
+            setDMNote('#dm-rule-note', 'Editing rule "' + found.name + '". Change it above, then Save rule.');
+          }
+          return;
+        }
+        var result;
+        var message = '';
+        if (up) {
+          result = dmRulesCore.moveRule(current.state.rules, up, -1);
+          message = 'Moved up.';
+        } else if (down) {
+          result = dmRulesCore.moveRule(current.state.rules, down, 1);
+          message = 'Moved down.';
+        } else if (toggle) {
+          var target = current.state.rules.filter(function (rule) {
+            return rule.id === toggle;
+          })[0];
+          if (!target) {
+            setDMNote('#dm-rule-note', dmReasonText('unknown-rule'));
+            return;
+          }
+          result = dmRulesCore.updateRule(current.state.rules, toggle, { enabled: target.enabled === false });
+          message = target.enabled === false ? 'Rule enabled.' : 'Rule disabled.';
+        } else {
+          result = dmRulesCore.removeRule(current.state.rules, remove);
+          message = result.removed ? 'Rule removed.' : dmReasonText('not-found');
+        }
+        if (!result.ok) {
+          setDMNote('#dm-rule-note', dmReasonText(result.reason));
+          return;
+        }
+        var next = {
+          version: 1,
+          handle: current.state.handle,
+          rules: result.rules,
+          settings: current.state.settings,
+          log: current.state.log,
+        };
+        writeDM(profile, next, current.revision).then(function (saved) {
+          if (saved && saved.ok === true) {
+            setDMNote('#dm-rule-note', message);
+            refresh();
+          } else {
+            setDMNote('#dm-rule-note', 'Not saved: ' + ((saved && saved.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function onDMLimitsSave() {
+    if (!dmModel || !dmRulesCore) return;
+    var max = document.querySelector('[data-dm-limit-max]');
+    var cooldown = document.querySelector('[data-dm-limit-cooldown]');
+    var age = document.querySelector('[data-dm-limit-age]');
+    var settings = {
+      maxPerHour: Number(max ? max.value : NaN),
+      cooldownMin: Number(cooldown ? cooldown.value : NaN),
+      maxAgeHours: Number(age ? age.value : NaN),
+    };
+    for (var key in dmModel.LIMITS) {
+      var bounds = dmModel.LIMITS[key];
+      var value = settings[key];
+      if (!Number.isSafeInteger(value) || value < bounds.min || value > bounds.max) {
+        setDMNote('#dm-limits-note', dmReasonText('invalid-settings'));
+        return;
+      }
+    }
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setDMNote('#dm-limits-note', 'Choose a profile first.');
+        return;
+      }
+      readDM(profile).then(function (current) {
+        if (!current.ok) {
+          setDMNote('#dm-limits-note', dmReasonText(current.reason));
+          return;
+        }
+        var next = {
+          version: 1,
+          handle: current.state.handle,
+          rules: current.state.rules,
+          settings: settings,
+          log: current.state.log,
+        };
+        writeDM(profile, next, current.revision).then(function (saved) {
+          if (saved && saved.ok === true) {
+            dmLimitsHandle = null;
+            setDMNote('#dm-limits-note', 'Saved limits: ' + settings.maxPerHour + '/hour, ' + settings.cooldownMin + ' min cooldown, ' + settings.maxAgeHours + ' h age limit.');
+            refresh();
+          } else {
+            setDMNote('#dm-limits-note', 'Not saved: ' + ((saved && saved.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function onDMDryRun() {
+    if (!dmModel) return;
+    var input = document.querySelector('[data-dm-scan]');
+    var parsedScan = dmModel.parseScan(input ? input.value : '');
+    if (!parsedScan.ok) {
+      lastDMPlan = null;
+      renderDMPlan();
+      setDMNote('#dm-note', dmReasonText(parsedScan.reason));
+      return;
+    }
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setDMNote('#dm-note', 'Choose a profile first.');
+        return;
+      }
+      readDM(profile).then(function (current) {
+        if (!current.ok) {
+          setDMNote('#dm-note', dmReasonText(current.reason));
+          return;
+        }
+        var timeLabel = new Date().toLocaleTimeString();
+        var result = dmModel.dryRun(current.state, parsedScan.messages, Date.now(), timeLabel);
+        if (!result.ok) {
+          lastDMPlan = null;
+          renderDMPlan();
+          setDMNote('#dm-note', dmReasonText(result.reason));
+          return;
+        }
+        lastDMPlan = {
+          handle: profile.handle,
+          plan: result.plan,
+          counts: result.counts,
+          reason: result.reason,
+        };
+        renderDMPlan();
+        var c = result.counts;
+        setDMNote(
+          '#dm-note',
+          'Dry run only, nothing was sent or saved: ' +
+            c.planned + ' repl' + (c.planned === 1 ? 'y' : 'ies') + ' planned from ' +
+            c.inbound + ' incoming (' + c.alreadyReplied + ' already replied, ' + c.cooldown + ' in cooldown, ' +
+            c.noRule + ' no rule, ' + c.overCap + ' over the hourly cap, ' + c.stale + ' too old, ' +
+            c.superseded + ' superseded).'
+        );
+      });
+    });
+  }
+
+  function onDMLogClear() {
+    if (!dmModel || !dmRulesCore) return;
+    activeProfile().then(function (profile) {
+      if (!profile) return;
+      readDM(profile).then(function (current) {
+        if (!current.ok) {
+          setDMNote('#dm-log-note', dmReasonText(current.reason));
+          return;
+        }
+        var count = current.state.log.entries.length;
+        if (count === 0) {
+          setDMNote('#dm-log-note', 'The replied log is already empty.');
+          return;
+        }
+        var next = {
+          version: 1,
+          handle: current.state.handle,
+          rules: current.state.rules,
+          settings: current.state.settings,
+          log: { version: 1, entries: [] },
+        };
+        writeDM(profile, next, current.revision).then(function (saved) {
+          if (saved && saved.ok === true) {
+            setDMNote('#dm-log-note', 'Cleared ' + count + ' replied record' + (count === 1 ? '' : 's') + '. Cleared messages can be answered again if they are still in the inbox.');
+            refresh();
+          } else {
+            setDMNote('#dm-log-note', 'Not saved: ' + ((saved && saved.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function bindDM() {
+    if (!dmModel) return;
+    var save = document.querySelector('[data-dm-rule-save]');
+    if (save) save.addEventListener('click', onDMRuleSave);
+    var cancel = document.querySelector('[data-dm-rule-cancel]');
+    if (cancel) {
+      cancel.addEventListener('click', function () {
+        resetDMRuleForm();
+        setDMNote('#dm-rule-note', 'Edit cancelled.');
+      });
+    }
+    var rows = document.querySelector('[data-dm-rule-rows]');
+    if (rows) rows.addEventListener('click', onDMRuleRowClick);
+    var limitsSave = document.querySelector('[data-dm-limits-save]');
+    if (limitsSave) limitsSave.addEventListener('click', onDMLimitsSave);
+    var dryRun = document.querySelector('[data-dm-dryrun]');
+    if (dryRun) dryRun.addEventListener('click', onDMDryRun);
+    var logClear = document.querySelector('[data-dm-log-clear]');
+    if (logClear) logClear.addEventListener('click', onDMLogClear);
+  }
+
   function bindAccounts() {
     var addForm = document.querySelector('[data-profile-add]');
     if (addForm) addForm.addEventListener('submit', onAdd);
@@ -4736,6 +5303,7 @@
     bindSettings();
     bindLibrary();
     bindCommunities();
+    bindDM();
     bindProxyWatcher();
     refresh();
     try {

@@ -39,6 +39,7 @@ const SCRIPTS = [
   '<script src="library-model.js"></script>',
   '<script src="like-model.js"></script>',
   '<script src="communities-model.js"></script>',
+  '<script src="dm-model.js"></script>',
   '<script src="live.js"></script>',
 ];
 
@@ -54,6 +55,7 @@ const SOURCES = [
   'dashboard/library-model.js',
   'dashboard/like-model.js',
   'dashboard/communities-model.js',
+  'dashboard/dm-model.js',
   'dashboard/live.js',
   'src/content.js',
   'src/launcher.js',

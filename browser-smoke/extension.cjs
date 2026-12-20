@@ -37,7 +37,7 @@ function watchErrors(page) {
 
 async function assertShell(page) {
   assert.equal(await page.title(), 'Queuebird');
-  assert.equal(await page.locator('[data-workspace-link]').count(), 7);
+  assert.equal(await page.locator('[data-workspace-link]').count(), 9);
   assert.equal(await page.locator('.workspace:visible').count(), 1);
   assert.equal(await page.locator('#accounts').isVisible(), true);
 
@@ -1409,6 +1409,173 @@ test('the Library renders harvested posts and sends available ids to Plan', { sk
     });
     assert.equal(stored.value.items.length, 0);
     assert.equal(stored.value.handle, 'alice');
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
+
+test('the DM Bot workspace saves rules, dry-runs a pasted scan and never sends', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-dm-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const book = {
+      profiles: {
+        alice: {
+          handle: 'alice',
+          displayName: 'Alice',
+          timezone: 'UTC',
+          createdAt: null,
+          warmupStage: 1,
+          limits: { posts: 6, replies: 0, follows: 0 },
+          status: 'active',
+        },
+      },
+      order: ['alice'],
+      selected: 'alice',
+    };
+    await worker.evaluate(async (value) => {
+      await chrome.storage.local.set({ 'qb:profiles': { value, revision: 1 } });
+    }, book);
+
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.locator('a[href="#dm"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#dm').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.locator('[data-dm-live-start]').isDisabled(), true);
+    assert.equal(await page.locator('[data-dm-live-stop]').isDisabled(), true);
+
+    // Save a rule from the form.
+    await page.fill('[data-dm-rule-name]', 'Greeting');
+    await page.fill('[data-dm-rule-keywords]', 'hello');
+    await page.fill('[data-dm-rule-template]', 'Hi {{sender}}, thanks for the message.');
+    await page.locator('[data-dm-rule-save]').click();
+    await page.waitForFunction(
+      () => /Saved rule/.test(document.getElementById('dm-rule-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-dm="rules"]'), '1');
+    assert.equal(await page.textContent('[data-dm="enabled"]'), '1');
+    assert.match(await page.textContent('[data-dm-rule-rows]'), /Greeting/);
+    assert.match(await page.textContent('[data-dm-rule-rows]'), /has hello/);
+
+    // A bad placeholder is refused and changes nothing.
+    await page.fill('[data-dm-rule-name]', 'Bad');
+    await page.fill('[data-dm-rule-keywords]', 'x');
+    await page.fill('[data-dm-rule-template]', 'Hi {{bogus}}');
+    await page.locator('[data-dm-rule-save]').click();
+    await page.waitForFunction(
+      () => /placeholder/.test(document.getElementById('dm-rule-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-dm="rules"]'), '1');
+
+    // Clear the form and dry-run a pasted scan.
+    await page.fill('[data-dm-rule-name]', '');
+    await page.fill('[data-dm-rule-keywords]', '');
+    await page.fill('[data-dm-rule-template]', '');
+    const now = Date.now();
+    const scan = [
+      {
+        id: '1001',
+        threadId: '900',
+        sender: 'alice',
+        text: 'hello there',
+        at: now - 5 * 60 * 1000,
+        inbound: true,
+      },
+      {
+        id: '1002',
+        threadId: '901',
+        sender: 'bob',
+        text: 'unrelated',
+        at: now - 4 * 60 * 1000,
+        inbound: true,
+      },
+    ];
+    await page.fill('[data-dm-scan]', JSON.stringify(scan));
+    await page.locator('[data-dm-dryrun]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-dm-plan-badge]').textContent === '1 planned',
+      undefined,
+      { timeout: 10000 }
+    );
+    const planText = await page.textContent('[data-dm-plan-rows]');
+    assert.match(planText, /@alice/);
+    assert.match(planText, /\(Automated reply\)/);
+    assert.match(await page.textContent('#dm-note'), /Dry run only/);
+    assert.doesNotMatch(planText, /@bob/);
+
+    // Nothing was logged or sent.
+    assert.equal(await page.textContent('[data-dm="logged"]'), '0');
+    const stored = await worker.evaluate(async () => {
+      const record = await chrome.storage.local.get('qb:dm:alice');
+      return record['qb:dm:alice'];
+    });
+    assert.equal(stored.value.rules.length, 1);
+    assert.equal(stored.value.log.entries.length, 0);
+
+    // The rule survives a reload; disable and remove work.
+    await page.reload();
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.locator('a[href="#dm"]').first().click();
+    await page.waitForFunction(
+      () => /Greeting/.test(document.querySelector('[data-dm-rule-rows]').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.locator('[data-dm-rule-toggle]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-dm="enabled"]').textContent === '0',
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.locator('[data-dm-rule-remove]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-dm="rules"]').textContent === '0',
+      undefined,
+      { timeout: 10000 }
+    );
+
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

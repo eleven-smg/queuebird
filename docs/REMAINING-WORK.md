@@ -1,7 +1,7 @@
 # Remaining work — audited 2026-12-20
 
 This is the complete list of what is **not finished**, taken from the shipped
-build (`main`, manifest `0.18.2`, 838 tests) and the staged plan in
+build (`main`, manifest `0.18.2`, 869 tests) and the staged plan in
 `REBUILD-PLAN.md`. Each item says what is missing, the steps to finish it, how
 it will be proven, and what blocks it.
 
@@ -101,29 +101,39 @@ truthful enforcement; proxy credentials are unsupported by design.
 
 ---
 
-## 3. DM reply bot — Stage 13 — NOT STARTED
+## 3. DM reply bot — Stage 13 — PARTIAL (local done, live pending)
 
 Reply **only** to incoming DMs; never send first; identify as automated.
 
-**Steps**
+**Done (verified 2026-12-20)**
 
-1. `core/dm-rules.js` (pure): rule model (match: any / keyword contains /
-   keyword equals; sender filter: any / follows me), template with
-   `{{sender}}`, `{{time}}`; max 10 rules; validation.
-2. `core/dm-reply.js` (pure): given scanned threads/messages + rules + a
-   replied-message-id set, decide which messages get which reply; never twice;
-   per-hour cap.
-3. Content script: scan `/messages`, open unread threads, read last inbound
-   message id/text, type template, send, verify; strict pace + stop.
-4. Dashboard **DM Bot** workspace: rules editor, templates, dry-run default,
-   live opt-in + confirmation, poll interval (min 5 min), replied log, stop.
-5. Safety: reply-only, no first contact, automated label guidance, max
-   replies/hour, stop halts immediately.
-6. Tests; live check needs a second account to DM in (if unavailable, record
-   dry-run evidence and mark live pending honestly).
-7. Docs: FEATURE-GUIDE §DM Bot, ROADMAP, evidence file.
+- `core/dm-rules.js` (pure): rule model (any / contains / equals; sender any /
+  follows-me), `{{sender}}`, `{{time}}`, automated label appended when absent
+  (idempotent), max 10 rules, duplicate-name and unknown-placeholder refusal,
+  add/update/remove/move, hostile-getter safe.
+- `core/dm-reply.js` (pure): newest inbound message per thread only, never
+  twice (replied-id log), per-thread cooldown, per-hour cap counted from the
+  log, age limit, outbound messages never answered, corrupt log fails closed.
+- `extension/dashboard/dm-model.js` + **DM Bot** workspace: rule editor, Up /
+  Down / Edit / Enable / Remove, limits (max per hour 1–30, cooldown
+  0–10080 min, age 1–720 h), dry run from a pasted scan JSON, replied log
+  with Clear, live buttons disabled (`LIVE-CHECK-DM-BOT.md`).
+- Tests: `tests/dm-rules.test.js` (11), `tests/dm-reply.test.js` (11),
+  `tests/dm-model.test.js` (9), plus a browser smoke test
+  (`browser-smoke/extension.cjs`) run green in the real unpacked extension.
 
-**Blocked by:** a second signed-in account for the live DM (or owner test).
+**Still open**
+
+1. Content script: scan `x.com/messages`, open a thread, read the newest
+   inbound message, type the template, send, verify; strict pace + stop.
+2. Dashboard live opt-in + confirmation + poll interval (min 5 min), wiring
+   the real scanner into the same dry-run planner.
+3. Live check with a second account that can DM in; record evidence or mark
+   live pending honestly.
+4. Mobile parity of the DM rules (later, Stage 14).
+
+**Blocked by:** a second signed-in account for the live DM (or owner test),
+and the live-testing pause after the test account was suspended.
 
 ---
 
@@ -257,7 +267,7 @@ auto-update URL, live check on Firefox Android / Kiwi.
 
 - Evidence is the only completion mark: test output, live URL/id, or a
   recorded browser observation.
-- `npm run verify` green before every commit (baseline **838**).
+- `npm run verify` green before every commit (baseline **869**).
 - Never print credentials, cookies or tokens.
 - **Test captions must look like normal posts** — plain, boring, plausible
   content for the account, no jokes about automation, bans, bans-adjacent

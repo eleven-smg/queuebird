@@ -35,14 +35,21 @@ function readSource(module) {
     .readFileSync(path.join(CORE_DIR, module.name), 'utf8')
     .replace(/\r\n/g, '\n');
   // Core modules are self-contained. Reject anything outside core/ so the
-  // bundle cannot silently depend on the host environment.
+  // bundle cannot silently depend on the host environment. A sibling core
+  // module may be required as `./name.js`; in the bundle that becomes the
+  // loader call `require('name')`, because the factory receives `load`.
   for (const match of source.matchAll(/\brequire\(\s*['"]([^'"]+)['"]\s*\)/g)) {
     const target = match[1];
-    if (!MODULE_NAME.test(target)) {
+    const sibling = /^\.\/([a-z][a-z0-9-]*)\.js$/.exec(target);
+    if (sibling === null && !MODULE_NAME.test(target)) {
       throw new Error(`${module.name} requires unsupported module "${target}"`);
     }
   }
-  return source.endsWith('\n') ? source : `${source}\n`;
+  const bundled = source.replace(
+    /\brequire\(\s*['"]\.\/([a-z][a-z0-9-]*)\.js['"]\s*\)/g,
+    "require('$1')"
+  );
+  return bundled.endsWith('\n') ? bundled : `${bundled}\n`;
 }
 
 function buildBundle() {

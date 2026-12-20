@@ -64,7 +64,7 @@ available. Those are staged in the rebuild plan.
 
 | Surface | Where it is | What it does |
 |---|---|---|
-| **Dashboard** | Click the Queuebird toolbar button, or the small Queuebird chip at the bottom-right of any `x.com` page | Eight workspaces: Accounts, Sources, Library, Plan, Publish, Communities, Cleanup, Settings |
+| **Dashboard** | Click the Queuebird toolbar button, or the small Queuebird chip at the bottom-right of any `x.com` page | Nine workspaces: Accounts, Sources, Library, Plan, Publish, Communities, DM Bot, Cleanup, Settings |
 | **Queuebird chip** | Bottom-right of `x.com` and `twitter.com` pages | Opens the dashboard in a tab. It never touches the composer, the queue or the account |
 
 ### Quick start, click by click
@@ -916,7 +916,7 @@ time; it never touches X.
 - `communities-done:<handle>` — the "already posted to community" memory. The
   planner reads it and the core module can record new entries, but because live
   posting is blocked the dashboard does not write it yet.
-- Nothing in this workspace reads or writes X. See section 11.
+- Nothing in this workspace reads or writes X. See section 12.
 
 ### 8.5 Live posting to a community — **BLOCKED (not built/verified)**
 
@@ -937,13 +937,102 @@ live community posting hands off to X's scheduler or posts immediately.
 
 ---
 
-## 9. Cleanup
+## 9. DM Bot
+
+Replies to **incoming** direct messages only. It never starts a conversation,
+never messages a stranger first, and every reply ends with an automated label
+so the person knows a bot answered. Rules, limits, dry runs and the replied log
+work locally now; **live inbox scanning and sending are not wired yet** (see
+9.6).
+
+### 9.1 Rules — **LOCAL, VERIFIED in the built dashboard 2026-12-20**
+
+**What it is:** up to 10 "when a message looks like this, reply with that"
+rules, checked from top to bottom.
+
+**How to use it:** DM Bot → fill **Rule name**, **When a message**
+(contains a keyword / is exactly a keyword / any message), **Keywords** (comma
+separated, used for contains and equals), **From** (anyone / people I follow
+back) and **Reply text** → **Save rule**.
+
+**Placeholders:** `{{sender}}` becomes their handle without the @, `{{time}}`
+the time the dry run ran. Any other `{{...}}` is refused with a plain note, so
+a typo can never be sent to a person.
+
+**Automated label:** added automatically as `(Automated reply)` on a new line
+unless your text already says "automated", "auto-reply" or "automatic reply".
+
+**Each rule row:** **Edit** (loads it into the form; change and **Save rule**),
+**Up** / **Down** (change which rule wins first), **Disable** / **Enable**,
+**Remove**.
+
+**Refusals:** empty name, missing keywords, keywords over 60 characters,
+template over 400 characters, a duplicate rule name, an 11th rule — each names
+the problem and saves nothing.
+
+### 9.2 Limits — **LOCAL, VERIFIED 2026-12-20**
+
+| Setting | Range | Default | Meaning |
+| --- | --- | --- | --- |
+| Max replies per hour | 1–30 | 20 | Total replies per rolling hour, counted from the replied log |
+| Same person cooldown | 0–10080 min | 30 | No second reply to a thread inside this window after the last reply |
+| Ignore messages older than | 1–720 h | 24 | Older messages are never answered |
+
+Change them and click **Save limits**; out-of-range values are refused with a
+note.
+
+### 9.3 Dry run — **LOCAL, VERIFIED 2026-12-20**
+
+**What it is:** shows exactly which replies *would* go out. Sends nothing and
+saves nothing.
+
+**How to use it:** DM Bot → **Dry run** → paste an inbox scan into **Inbox
+scan (JSON)** → **Run dry run**. The badge changes to *N planned*, the table
+lists **To / Rule / Reply** (reply text includes the automated label), and the
+note counts every message that was not planned (already replied, in cooldown,
+no rule, over the hourly cap, too old, superseded by a newer message in the
+same thread).
+
+**Scan format:** a JSON array (or `{"messages":[...]}`) of
+`{"id","threadId","sender","text","at","inbound"}` plus optional `"followsMe"`.
+`at` is milliseconds since 1970. `followsMe` missing counts as false, so a
+"people I follow back" rule never matches on a guess.
+
+**Decision rules (all enforced here):** incoming messages only; only the newest
+inbound message per thread; never the same message twice (checked against the
+replied log); per-thread cooldown; per-hour cap; messages older than the age
+limit ignored; first enabled matching rule wins.
+
+### 9.4 Replied log — **LOCAL, VERIFIED 2026-12-20**
+
+Every live reply would be recorded here by message id, newest first, so it is
+never answered twice. **Dry runs never write here.** **Clear replied log**
+empties it (the note says how many records were cleared and that cleared
+messages can be answered again).
+
+### 9.5 What is stored, and where
+
+Record `dm:<handle>` (worker key `qb:dm:<handle>`):
+`{ version: 1, rules, settings: { maxPerHour, cooldownMin, maxAgeHours }, log }`.
+A corrupt record is refused and shown as an error; it is never overwritten.
+
+### 9.6 Live inbox — **LIVE PENDING (buttons disabled)**
+
+**Scan inbox & reply** and **Stop** are disabled. Scanning `x.com/messages`
+and typing a reply in an open thread have not been verified on a real inbox;
+that needs a second account that can send a DM in. Once a scan exists, it will
+feed the same dry-run decision core proven above. Nothing can be sent from this
+workspace today.
+
+---
+
+## 10. Cleanup
 
 Cleanup is a **preview only** workspace in this build. Nothing here is unliked,
 unbookmarked or deleted — the working unlike/unbookmark lives in **Sources**
 during harvest (see 4.1).
 
-### 9.1 Scan result — **PREVIEW**
+### 10.1 Scan result — **PREVIEW**
 
 **What it is:** the pasted scan the cleanup preview reads.
 
@@ -960,7 +1049,7 @@ the save is unverified; that item is **blocked**, never actioned.
 
 **If you skip it:** the preview has nothing to classify.
 
-### 9.2 Preview affected items / Clear preview — **PREVIEW**
+### 10.2 Preview affected items / Clear preview — **PREVIEW**
 
 **What it is:** the classifier.
 
@@ -973,7 +1062,7 @@ cannot prove.
 
 **If you skip it:** you cannot see what would be at risk.
 
-### 9.3 Rules — **NOT WIRED**
+### 10.3 Rules — **NOT WIRED**
 
 **What it is:** five retention choices — **All collected**, **First 25**,
 **Past week**, **Confirmed dead**, **Live media only** — plus a **Retention
@@ -985,7 +1074,7 @@ window (days)** field.
 
 **If you rely on them:** you will think a rule is applied when it is not.
 
-### 9.4 Unlike / Unbookmark — **DISABLED here; live during harvest**
+### 10.4 Unlike / Unbookmark — **DISABLED here; live during harvest**
 
 **What it is:** the execution buttons.
 
@@ -999,9 +1088,9 @@ Cleanup here remains Stage 8 of the rebuild plan.
 
 ---
 
-## 10. Settings
+## 11. Settings
 
-### 10.1 Download diagnostics — **LIVE**
+### 11.1 Download diagnostics — **LIVE**
 
 **What it is:** a support file with no private values.
 
@@ -1015,7 +1104,7 @@ report.
 
 **If you skip it:** a problem is harder to diagnose remotely.
 
-### 10.2 Stats - **LIVE**
+### 11.2 Stats — **LIVE**
 
 **What it is:** six readouts: **Version**, **Channel**, **Storage keys**,
 **Dry run**, **Active profile**, **Timezone**.
@@ -1026,7 +1115,7 @@ report.
 
 **If you skip it:** you may report the wrong version.
 
-### 10.3 Recent activity - **LIVE**
+### 11.3 Recent activity — **LIVE**
 
 **What it is:** a local audit log of dashboard changes.
 
@@ -1039,7 +1128,7 @@ touching profiles, plans or the Library.
 
 **If you skip it:** you cannot tell what changed between two attempts.
 
-### 10.4 Backup and restore - **LIVE**
+### 11.4 Backup and restore — **LIVE**
 
 **What it is:** a portable copy of the locally stored data.
 
@@ -1056,7 +1145,7 @@ paste a backup and click **Restore backup**.
 
 **If you skip it:** a browser-profile reset loses your profiles and plans.
 
-### 10.5 About this build - **LIVE text**
+### 11.5 About this build — **LIVE text**
 
 **What it is:** a short statement of what this build is.
 
@@ -1071,7 +1160,7 @@ rebuild.
 
 ---
 
-## 11. What is local and what touches X
+## 12. What is local and what touches X
 
 | Operation | Local only | Touches X |
 |---|---|---|
@@ -1100,7 +1189,7 @@ It does not store credentials, and it does not run while the browser is closed.
 
 ---
 
-## 12. Known limits and rough edges
+## 13. Known limits and rough edges
 
 - **Plan preview is paper.** Building or shuffling a preview never reaches X.
   Only **Schedule all** (one slot per page load), **Schedule live** and **Post
@@ -1144,7 +1233,7 @@ It does not store credentials, and it does not run while the browser is closed.
 
 ---
 
-## 13. Where each original feature stands
+## 14. Where each original feature stands
 
 This is the short version. The full staging, risks and live checks are in
 [`REBUILD-PLAN.md`](REBUILD-PLAN.md).
@@ -1166,8 +1255,8 @@ This is the short version. The full staging, risks and live checks are in
 | Like/save/unbookmark from current position, no cap, stop | **Built + verified live 2026-12-07** (`LIVE-CHECK-LIKE-RESULT.md`): like, save, unlike/unbookmark from the open page (incl. Home), Next-N and Stop | 9 (done) |
 | Community posting and scheduling | Collections + sessions + spread planner built and verified in the dashboard 2026-12-19; **live posting blocked** (X refused join for the test account, `LIVE-CHECK-COMMUNITIES-PROBE.md`) | 10 (planner done, live blocked) |
 | Analytics | Not built | 11 |
-| Client-account proxy | Not built | 12 |
-| DM reply bot | Not built | 13 |
+| Client-account proxy | **Built + guard verified live 2026-12-20** (`LIVE-CHECK-PROXY.md`): optional proxy per profile, browser-proxy mismatch guard before every live action, per-brand launcher; matching fixed rule live pending | 12 (done) |
+| DM reply bot | **Local built + verified in the dashboard 2026-12-20**: rules, limits, dry run, replied log (`LIVE-CHECK-DM-BOT.md`); live inbox scanning/sending pending a second account | 13 (partial) |
 | Mobile userscript parity | Legacy userscript only | 14 |
 
 Nothing in this table is dropped. Deferred items keep their stage and reason.
