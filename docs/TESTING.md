@@ -236,6 +236,24 @@ An automated axe pass is not an accessibility audit: it cannot judge reading
 order, wording or whether a flow makes sense. It only proves the rules axe can
 evaluate did not fire.
 
+## Test content rules (live posts and DMs)
+
+Live checks run on the owner's real accounts, so anything the scheduler
+publishes is public and permanent. Owner instruction, 2026-12-20, after a test
+post read as suspicious:
+
+- **Write a normal post.** Plain, boring, plausible content that fits the
+  account. No "test", "check", "bot", "scheduler", "automation", "ban", jokes
+  about detection, or anything that looks odd to a person scrolling past.
+- **Never invent a strange caption for convenience.** If the check needs
+  unusual text, **ask the owner first** and wait for the wording.
+- Prefer a neutral one-liner or an existing Library item whose text is already
+  ordinary.
+- Record the exact text used in the live-check doc, so the public trail is
+  auditable.
+- The same rule applies to DM replies: short, polite, normal, and identified as
+  automated where the feature requires it.
+
 ## What these tests do not cover
 
 - Live X behaviour, rate limits or account-visible content.

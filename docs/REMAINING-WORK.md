@@ -1,14 +1,20 @@
-# Remaining work — audited 2026-12-19
+# Remaining work — audited 2026-12-20
 
 This is the complete list of what is **not finished**, taken from the shipped
-build (`main`, manifest `0.18.2`, 818 tests) and the staged plan in
+build (`main`, manifest `0.18.2`, 838 tests) and the staged plan in
 `REBUILD-PLAN.md`. Each item says what is missing, the steps to finish it, how
 it will be proven, and what blocks it.
 
 Status legend: **NOT STARTED**, **PARTIAL**, **CODE DONE / LIVE PENDING**.
-Last audit: 2026-12-19.
+Last audit: 2026-12-20.
 
 Priority order is the owner's: Communities → proxy → DM bot, then the rest.
+
+**Live-testing pause (2026-12-20):** the owner's test account `@winniegoonx`
+was suspended, so **no new live X checks** run until a replacement account is
+supplied. Work continues on code, tests, docs and local dry-runs only. The
+proxy guard was already live-verified before the suspension
+(`LIVE-CHECK-PROXY.md`).
 
 ---
 
@@ -56,31 +62,42 @@ schedule community posts (2026), which must be re-probed, not assumed.
 
 ---
 
-## 2. Per-brand proxy — Stage 12 — NOT STARTED
+## 2. Per-brand proxy — Stage 12 — DONE (guard verified live 2026-12-20)
 
 Chrome cannot proxy per tab; the working model (owner decision) is **one
 Chrome instance per brand**, each with its own `--user-data-dir` and
-`--proxy-server`. Queuebird must configure, display and verify that.
+`--proxy-server`. Queuebird configures, displays and verifies that.
 
-**Steps**
+**Delivered**
 
 1. `core/profiles.js`: optional `proxy` field `{ type: "http"|"socks5",
-   host, port }`, validated (host shape, port 1–65535, no credentials).
-2. Accounts workspace: proxy inputs, only enabled for client/brand profiles;
-   validation message; "direct / proxied" indicator in the status strip.
-3. Extension: read the browser's effective proxy (`chrome.proxy.settings.get`,
-   needs the `proxy` permission) and **refuse live runs when the active proxy
-   does not match the profile's configured proxy** (reason
-   `proxy-mismatch`) — this is the honest guard, because the extension cannot
-   change the browser proxy per account.
-4. Launcher helper `scripts/brand-launcher.js` + docs: creates one shortcut per
-   brand (`--user-data-dir=... --proxy-server=...`), prints the exact command.
-5. Bypass list for GitHub/Copilot hosts documented (matches `opencode` setup).
-6. Tests for validation + mismatch guard; docs; live check of the mismatch
-   refusal in a harness instance (proxy set vs. not set).
+   host, port }`, validated (host shape, port 1–65535, no credentials,
+   unknown keys refused). Deliberately outside `PROFILE_FIELDS`, so profile
+   books written before this change still read.
+2. Accounts workspace: **Proxy** select, **Proxy host**, **Proxy port**, an
+   explanatory note, and two status rows — **Proxy** (configured) and
+   **Browser proxy** (what Chrome reports).
+3. `core/proxy.js` + `extension/dashboard/live.js`: reads
+   `chrome.proxy.settings.get({})` (cached, refreshed on dashboard refresh and
+   on `chrome.proxy.settings.onChange`) and gates **Post Now, Schedule all,
+   Publish live, like/save runs, harvest and source harvest** with
+   `proxy-match` / `no-proxy-required` allow and `proxy-mismatch`,
+   `proxy-unverified`, `proxy-unknown`, `proxy-unsupported` refuse.
+4. `scripts/brand-launcher.js`: prints (or `--write`s) the per-brand
+   `"chrome" --user-data-dir="…" --proxy-server="type://host:port"` command.
+5. `tests/proxy.test.js` (10) + `tests/profiles-proxy.test.js` (6) +
+   `tests/brand-launcher.test.js` (4); manifest test allow-list updated with
+   the reason for the new `proxy` permission.
+6. Live check 2026-12-20 (`docs/LIVE-CHECK-PROXY.md`): proxy saved and rendered;
+   bad host refused; **Post Now and harvest refused** with a proxy configured
+   while Chrome reported `system`; proxy cleared to **Direct** → one real post
+   published (`1 of 1 posted.`, audit `statusId 2129691368406524297`).
 
-**Blocked by:** nothing. **Risk:** MV3 `chrome.proxy` is per-profile, so the
-guard is the only truthful enforcement.
+**Still open:** live allow path inside a real `--proxy-server` instance
+(needs a working proxy and a second brand window) — unit-tested only.
+
+**Risk, accepted:** MV3 `chrome.proxy` is per-profile, so the guard is the only
+truthful enforcement; proxy credentials are unsupported by design.
 
 ---
 
@@ -240,7 +257,13 @@ auto-update URL, live check on Firefox Android / Kiwi.
 
 - Evidence is the only completion mark: test output, live URL/id, or a
   recorded browser observation.
-- `npm run verify` green before every commit (baseline **800**).
+- `npm run verify` green before every commit (baseline **838**).
 - Never print credentials, cookies or tokens.
+- **Test captions must look like normal posts** — plain, boring, plausible
+  content for the account, no jokes about automation, bans, bans-adjacent
+  words, "test", "check", "bot", "scheduler", or anything that reads as
+  suspicious if a human or a reviewer sees it on the timeline. If a test needs
+  unusual text, **ask the owner first**. Posting is done by the owner's own
+  scheduler on a real account, so the text is public and permanent.
 - A live check that cannot be run is recorded as "live pending", never as
   "done".

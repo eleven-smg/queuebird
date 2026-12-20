@@ -285,6 +285,52 @@ the Library, captions or the activity log.
 
 **If you skip it:** you have no portable copy of the profile book.
 
+### 3.11 Brand proxy (one browser per brand) — **LIVE (guard verified on X 2026-12-20)**
+
+**What it is:** an optional proxy record on each profile, plus a check that
+refuses to touch X when the browser you are using is not on that proxy.
+
+**Why it is built this way:** Chrome cannot give a different proxy to one tab
+or to one extension profile. The honest model is **one Chrome window per
+brand**: its own `--user-data-dir` (own logins, own Queuebird data) and its own
+`--proxy-server`. Queuebird cannot change that setting for you, so instead it
+**reads** the browser's proxy and refuses live actions that would leave
+through the wrong exit.
+
+**How to use it:**
+
+1. Make the brand's window. Run
+   `node scripts/brand-launcher.js --name "Acme" --proxy http=proxy.example.com:8080 --dir "C:\qb-brands\acme"`
+   and paste the printed line into the Run box, or add `--write` to get a
+   double-clickable `Brand-Acme.cmd`. Omit `--proxy` for a direct connection.
+2. In **that** window install Queuebird (`chrome://extensions` → Load unpacked
+   → the `extension` folder) and sign in to the brand's X account.
+3. Accounts → select the brand profile → **Proxy** = HTTP or SOCKS5, **Proxy
+   host** = hostname or IP (no `http://`, no `user:pass@`), **Proxy port** =
+   1–65535 → **Save profile**.
+4. The Accounts card shows two rows: **Proxy** (what you configured: `direct`
+   or `http proxy.example.com:8080`) and **Browser proxy** (what Chrome
+   actually reports: `system`, `direct`, or the fixed rule).
+
+**When it refuses** (a note appears and the button does nothing):
+
+| Note | Meaning | Fix |
+| --- | --- | --- |
+| *The browser's proxy could not be proven for this profile…* | Profile has a proxy, but Chrome reports `system`, `auto_detect`, `pac_script`, or a rule it cannot read | Launch that brand's window with `--proxy-server` (step 1) and reload the dashboard |
+| *This browser is not on the proxy set for @handle…* | Chrome is on a different proxy (or direct) than the profile says | Use the brand's own window, or correct the profile |
+| *This build cannot read the browser's proxy…* | The `proxy` permission is missing (old build) | Reload the unpacked extension |
+
+A profile with **no proxy** always runs: no proxy means no promise to verify.
+
+**Limits:** proxy username/password is deliberately unsupported and never
+stored (use an IP-allowlisted proxy). The guard checks the browser setting, not
+the exit IP — a proxy that is configured but dead will still be allowed
+through the check and then fail at X itself. Install prompt now includes a
+proxy-settings warning because of the `proxy` permission.
+
+**If you skip it:** every brand shares one IP, which is exactly the setup that
+gets accounts linked.
+
 ---
 
 ## 4. Sources

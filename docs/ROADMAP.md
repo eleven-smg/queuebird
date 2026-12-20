@@ -62,7 +62,7 @@ Each phase ends with a tagged release candidate and a green CI run.
 
 ### Status board (audited 2026-12-19)
 
-Evidence is the only mark. `npm run verify` (check + 818 tests + build:check)
+Evidence is the only mark. `npm run verify` (check + 838 tests + build:check)
 is green on `main`; CI runs on `main` are green. The detailed remaining list
 is in [`REMAINING-WORK.md`](REMAINING-WORK.md); progress notes are in
 [`PROGRESS-2026-12-19.md`](PROGRESS-2026-12-19.md).
@@ -70,7 +70,7 @@ is in [`REMAINING-WORK.md`](REMAINING-WORK.md); progress notes are in
 | # | Phase | Status | Evidence / gap |
 |---|---|---|---|
 | M0 | Foundation | **DONE** | CI required on `main`; `npm test` green; backlog mapped |
-| M1 | Core engine | **DONE** | 27 pure `core/` modules, unit-tested, zero DOM globals |
+| M1 | Core engine | **DONE** | 28 pure `core/` modules, unit-tested, zero DOM globals |
 | M2 | Accounts & warm-up | **DONE** | identity guard + `core/ratelimit` caps tested |
 | M3 | Dashboard | **DONE** | eight workspaces, no `prompt()` |
 | M4 | Sources & Library | **PARTIAL** | harvest + resume + saved-account walk + harvest cleanup boxes verified live (`LIVE-CHECK-HARVEST-RESULT.md`, `LIVE-CHECK-WALK.md`, `LIVE-CHECK-HARVEST-CLEANUP.md`); wrapper→original resolution not built |
@@ -88,7 +88,7 @@ Remaining staged features (from `REMAINING-WORK.md`):
 | 9 | Wrapper → original resolution | **NOT STARTED** | `core/wrapper.js` exists, adapters do not call it |
 | 10 | Communities scheduling | **PARTIAL — live blocked** | collections, session map, spread planner built and verified in the built dashboard 2026-12-19 (`LIVE-CHECK-COMMUNITIES.md`); live probe 2026-12-19: X refuses Join for the test account ("account state is not valid"), composer refused to non-members, `/compose/post` has no community selector (`LIVE-CHECK-COMMUNITIES-PROBE.md`); live posting buttons disabled until a member account is available |
 | 11 | Analytics | **NOT STARTED** | — |
-| 12 | Per-brand proxy | **NOT STARTED** | model chosen: one Chrome profile per brand (`--user-data-dir` + `--proxy-server`), extension verifies `chrome.proxy` and refuses on mismatch |
+| 12 | Per-brand proxy | **DONE (guard verified live 2026-12-20)** | optional `{type,host,port}` on each profile; `core/proxy.js` decision table; live guard reads `chrome.proxy.settings` and refuses `proxy-mismatch` / `proxy-unverified` / `proxy-unknown` / `proxy-unsupported` before every live action; Post Now + harvest refused live with a proxy configured, then one real post went through on `direct`; `scripts/brand-launcher.js` prints the per-brand `--user-data-dir` + `--proxy-server` command (`docs/LIVE-CHECK-PROXY.md`). Not verified live: a provably matching fixed rule (needs a real proxy instance); credentials deliberately unsupported |
 | 13 | DM reply bot | **NOT STARTED** | reply-only to incoming DMs, never first contact, identified as automated |
 | 14 | Mobile userscript parity | **NOT STARTED** | legacy userscript only |
 
