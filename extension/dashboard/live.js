@@ -28,6 +28,8 @@
   var dmModel = globalThis.QueuebirdDMBotModel;
   var dmRulesCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['dm-rules'];
   var dmReplyCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['dm-reply'];
+  var analyticsModel = globalThis.QueuebirdAnalyticsModel;
+  var analyticsCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['analytics'];
   var proxyCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['proxy'];
   var sourceList = globalThis.QueuebirdCore && globalThis.QueuebirdCore['source-list'];
   if (!messages || !model) return;
@@ -44,6 +46,8 @@
   var dmEditingId = null;
   var dmLimitsHandle = null;
   var lastDMPlan = null;
+  var analyticsThresholdHandle = null;
+  var analyticsNoteHandle = null;
   var lastAccountsState = null;
   var lastLibraryState = null;
   var libraryFilter = { availability: 'all', media: 'all', used: 'all', query: '' };
@@ -3712,6 +3716,7 @@
         renderCommunities(snapshot, accountsState);
         renderLibraryWorkspace(snapshot, accountsState);
         renderDM(snapshot, accountsState);
+        renderAnalytics(snapshot, accountsState);
         renderSettings(snapshot, accountsState);
         renderGuardrails();
         renderAudit(snapshot);
@@ -5239,6 +5244,420 @@
     if (logClear) logClear.addEventListener('click', onDMLogClear);
   }
 
+  // ---------------------------------------------------------------------
+  // Analytics workspace (own posts: best posts, heatmap, CSV)
+  // ---------------------------------------------------------------------
+
+  var ANALYTICS_REASONS = {
+    'corrupt-analytics': 'The saved analytics record is not valid; it was left untouched.',
+    'no-core': 'The analytics core is missing; rebuild and reload the extension.',
+    'invalid-json': 'That is not valid JSON.',
+    'empty-scan': 'The scan is empty.',
+    'invalid-posts': 'Every post needs an id, at (ms), likes, reposts and replies (whole numbers, 0 or more); views and media are optional.',
+    'invalid-threshold': 'Threshold must be a whole number from 0 to 1000000000.',
+    'invalid-options': 'The report could not be built with those options.',
+    'invalid-post': 'A post in the scan is malformed.',
+    'too-many-posts': 'Too many posts in one scan (maximum 5000).',
+  };
+
+  function analyticsReasonText(reason) {
+    return ANALYTICS_REASONS[reason] || 'Not saved: ' + reason + '.';
+  }
+
+  function analyticsKeyFor(profile) {
+    if (!analyticsModel || !profile) return null;
+    return analyticsModel.storeKey(profile.handle);
+  }
+
+  function readAnalytics(profile) {
+    var key = analyticsKeyFor(profile);
+    if (!key) {
+      return Promise.resolve({ ok: false, reason: 'invalid-options', state: null, revision: 0, missing: true });
+    }
+    return send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+      var missing = !record || record.reason === 'missing';
+      var revision = record && record.ok === true ? record.revision : 0;
+      if (!missing && (!record || record.ok !== true)) {
+        return { ok: false, reason: 'corrupt-analytics', state: null, revision: 0, missing: false };
+      }
+      var value = record && record.ok === true ? record.value : null;
+      var parsed = analyticsModel.readState(value, profile.handle);
+      if (!parsed.ok) {
+        return { ok: false, reason: parsed.reason, state: null, revision: revision, missing: missing };
+      }
+      return { ok: true, state: parsed.state, reason: parsed.reason, revision: revision, missing: missing };
+    });
+  }
+
+  function writeAnalytics(profile, state, revision) {
+    var key = analyticsKeyFor(profile);
+    if (!key) return Promise.resolve(null);
+    return send({ type: messages.TYPES.WRITE, key: key, value: state, expectedRevision: revision });
+  }
+
+  function padAnalyticsHour(value) {
+    return value < 10 ? '0' + value : String(value);
+  }
+
+  function renderAnalyticsBest(report) {
+    var body = document.querySelector('[data-analytics-best-rows]');
+    var badge = document.querySelector('[data-analytics-best-badge]');
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+    var rows = report && report.ok ? report.best : [];
+    var total = report && report.ok ? report.summary.count : 0;
+    if (badge) badge.textContent = report && report.ok ? rows.length + ' of ' + total : 'not run';
+    if (!report || !report.ok || total === 0) {
+      var empty = document.createElement('tr');
+      var cell = document.createElement('td');
+      cell.colSpan = 7;
+      cell.textContent = 'Build a report to see the best posts.';
+      empty.appendChild(cell);
+      body.appendChild(empty);
+      return;
+    }
+    if (rows.length === 0) {
+      var none = document.createElement('tr');
+      var noneCell = document.createElement('td');
+      noneCell.colSpan = 7;
+      noneCell.textContent = 'No post has at least ' + report.threshold + ' likes.';
+      none.appendChild(noneCell);
+      body.appendChild(none);
+      return;
+    }
+    rows.forEach(function (post) {
+      var tr = document.createElement('tr');
+      var when = document.createElement('td');
+      when.textContent = new Date(post.at).toLocaleString();
+      tr.appendChild(when);
+      var id = document.createElement('td');
+      id.textContent = '#' + post.id + (post.media && post.media !== 'none' ? ' (' + post.media + ')' : '');
+      tr.appendChild(id);
+      ['likes', 'reposts', 'replies'].forEach(function (field) {
+        var td = document.createElement('td');
+        td.textContent = String(post[field]);
+        tr.appendChild(td);
+      });
+      var views = document.createElement('td');
+      views.textContent = post.views === null ? '-' : String(post.views);
+      tr.appendChild(views);
+      var engagement = document.createElement('td');
+      engagement.textContent = analyticsCore
+        ? String(analyticsCore.engagement(post))
+        : String(post.likes + post.reposts + post.replies);
+      tr.appendChild(engagement);
+      body.appendChild(tr);
+    });
+  }
+
+  function renderAnalyticsHeatmap(report) {
+    var head = document.querySelector('[data-analytics-heatmap-head]');
+    var body = document.querySelector('[data-analytics-heatmap]');
+    var zone = document.querySelector('[data-analytics-zone]');
+    if (zone) {
+      zone.textContent = report && report.ok
+        ? report.offsetLabel + (report.resolvedZone ? '' : ' (unknown zone)')
+        : 'UTC';
+    }
+    if (!head || !body) return;
+    while (head.firstChild) head.removeChild(head.firstChild);
+    while (body.firstChild) body.removeChild(body.firstChild);
+    var headRow = document.createElement('tr');
+    var corner = document.createElement('th');
+    corner.setAttribute('scope', 'col');
+    corner.textContent = 'Day';
+    headRow.appendChild(corner);
+    for (var hour = 0; hour < 24; hour += 1) {
+      var th = document.createElement('th');
+      th.setAttribute('scope', 'col');
+      th.textContent = padAnalyticsHour(hour);
+      headRow.appendChild(th);
+    }
+    head.appendChild(headRow);
+    var names = analyticsCore
+      ? analyticsCore.DAY_NAMES
+      : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    var grid = report && report.ok ? report.heatmap.grid : null;
+    var max = report && report.ok ? report.heatmap.max : 0;
+    for (var day = 0; day < 7; day += 1) {
+      var tr = document.createElement('tr');
+      var label = document.createElement('th');
+      label.setAttribute('scope', 'row');
+      label.textContent = names[day];
+      tr.appendChild(label);
+      for (var h = 0; h < 24; h += 1) {
+        var td = document.createElement('td');
+        var cell = grid ? grid[day][h] : null;
+        if (cell && cell.count > 0) {
+          td.textContent = String(Math.round(cell.avg));
+          td.title =
+            names[day] + ' ' + padAnalyticsHour(h) + ':00 - avg ' + (Math.round(cell.avg * 10) / 10) +
+            ' from ' + cell.count + ' post' + (cell.count === 1 ? '' : 's');
+          td.setAttribute('data-count', String(cell.count));
+          td.setAttribute('data-avg', String(Math.round(cell.avg * 10) / 10));
+          var strength = max > 0 ? Math.max(0.08, Math.min(1, cell.avg / max)) : 0;
+          td.style.backgroundColor = 'rgba(29, 155, 240, ' + (0.08 + 0.5 * strength).toFixed(2) + ')';
+        } else {
+          td.textContent = '';
+          td.title = (names[day] || '') + ' ' + padAnalyticsHour(h) + ':00 - no posts';
+        }
+        tr.appendChild(td);
+      }
+      body.appendChild(tr);
+    }
+  }
+
+  function renderAnalyticsTimes(report) {
+    var body = document.querySelector('[data-analytics-times-rows]');
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+    var times = report && report.ok ? report.bestTimes : [];
+    if (times.length === 0) {
+      var empty = document.createElement('tr');
+      var cell = document.createElement('td');
+      cell.colSpan = 4;
+      cell.textContent = 'Build a report to see the best posting times.';
+      empty.appendChild(cell);
+      body.appendChild(empty);
+      return;
+    }
+    times.forEach(function (slot) {
+      var tr = document.createElement('tr');
+      var day = document.createElement('td');
+      day.textContent = slot.dayName;
+      tr.appendChild(day);
+      var hour = document.createElement('td');
+      hour.textContent = padAnalyticsHour(slot.hour) + ':00';
+      tr.appendChild(hour);
+      var avg = document.createElement('td');
+      avg.textContent = String(Math.round(slot.avg * 10) / 10);
+      tr.appendChild(avg);
+      var count = document.createElement('td');
+      count.textContent = String(slot.count);
+      tr.appendChild(count);
+      body.appendChild(tr);
+    });
+  }
+
+  function renderAnalyticsStats(report) {
+    var set = function (name, value) {
+      setText('[data-analytics="' + name + '"]', value);
+    };
+    if (!report || !report.ok) {
+      set('count', '-');
+      set('engagement', '-');
+      set('avg', '-');
+      set('views', '-');
+      return;
+    }
+    var s = report.summary;
+    set('count', String(s.count));
+    set('engagement', String(s.likes + s.reposts + s.replies));
+    set('avg', String(Math.round(s.avgEngagement * 10) / 10));
+    set('views', s.viewsKnown ? String(s.views) : s.count > 0 ? 'not in scan' : '-');
+  }
+
+  function renderAnalytics(snapshot, accountsState) {
+    if (!analyticsModel) return;
+    var active = accountsState && accountsState.active ? accountsState.active : null;
+    var placeholder = function (text) {
+      renderAnalyticsStats(null);
+      renderAnalyticsBest(null);
+      renderAnalyticsHeatmap(null);
+      renderAnalyticsTimes(null);
+      setText('[data-analytics-saved]', 'not saved');
+      setText('#analytics-note', text);
+    };
+    if (!active) {
+      placeholder('Choose a profile first.');
+      return;
+    }
+    var key = analyticsKeyFor(active);
+    var entry = key && snapshot && snapshot.entries ? snapshot.entries[key] : null;
+    var value = entry && Object.prototype.hasOwnProperty.call(entry, 'value') ? entry.value : null;
+    var parsed = entry
+      ? analyticsModel.readState(value, active.handle)
+      : { ok: true, state: analyticsModel.emptyState(active.handle), reason: 'empty' };
+    if (!parsed.ok) {
+      placeholder(analyticsReasonText(parsed.reason));
+      setText('[data-analytics-saved]', 'corrupt');
+      return;
+    }
+    var state = parsed.state;
+    var thresholdInput = document.querySelector('[data-analytics-threshold]');
+    if (thresholdInput && analyticsThresholdHandle !== active.handle) {
+      analyticsThresholdHandle = active.handle;
+      thresholdInput.value = String(state.threshold);
+    }
+    var report = analyticsModel.buildReport(state, {
+      threshold: state.threshold,
+      timeZone: active.timezone,
+    });
+    setText('[data-analytics-saved]', state.savedAt ? 'saved' : 'not saved');
+    if (!report.ok) {
+      placeholder(analyticsReasonText(report.reason));
+      return;
+    }
+    renderAnalyticsStats(report);
+    renderAnalyticsBest(report);
+    renderAnalyticsHeatmap(report);
+    renderAnalyticsTimes(report);
+    if (state.posts.length === 0) {
+      analyticsNoteHandle = active.handle;
+      setText('#analytics-note', 'Paste a scan above and click Build report.');
+    } else if (analyticsNoteHandle !== active.handle) {
+      analyticsNoteHandle = active.handle;
+      setText(
+        '#analytics-note',
+        'Report from ' + state.posts.length + ' saved post' + (state.posts.length === 1 ? '' : 's') +
+          '; threshold ' + state.threshold + ' likes.'
+      );
+    }
+  }
+
+  function readAnalyticsThresholdInput() {
+    var input = document.querySelector('[data-analytics-threshold]');
+    return analyticsModel.readThreshold(input ? input.value : '');
+  }
+
+  function onAnalyticsBuild() {
+    if (!analyticsModel) return;
+    var threshold = readAnalyticsThresholdInput();
+    if (!threshold.ok) {
+      setText('#analytics-note', analyticsReasonText(threshold.reason));
+      return;
+    }
+    var scanInput = document.querySelector('[data-analytics-scan]');
+    var text = scanInput ? scanInput.value.trim() : '';
+    var pasted = null;
+    if (text.length > 0) {
+      var parsedScan = analyticsModel.parseScan(text);
+      if (!parsedScan.ok) {
+        setText('#analytics-note', analyticsReasonText(parsedScan.reason));
+        return;
+      }
+      pasted = parsedScan.posts;
+    }
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setText('#analytics-note', 'Choose a profile first.');
+        return;
+      }
+      readAnalytics(profile).then(function (current) {
+        if (!current.ok) {
+          setText('#analytics-note', analyticsReasonText(current.reason));
+          return;
+        }
+        var posts = pasted !== null ? pasted : current.state.posts;
+        if (posts.length === 0) {
+          setText('#analytics-note', 'Paste a scan above first.');
+          return;
+        }
+        var next = {
+          version: 1,
+          handle: current.state.handle,
+          savedAt: Date.now(),
+          threshold: threshold.value,
+          posts: posts,
+        };
+        writeAnalytics(profile, next, current.revision).then(function (saved) {
+          if (saved && saved.ok === true) {
+            setText(
+              '#analytics-note',
+              'Saved ' + posts.length + ' post' + (posts.length === 1 ? '' : 's') + '; report updated below.'
+            );
+            recordAudit('analytics-built', 'info', 'Analytics report built', {
+              handle: profile.handle,
+              posts: posts.length,
+            });
+            refresh();
+          } else {
+            setText('#analytics-note', 'Not saved: ' + ((saved && saved.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function onAnalyticsApply() {
+    if (!analyticsModel) return;
+    var threshold = readAnalyticsThresholdInput();
+    if (!threshold.ok) {
+      setText('#analytics-note', analyticsReasonText(threshold.reason));
+      return;
+    }
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setText('#analytics-note', 'Choose a profile first.');
+        return;
+      }
+      readAnalytics(profile).then(function (current) {
+        if (!current.ok) {
+          setText('#analytics-note', analyticsReasonText(current.reason));
+          return;
+        }
+        var next = {
+          version: 1,
+          handle: current.state.handle,
+          savedAt: current.state.savedAt,
+          threshold: threshold.value,
+          posts: current.state.posts,
+        };
+        writeAnalytics(profile, next, current.revision).then(function (saved) {
+          if (saved && saved.ok === true) {
+            setText('#analytics-note', 'Threshold set to ' + threshold.value + ' likes.');
+            refresh();
+          } else {
+            setText('#analytics-note', 'Not saved: ' + ((saved && saved.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function onAnalyticsCsv() {
+    if (!analyticsModel) return;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setText('#analytics-note', 'Choose a profile first.');
+        return;
+      }
+      readAnalytics(profile).then(function (current) {
+        if (!current.ok) {
+          setText('#analytics-note', analyticsReasonText(current.reason));
+          return;
+        }
+        var report = analyticsModel.buildReport(current.state, {
+          threshold: current.state.threshold,
+          timeZone: profile.timezone,
+        });
+        if (!report.ok) {
+          setText('#analytics-note', analyticsReasonText(report.reason));
+          return;
+        }
+        if (report.csvRows === 0) {
+          setText('#analytics-note', 'No posts saved yet; build a report first.');
+          return;
+        }
+        download('queuebird-analytics-' + profile.handle + '.csv', report.csv, 'text/csv;charset=utf-8');
+        setText(
+          '#analytics-note',
+          'Exported ' + report.csvRows + ' post' + (report.csvRows === 1 ? '' : 's') + ' to CSV.'
+        );
+      });
+    });
+  }
+
+  function bindAnalytics() {
+    if (!analyticsModel) return;
+    var build = document.querySelector('[data-analytics-build]');
+    if (build) build.addEventListener('click', onAnalyticsBuild);
+    var apply = document.querySelector('[data-analytics-apply]');
+    if (apply) apply.addEventListener('click', onAnalyticsApply);
+    var csvButton = document.querySelector('[data-analytics-csv]');
+    if (csvButton) csvButton.addEventListener('click', onAnalyticsCsv);
+  }
+
   function bindAccounts() {
     var addForm = document.querySelector('[data-profile-add]');
     if (addForm) addForm.addEventListener('submit', onAdd);
@@ -5304,6 +5723,7 @@
     bindLibrary();
     bindCommunities();
     bindDM();
+    bindAnalytics();
     bindProxyWatcher();
     refresh();
     try {

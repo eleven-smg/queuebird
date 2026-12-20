@@ -38,7 +38,7 @@ limits and the audit log. Separate tools would duplicate all of it and drift.
 We split the **code** into modules and the **UI** into workspaces, not the
 **product** into apps.
 
-## Dashboard: nine workspaces
+## Dashboard: ten workspaces
 
 | Workspace | Primary action | Advanced (collapsed) |
 |---|---|---|
@@ -49,6 +49,7 @@ We split the **code** into modules and the **UI** into workspaces, not the
 | Publish | Start a dry run | Live mode, community posting, stop conditions |
 | Communities | Build community plan | Collections, session map, live posting (blocked) |
 | DM Bot | Save a reply rule | Limits, dry run, replied log, live inbox (disabled until verified) |
+| Analytics | Build report | Profile fetch (disabled until verified), best posts, heatmap, CSV |
 | Cleanup | Scan | Unlike, unbookmark, delete rules, retention |
 | Settings | Toggle dry-run | Timezone, import/export, diagnostics, logs |
 
@@ -61,22 +62,22 @@ panel, never a native `prompt()`.
 
 Each phase ends with a tagged release candidate and a green CI run.
 
-### Status board (audited 2026-12-19)
+### Status board (audited 2026-12-20)
 
-Evidence is the only mark. `npm run verify` (check + 869 tests + build:check)
+Evidence is the only mark. `npm run verify` (check + 888 tests + build:check)
 is green on `main`; CI runs on `main` are green. The detailed remaining list
 is in [`REMAINING-WORK.md`](REMAINING-WORK.md); progress notes are in
-[`PROGRESS-2026-12-19.md`](PROGRESS-2026-12-19.md).
+[`PROGRESS-2026-12-20.md`](PROGRESS-2026-12-20.md).
 
 | # | Phase | Status | Evidence / gap |
 |---|---|---|---|
 | M0 | Foundation | **DONE** | CI required on `main`; `npm test` green; backlog mapped |
-| M1 | Core engine | **DONE** | 30 pure `core/` modules, unit-tested, zero DOM globals |
+| M1 | Core engine | **DONE** | 31 pure `core/` modules, unit-tested, zero DOM globals |
 | M2 | Accounts & warm-up | **DONE** | identity guard + `core/ratelimit` caps tested |
-| M3 | Dashboard | **DONE** | nine workspaces, no `prompt()` |
+| M3 | Dashboard | **DONE** | ten workspaces, no `prompt()` |
 | M4 | Sources & Library | **PARTIAL** | harvest + resume + saved-account walk + harvest cleanup boxes verified live (`LIVE-CHECK-HARVEST-RESULT.md`, `LIVE-CHECK-WALK.md`, `LIVE-CHECK-HARVEST-CLEANUP.md`); wrapper→original resolution not built |
 | M5 | Plan & Publish | **MOSTLY DONE** | Schedule live proven on X 2026-12-04; **Post Now verified live 2026-12-18** (`LIVE-CHECK-POSTNOW-RESULT.md`); **Schedule all batch handoff built + verified live 2026-12-18** (`LIVE-CHECK-SCHEDULE-ALL.md`) |
-| M6 | Cleanup & Insights | **PARTIAL** | unlike/unbookmark **during harvest** built + verified live 2026-12-18; like/save from the open page verified live 2026-12-07; Cleanup workspace still preview-only; analytics not built |
+| M6 | Cleanup & Insights | **PARTIAL** | unlike/unbookmark **during harvest** built + verified live 2026-12-18; like/save from the open page verified live 2026-12-07; Cleanup workspace still preview-only; Analytics local workspace built + verified 2026-12-20 (pasted scan, best posts, heatmap, CSV), profile fetch live pending |
 | M7 | Release hardening | **PARTIAL** | packaging + preview channel CI green; auto-update, migration, legacy deprecation not built |
 
 Remaining staged features (from `REMAINING-WORK.md`):
@@ -88,7 +89,7 @@ Remaining staged features (from `REMAINING-WORK.md`):
 | 8 | Cleanup workspace execution | **PARTIAL** | harvest-time cleanup live-proven; standalone workspace preview-only |
 | 9 | Wrapper → original resolution | **NOT STARTED** | `core/wrapper.js` exists, adapters do not call it |
 | 10 | Communities scheduling | **PARTIAL — live blocked** | collections, session map, spread planner built and verified in the built dashboard 2026-12-19 (`LIVE-CHECK-COMMUNITIES.md`); live probe 2026-12-19: X refuses Join for the test account ("account state is not valid"), composer refused to non-members, `/compose/post` has no community selector (`LIVE-CHECK-COMMUNITIES-PROBE.md`); live posting buttons disabled until a member account is available |
-| 11 | Analytics | **NOT STARTED** | — |
+| 11 | Analytics | **PARTIAL — local done, live fetch pending** | `core/analytics.js` + `extension/dashboard/analytics-model.js` + **Analytics** workspace (pasted scan, best posts with threshold, day×hour heatmap in the profile timezone, CSV export) built and verified in the built dashboard 2026-12-20 (`docs/LIVE-CHECK-ANALYTICS.md`); fetching from the profile is disabled until verified live |
 | 12 | Per-brand proxy | **DONE (guard verified live 2026-12-20)** | optional `{type,host,port}` on each profile; `core/proxy.js` decision table; live guard reads `chrome.proxy.settings` and refuses `proxy-mismatch` / `proxy-unverified` / `proxy-unknown` / `proxy-unsupported` before every live action; Post Now + harvest refused live with a proxy configured, then one real post went through on `direct`; `scripts/brand-launcher.js` prints the per-brand `--user-data-dir` + `--proxy-server` command (`docs/LIVE-CHECK-PROXY.md`). Not verified live: a provably matching fixed rule (needs a real proxy instance); credentials deliberately unsupported |
 | 13 | DM reply bot | **PARTIAL — local done, live pending** | `core/dm-rules.js` + `core/dm-reply.js` + dashboard **DM Bot** workspace (rules, limits, dry run, replied log) built and verified in the built dashboard 2026-12-20 (`docs/LIVE-CHECK-DM-BOT.md`); live scan/reply buttons disabled until a second account can DM in |
 | 14 | Mobile userscript parity | **NOT STARTED** | legacy userscript only |

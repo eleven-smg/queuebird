@@ -64,7 +64,7 @@ available. Those are staged in the rebuild plan.
 
 | Surface | Where it is | What it does |
 |---|---|---|
-| **Dashboard** | Click the Queuebird toolbar button, or the small Queuebird chip at the bottom-right of any `x.com` page | Nine workspaces: Accounts, Sources, Library, Plan, Publish, Communities, DM Bot, Cleanup, Settings |
+| **Dashboard** | Click the Queuebird toolbar button, or the small Queuebird chip at the bottom-right of any `x.com` page | Ten workspaces: Accounts, Sources, Library, Plan, Publish, Communities, DM Bot, Analytics, Cleanup, Settings |
 | **Queuebird chip** | Bottom-right of `x.com` and `twitter.com` pages | Opens the dashboard in a tab. It never touches the composer, the queue or the account |
 
 ### Quick start, click by click
@@ -916,7 +916,7 @@ time; it never touches X.
 - `communities-done:<handle>` — the "already posted to community" memory. The
   planner reads it and the core module can record new entries, but because live
   posting is blocked the dashboard does not write it yet.
-- Nothing in this workspace reads or writes X. See section 12.
+- Nothing in this workspace reads or writes X. See section 13.
 
 ### 8.5 Live posting to a community — **BLOCKED (not built/verified)**
 
@@ -1026,13 +1026,96 @@ workspace today.
 
 ---
 
-## 10. Cleanup
+## 10. Analytics
+
+Shows how **your own** posts perform: best posts above a likes threshold, the
+best posting times by day and hour, and a CSV export. **Read-only** — it never
+posts, likes, follows or messages. The report workspace works locally now;
+fetching straight from your profile is **live pending** (see 10.5).
+
+### 10.1 Build a report from a pasted scan — **LOCAL, VERIFIED in the built dashboard 2026-12-20**
+
+**What it is:** reads a list of your own posts with their engagement counts,
+saves it for the active profile, and fills Best posts, Best times and CSV.
+
+**How to use it:** Analytics → paste a JSON list into **Posts scan (JSON)** →
+set **Minimum likes for Best posts** (default `5000`) → **Build report**.
+
+**Scan format:** a JSON array (or `{"posts":[...]}`) of
+`{"id","at","likes","reposts","replies"}` plus optional `"views"` and
+`"media"`. `id` is digits only, `at` is milliseconds since 1970, the counts are
+whole numbers 0 or more. Up to 5000 posts. If the box is left empty, **Build
+report** uses the last saved scan for that profile.
+
+**What you see after it is saved:**
+
+| Stat | Meaning |
+| --- | --- |
+| Posts | Number of posts in the scan |
+| Engagement | Likes + reposts + replies across all posts |
+| Avg / post | Engagement divided by posts, one decimal |
+| Views | Sum of the views counts, or **not in scan** when no post has one |
+
+A malformed post refuses the whole scan with a plain note — real counts are
+never mixed with guessed zeros.
+
+### 10.2 Best posts — **LOCAL, VERIFIED 2026-12-20**
+
+The table lists posts with at least the threshold **likes**, highest engagement
+first, ties broken by newer. Columns: **When, Post, Likes, Reposts, Replies,
+Views, Engagement**. A post without a views count shows `-` in Views. The badge
+reads *N of M* (qualifying of total), or *No post has at least N likes*.
+
+**Changing the threshold:** edit **Minimum likes for Best posts** → **Apply
+threshold**. It saves the new threshold for the profile and refreshes the
+report without touching the saved posts.
+
+### 10.3 Best times heatmap — **LOCAL, VERIFIED 2026-12-20**
+
+**What it is:** a Sunday–Saturday × 00–23 table of **average engagement per
+post** in each day and hour, using the profile's timezone (daylight saving
+included; the badge top-right shows the offset, and an unknown timezone falls
+back to `UTC (unknown zone)`). The number in a cell is the rounded average;
+darker cells have a higher average; hover a cell for its full numbers. Cells
+with no posts are blank.
+
+Below it, **Top time slots** lists up to five slots by average engagement
+(Day, Hour, Avg, Posts). A slot with one viral post can top the list, so check
+its Posts count.
+
+### 10.4 Export CSV — **LOCAL, VERIFIED 2026-12-20**
+
+**How to use it:** Analytics → **Export CSV**. Downloads
+`queuebird-analytics-<handle>.csv` with a header row and one row per post,
+oldest first:
+`id,posted_at,day,hour,likes,reposts,replies,views,media,engagement`.
+`posted_at` is UTC ISO time; `day` and `hour` are in the profile timezone;
+`views` is empty when the scan had no views count. With no posts saved it says
+so and downloads nothing.
+
+### 10.5 Fetch from profile — **LIVE PENDING (buttons disabled)**
+
+**Fetch analytics** and **Stop** are disabled. Scrolling your own profile's
+posts and reading the engagement labels needs a live check on a real account
+and is not wired yet. The scan parser it will feed is `parsePosts` in
+`core/analytics.js`, the same code the pasted-scan workspace above uses.
+Nothing can be fetched from X today.
+
+### 10.6 What is stored, and where
+
+Record `analytics:<handle>` (worker key `qb:analytics:<handle>`):
+`{ version: 1, handle, savedAt, threshold, posts }`. A corrupt record is refused
+and shown as an error; it is never overwritten.
+
+---
+
+## 11. Cleanup
 
 Cleanup is a **preview only** workspace in this build. Nothing here is unliked,
 unbookmarked or deleted — the working unlike/unbookmark lives in **Sources**
 during harvest (see 4.1).
 
-### 10.1 Scan result — **PREVIEW**
+### 11.1 Scan result — **PREVIEW**
 
 **What it is:** the pasted scan the cleanup preview reads.
 
@@ -1049,7 +1132,7 @@ the save is unverified; that item is **blocked**, never actioned.
 
 **If you skip it:** the preview has nothing to classify.
 
-### 10.2 Preview affected items / Clear preview — **PREVIEW**
+### 11.2 Preview affected items / Clear preview — **PREVIEW**
 
 **What it is:** the classifier.
 
@@ -1062,7 +1145,7 @@ cannot prove.
 
 **If you skip it:** you cannot see what would be at risk.
 
-### 10.3 Rules — **NOT WIRED**
+### 11.3 Rules — **NOT WIRED**
 
 **What it is:** five retention choices — **All collected**, **First 25**,
 **Past week**, **Confirmed dead**, **Live media only** — plus a **Retention
@@ -1074,7 +1157,7 @@ window (days)** field.
 
 **If you rely on them:** you will think a rule is applied when it is not.
 
-### 10.4 Unlike / Unbookmark — **DISABLED here; live during harvest**
+### 11.4 Unlike / Unbookmark — **DISABLED here; live during harvest**
 
 **What it is:** the execution buttons.
 
@@ -1088,9 +1171,9 @@ Cleanup here remains Stage 8 of the rebuild plan.
 
 ---
 
-## 11. Settings
+## 12. Settings
 
-### 11.1 Download diagnostics — **LIVE**
+### 12.1 Download diagnostics — **LIVE**
 
 **What it is:** a support file with no private values.
 
@@ -1104,7 +1187,7 @@ report.
 
 **If you skip it:** a problem is harder to diagnose remotely.
 
-### 11.2 Stats — **LIVE**
+### 12.2 Stats — **LIVE**
 
 **What it is:** six readouts: **Version**, **Channel**, **Storage keys**,
 **Dry run**, **Active profile**, **Timezone**.
@@ -1115,7 +1198,7 @@ report.
 
 **If you skip it:** you may report the wrong version.
 
-### 11.3 Recent activity — **LIVE**
+### 12.3 Recent activity — **LIVE**
 
 **What it is:** a local audit log of dashboard changes.
 
@@ -1128,7 +1211,7 @@ touching profiles, plans or the Library.
 
 **If you skip it:** you cannot tell what changed between two attempts.
 
-### 11.4 Backup and restore — **LIVE**
+### 12.4 Backup and restore — **LIVE**
 
 **What it is:** a portable copy of the locally stored data.
 
@@ -1145,7 +1228,7 @@ paste a backup and click **Restore backup**.
 
 **If you skip it:** a browser-profile reset loses your profiles and plans.
 
-### 11.5 About this build — **LIVE text**
+### 12.5 About this build — **LIVE text**
 
 **What it is:** a short statement of what this build is.
 
@@ -1160,7 +1243,7 @@ rebuild.
 
 ---
 
-## 12. What is local and what touches X
+## 13. What is local and what touches X
 
 | Operation | Local only | Touches X |
 |---|---|---|
@@ -1189,7 +1272,7 @@ It does not store credentials, and it does not run while the browser is closed.
 
 ---
 
-## 13. Known limits and rough edges
+## 14. Known limits and rough edges
 
 - **Plan preview is paper.** Building or shuffling a preview never reaches X.
   Only **Schedule all** (one slot per page load), **Schedule live** and **Post
@@ -1233,7 +1316,7 @@ It does not store credentials, and it does not run while the browser is closed.
 
 ---
 
-## 14. Where each original feature stands
+## 15. Where each original feature stands
 
 This is the short version. The full staging, risks and live checks are in
 [`REBUILD-PLAN.md`](REBUILD-PLAN.md).
@@ -1254,7 +1337,7 @@ This is the short version. The full staging, risks and live checks are in
 | Cleanup/delete execution | Preview only, buttons disabled | 8 |
 | Like/save/unbookmark from current position, no cap, stop | **Built + verified live 2026-12-07** (`LIVE-CHECK-LIKE-RESULT.md`): like, save, unlike/unbookmark from the open page (incl. Home), Next-N and Stop | 9 (done) |
 | Community posting and scheduling | Collections + sessions + spread planner built and verified in the dashboard 2026-12-19; **live posting blocked** (X refused join for the test account, `LIVE-CHECK-COMMUNITIES-PROBE.md`) | 10 (planner done, live blocked) |
-| Analytics | Not built | 11 |
+| Analytics | **Local built + verified in the dashboard 2026-12-20** (`LIVE-CHECK-ANALYTICS.md`): pasted-scan report, best posts with threshold, day×hour heatmap in the profile timezone, CSV export; fetching from the profile is live pending | 11 (partial) |
 | Client-account proxy | **Built + guard verified live 2026-12-20** (`LIVE-CHECK-PROXY.md`): optional proxy per profile, browser-proxy mismatch guard before every live action, per-brand launcher; matching fixed rule live pending | 12 (done) |
 | DM reply bot | **Local built + verified in the dashboard 2026-12-20**: rules, limits, dry run, replied log (`LIVE-CHECK-DM-BOT.md`); live inbox scanning/sending pending a second account | 13 (partial) |
 | Mobile userscript parity | Legacy userscript only | 14 |

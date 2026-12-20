@@ -46,6 +46,7 @@
         <li><a href="#publish" data-workspace-link>Publish</a></li>
         <li><a href="#communities" data-workspace-link>Communities</a></li>
         <li><a href="#dm" data-workspace-link>DM Bot</a></li>
+        <li><a href="#analytics" data-workspace-link>Analytics</a></li>
         <li><a href="#cleanup" data-workspace-link>Cleanup</a></li>
         <li><a href="#settings" data-workspace-link>Settings</a></li>
       </ul>
@@ -969,6 +970,117 @@
         <details class="advanced">
           <summary>How the DM Bot decides</summary>
           <p class="note">Rules are checked in order; the first enabled rule that matches an incoming message wins. <strong>Contains</strong> matches when the message includes any keyword (case-insensitive); <strong>equals</strong> matches when the whole message is one of the keywords. A <strong>follows-me</strong> rule only applies when the scan says the sender is followed back; if that is unknown it does not match. Only the newest unanswered incoming message in a thread is eligible, messages older than the age limit are ignored, a person is not answered again inside the cooldown after the last reply, and the hourly cap counts the replied log. Nothing is ever sent to start a conversation.</p>
+        </details>
+      </section>
+
+      <section class="workspace" id="analytics" aria-labelledby="analytics-heading">
+        <h2 id="analytics-heading" tabindex="-1">Analytics</h2>
+        <p class="lead">Shows how your own posts perform: the best posts above a likes threshold, posting times by day and hour, and a CSV export. Read-only: it never posts, likes, follows or messages. Building a report from a pasted scan and exporting CSV work locally now; fetching straight from your profile stays disabled until it is verified on a live account.</p>
+
+        <div class="primary-action">
+          <button class="button button-primary" type="button" data-analytics-build>Build report</button>
+          <p class="action-note">Primary action. Reads the pasted scan (or the last saved scan when the box is empty), saves it for this profile, and refreshes every table below. Nothing is sent to X.</p>
+        </div>
+
+        <ul class="stat-list" aria-label="Analytics summary">
+          <li><span>Posts</span><strong data-analytics="count">-</strong></li>
+          <li><span>Engagement</span><strong data-analytics="engagement">-</strong></li>
+          <li><span>Avg / post</span><strong data-analytics="avg">-</strong></li>
+          <li><span>Views</span><strong data-analytics="views">-</strong></li>
+        </ul>
+
+        <article class="preview-card" aria-labelledby="analytics-scan-heading">
+          <div class="preview-head">
+            <h3 id="analytics-scan-heading">Post scan</h3>
+            <span class="badge badge-unknown" data-analytics-saved>not saved</span>
+          </div>
+          <p class="action-note">Paste a JSON list of your own posts: <code>[{"id":"1001","at":1766000000000,"likes":6000,"reposts":20,"replies":5,"views":90000}]</code>. <code>at</code> is milliseconds since 1970; <code>views</code> and <code>media</code> are optional. A post with no views count never counts as zero. Engagement is likes + reposts + replies.</p>
+          <label class="field">Posts scan (JSON)
+            <textarea data-analytics-scan rows="4" spellcheck="false" placeholder='[{"id":"1001","at":1766000000000,"likes":6000,"reposts":20,"replies":5,"views":90000}]'></textarea>
+          </label>
+          <div class="control-grid">
+            <label class="field">Minimum likes for Best posts
+              <input type="number" data-analytics-threshold min="0" max="1000000000" step="1" value="5000">
+            </label>
+          </div>
+          <div class="button-row">
+            <button class="button button-secondary" type="button" data-analytics-apply>Apply threshold</button>
+            <button class="button button-secondary" type="button" data-analytics-csv>Export CSV</button>
+          </div>
+          <p class="action-note" id="analytics-note" role="status"></p>
+        </article>
+
+        <article class="preview-card" aria-labelledby="analytics-best-heading">
+          <div class="preview-head">
+            <h3 id="analytics-best-heading">Best posts</h3>
+            <span class="badge badge-unknown" data-analytics-best-badge>not run</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <caption>Posts with at least the threshold likes, highest engagement first</caption>
+              <thead>
+                <tr>
+                  <th scope="col">When</th>
+                  <th scope="col">Post</th>
+                  <th scope="col">Likes</th>
+                  <th scope="col">Reposts</th>
+                  <th scope="col">Replies</th>
+                  <th scope="col">Views</th>
+                  <th scope="col">Engagement</th>
+                </tr>
+              </thead>
+              <tbody data-analytics-best-rows>
+                <tr><td colspan="7">Build a report to see the best posts.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="preview-card" aria-labelledby="analytics-times-heading">
+          <div class="preview-head">
+            <h3 id="analytics-times-heading">Best times</h3>
+            <span class="badge badge-unknown" data-analytics-zone>UTC</span>
+          </div>
+          <p class="action-note">Average engagement per post by day and hour in the profile's timezone. Darker cells have a higher average; a cell with no posts is blank. Hover a cell for its numbers.</p>
+          <div class="table-wrap">
+            <table class="data-table" aria-label="Engagement by day and hour">
+              <thead data-analytics-heatmap-head></thead>
+              <tbody data-analytics-heatmap></tbody>
+            </table>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <caption>Top time slots by average engagement</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Day</th>
+                  <th scope="col">Hour</th>
+                  <th scope="col">Avg</th>
+                  <th scope="col">Posts</th>
+                </tr>
+              </thead>
+              <tbody data-analytics-times-rows>
+                <tr><td colspan="4">Build a report to see the best posting times.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="preview-card" aria-labelledby="analytics-live-heading">
+          <div class="preview-head">
+            <h3 id="analytics-live-heading">Fetch from profile</h3>
+            <span class="badge badge-unavailable">live pending</span>
+          </div>
+          <p class="action-note">Not wired yet. Scrolling your own profile's posts and reading the engagement labels needs a live check with a real account; the buttons stay disabled until then. The pasted-scan workspace above stays fully usable without it.</p>
+          <div class="button-row">
+            <button class="button button-primary" type="button" data-analytics-fetch disabled>Fetch analytics (disabled until verified)</button>
+            <button class="button" type="button" data-analytics-stop disabled>Stop</button>
+          </div>
+        </article>
+
+        <details class="advanced">
+          <summary>How Analytics calculates</summary>
+          <p class="note">Engagement is likes + reposts + replies. Average engagement per post in a day and hour is the total engagement of the posts in that slot divided by the number of posts in it; a slot with a single viral post shows its average, so check the Posts column in the top-slots table. Times are shifted by the profile's timezone before bucketing, including daylight saving where the zone has it; an unknown timezone falls back to UTC and says so on the badge. Views are only totalled when the scan included a views count for at least one post; otherwise Views reads "not in scan". A malformed scan is refused whole rather than mixing real counts with guessed zeros.</p>
         </details>
       </section>
 

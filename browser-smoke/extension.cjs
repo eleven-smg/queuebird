@@ -37,7 +37,7 @@ function watchErrors(page) {
 
 async function assertShell(page) {
   assert.equal(await page.title(), 'Queuebird');
-  assert.equal(await page.locator('[data-workspace-link]').count(), 9);
+  assert.equal(await page.locator('[data-workspace-link]').count(), 10);
   assert.equal(await page.locator('.workspace:visible').count(), 1);
   assert.equal(await page.locator('#accounts').isVisible(), true);
 
@@ -1575,6 +1575,167 @@ test('the DM Bot workspace saves rules, dry-runs a pasted scan and never sends',
       undefined,
       { timeout: 10000 }
     );
+
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
+
+test('the Analytics workspace builds a report from a pasted scan, applies a threshold and exports CSV', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-analytics-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      acceptDownloads: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const book = {
+      profiles: {
+        alice: {
+          handle: 'alice',
+          displayName: 'Alice',
+          timezone: 'UTC',
+          createdAt: null,
+          warmupStage: 1,
+          limits: { posts: 6, replies: 0, follows: 0 },
+          status: 'active',
+        },
+      },
+      order: ['alice'],
+      selected: 'alice',
+    };
+    await worker.evaluate(async (value) => {
+      await chrome.storage.local.set({ 'qb:profiles': { value, revision: 1 } });
+    }, book);
+
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.locator('a[href="#analytics"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#analytics').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.locator('[data-analytics-fetch]').isDisabled(), true);
+    assert.equal(await page.locator('[data-analytics-stop]').isDisabled(), true);
+
+    const tue10 = Date.UTC(2026, 11, 1, 10, 0, 0);
+    const scan = [
+      { id: '1001', at: tue10, likes: 6000, reposts: 20, replies: 5, views: 90000 },
+      { id: '1002', at: tue10 + 30 * 60 * 1000, likes: 6000, reposts: 10, replies: 0, views: null },
+      { id: '1003', at: tue10 + 8 * 60 * 60 * 1000, likes: 10, reposts: 1, replies: 1, views: 100 },
+    ];
+    await page.fill('[data-analytics-scan]', JSON.stringify(scan));
+    await page.fill('[data-analytics-threshold]', '5000');
+    await page.locator('[data-analytics-build]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-analytics="count"]').textContent === '3',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    assert.equal(await page.textContent('[data-analytics="engagement"]'), '12047');
+    assert.equal(await page.textContent('[data-analytics="avg"]'), '4015.7');
+    assert.equal(await page.textContent('[data-analytics="views"]'), '90100');
+    assert.equal(await page.textContent('[data-analytics-saved]'), 'saved');
+    assert.equal(await page.textContent('[data-analytics-best-badge]'), '2 of 3');
+    const bestText = await page.textContent('[data-analytics-best-rows]');
+    assert.match(bestText, /#1001/);
+    assert.match(bestText, /#1002/);
+    assert.doesNotMatch(bestText, /#1003/);
+    assert.equal(await page.textContent('[data-analytics-zone]'), 'UTC');
+    const cell = await page.evaluate(() => {
+      const tds = document.querySelectorAll('[data-analytics-heatmap] tr')[2].querySelectorAll('td');
+      return { count: tds[10].getAttribute('data-count'), avg: tds[10].getAttribute('data-avg') };
+    });
+    assert.deepEqual(cell, { count: '2', avg: '6017.5' });
+    const timesText = await page.textContent('[data-analytics-times-rows]');
+    assert.match(timesText, /Tuesday/);
+    assert.match(timesText, /10:00/);
+    assert.match(await page.textContent('#analytics-note'), /Saved 3 posts/);
+
+    // Lower the threshold: all three posts qualify.
+    await page.fill('[data-analytics-threshold]', '10');
+    await page.locator('[data-analytics-apply]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-analytics-best-badge]').textContent === '3 of 3',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(await page.textContent('#analytics-note'), /Threshold set to 10 likes/);
+
+    // A malformed scan is refused and changes nothing.
+    await page.fill('[data-analytics-scan]', 'not json');
+    await page.locator('[data-analytics-build]').click();
+    await page.waitForFunction(
+      () => /not valid JSON/.test(document.getElementById('analytics-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-analytics="count"]'), '3');
+
+    // CSV export downloads a real file with a header and one row per post.
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 10000 }),
+      page.locator('[data-analytics-csv]').click(),
+    ]);
+    assert.equal(download.suggestedFilename(), 'queuebird-analytics-alice.csv');
+    const csvPath = await download.path();
+    const csv = fs.readFileSync(csvPath, 'utf8');
+    const lines = csv.trim().split('\r\n');
+    assert.equal(lines[0], 'id,posted_at,day,hour,likes,reposts,replies,views,media,engagement');
+    assert.equal(lines.length, 4);
+
+    const stored = await worker.evaluate(async () => {
+      const record = await chrome.storage.local.get('qb:analytics:alice');
+      return record['qb:analytics:alice'];
+    });
+    assert.equal(stored.value.posts.length, 3);
+    assert.equal(stored.value.threshold, 10);
+    assert.equal(typeof stored.value.savedAt, 'number');
+
+    // Reload: the saved report and threshold come back.
+    await page.reload();
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.locator('a[href="#analytics"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-analytics="count"]').textContent === '3',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.inputValue('[data-analytics-threshold]'), '10');
+    assert.equal(await page.textContent('[data-analytics-best-badge]'), '3 of 3');
 
     assert.deepEqual(errors, []);
   } finally {

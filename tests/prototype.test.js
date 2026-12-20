@@ -20,6 +20,7 @@ const WORKSPACES = [
   'publish',
   'communities',
   'dm',
+  'analytics',
   'cleanup',
   'settings',
 ];
@@ -34,12 +35,12 @@ function matchOrFail(value, pattern, message) {
   return match;
 }
 
-test('all nine workspace ids exist and every nav target resolves', () => {
+test('all ten workspace ids exist and every nav target resolves', () => {
   const html = read(htmlPath);
   const nav = matchOrFail(html, /<nav\b[\s\S]*?<\/nav>/i, 'expected a nav landmark')[0];
   const targets = [...nav.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
 
-  assert.deepEqual(targets, WORKSPACES, 'nav must list the nine workspaces in IA order');
+  assert.deepEqual(targets, WORKSPACES, 'nav must list the ten workspaces in IA order');
 
   const sectionIds = [...html.matchAll(/<section\b[^>]*\bid="([^"]+)"/g)].map(
     (match) => match[1]

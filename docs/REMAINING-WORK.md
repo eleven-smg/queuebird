@@ -1,7 +1,7 @@
 # Remaining work — audited 2026-12-20
 
 This is the complete list of what is **not finished**, taken from the shipped
-build (`main`, manifest `0.18.2`, 869 tests) and the staged plan in
+build (`main`, manifest `0.18.2`, 888 tests) and the staged plan in
 `REBUILD-PLAN.md`. Each item says what is missing, the steps to finish it, how
 it will be proven, and what blocks it.
 
@@ -137,18 +137,39 @@ and the live-testing pause after the test account was suspended.
 
 ---
 
-## 4. Analytics — Stage 11 — NOT STARTED
+## 4. Analytics — Stage 11 — PARTIAL (local done, live fetch pending)
 
-**Steps**
+**Done (verified 2026-12-20)**
 
-1. `core/analytics.js` (pure): aggregate own posts (time, likes, reposts,
-   replies, views), threshold filter, day×hour heatmap, CSV rows.
-2. Content script: scroll own profile `/posts` and read engagement labels.
-3. **Analytics** workspace: Fetch, best-posts table, heatmap, threshold input,
-   Export CSV.
-4. Tests; read-only live check on `@winniegoonx` (no writes).
+- `core/analytics.js` (pure): strict post parser, engagement (likes + reposts +
+  replies), summary totals with honest views, threshold filter + sort for Best
+  posts, day×hour heatmap in a supplied offset (fixed number or per-timestamp
+  function for DST), ranked best times, CSV rows. Max 5000 posts; hostile
+  getters fail closed.
+- `extension/dashboard/analytics-model.js`: stored record `analytics:<handle>`
+  (`{version, handle, savedAt, threshold, posts}`), corrupt record refused,
+  paste parser, IANA zone → offset resolver via `Intl` (unknown zone falls
+  back to UTC with `resolvedZone: false`), report assembly.
+- **Analytics** workspace (10th): stats (Posts, Engagement, Avg / post, Views),
+  pasted-scan Build report, minimum-likes threshold + Apply threshold, Best
+  posts table, Best times heatmap + top slots, Export CSV, live fetch buttons
+  disabled (`LIVE-CHECK-ANALYTICS.md`).
+- Tests: `tests/analytics.test.js` (11), `tests/analytics-model.test.js` (8),
+  browser smoke test in the built unpacked extension, green.
 
-**Blocked by:** nothing. **Risk:** engagement text formats vary.
+**Still open**
+
+1. Content script: scroll the own profile's `/posts`, read each post's time and
+   engagement labels (likes, reposts, replies, views if present), feed the
+   existing `parsePosts`.
+2. Wire **Fetch analytics** + **Stop** in the dashboard with the guardrails
+   used by harvest (pace, stop, read-only).
+3. Read-only live check on the replacement account (no writes) and record
+   evidence; until then the buttons stay disabled.
+
+**Blocked by:** the live-testing pause (no live X checks until a replacement
+account is supplied). **Risk:** engagement text formats vary (e.g. `1.2K`,
+`1M`, localized labels).
 
 ---
 
@@ -267,7 +288,7 @@ auto-update URL, live check on Firefox Android / Kiwi.
 
 - Evidence is the only completion mark: test output, live URL/id, or a
   recorded browser observation.
-- `npm run verify` green before every commit (baseline **869**).
+- `npm run verify` green before every commit (baseline **888**).
 - Never print credentials, cookies or tokens.
 - **Test captions must look like normal posts** — plain, boring, plausible
   content for the account, no jokes about automation, bans, bans-adjacent
