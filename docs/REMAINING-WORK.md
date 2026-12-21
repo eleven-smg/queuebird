@@ -1,12 +1,13 @@
-# Remaining work — audited 2026-12-20
+# Remaining work — audited 2026-12-21
 
 This is the complete list of what is **not finished**, taken from the shipped
-build (`main`, manifest `0.18.2`, 888 tests) and the staged plan in
-`REBUILD-PLAN.md`. Each item says what is missing, the steps to finish it, how
-it will be proven, and what blocks it.
+build (`main` with Stage 7, manifest `0.18.2`, 918
+tests) and the staged plan in `REBUILD-PLAN.md`. Each item says what is missing,
+the steps to finish it, how it will be proven, and what blocks it.
 
-Status legend: **NOT STARTED**, **PARTIAL**, **CODE DONE / LIVE PENDING**.
-Last audit: 2026-12-20.
+Status legend: **NOT STARTED**, **PARTIAL**, **CODE DONE / LIVE PENDING**,
+**DONE (local) — LIVE PENDING**.
+Last audit: 2026-12-21.
 
 Priority order is the owner's: Communities → proxy → DM bot, then the rest.
 
@@ -173,19 +174,76 @@ account is supplied). **Risk:** engagement text formats vary (e.g. `1.2K`,
 
 ---
 
-## 5. Photo pool + Mix Pics — Stage 7 — NOT STARTED
+## 5. Photo pool + Mix Pics — Stage 7 — DONE (local) — LIVE PENDING
 
-**Steps**
+**Done (local, verified 2026-12-21 — `LIVE-CHECK-PHOTO-POOL.md`)**
 
-1. `core/photo-pool.js` (pure): parked photo list, rotation, mix ratio with
-   link posts.
-2. Storage + Library "Parked photos" panel.
-3. Content script: attach a photo to the composer (file input / DataTransfer),
-   verify the preview appears before submitting.
-4. Tests; live check with one photo post.
+- `core/photo-pool.js` (pure): strict `parsePool`, `emptyPool`, `mergePhotos`
+  (dedupe, max 500), `setMix`, `setRatio`, `setCursor`, `setUsed`,
+  `removePhoto`, `clearPhotos`, `fold` (Mix Pics ON: one photo after every
+  `ratio` links, leftovers appended, starting at rotation `cursor` then
+  advancing one step; eligible = not used and availability != `unavailable`).
+- `extension/dashboard/photo-pool-model.js`: `storeKey`, `emptyState`,
+  `readState` (corrupt refused; missing pool treated as empty), `readRatio`,
+  `photosFromLibrary`, `mergeFromLibrary`, `composePlan`.
+- Sources: checkbox **Collect photos (parked pool)** (`data-harvest-photos`),
+  default OFF. OFF skips photo-only posts and the harvest note adds
+  `Skipped N photo post(s) (Collect photos is off).`; ON collects photos into
+  the Library with an optional cosmetic https thumbnail (`thumb`, ≤ 500 chars).
+  After a successful harvest save, Library photo rows are merged into
+  `photos:<handle>` (storage `qb:photos:<handle>`), deduped, max 500; the note
+  adds `Photos: parked N photo(s).` or
+  `Photos: the parked photo pool is full (500).`
+- Library **Parked photos** panel: badge Mix Pics on/off, stats parked count /
+  limit 500 / Updated / Mix Pics, Mix Pics checkbox, ratio 1–10 input,
+  **Clear parked photos** two-step button, table with 44 px thumbnail when
+  present, Author, Post text, Availability, Used + Mark used/unused, Remove.
+  Pool Mark used/unused and Remove sync Library `used`; Library Mark
+  used/unused and Remove on photo rows sync the pool; Clear empties the pool
+  and marks those photos used in the Library; corrupt pool refused and left
+  untouched; ratio change resets cursor; first 100 rows rendered.
+- **Send available to Plan**: Mix Pics OFF → links only, note says parked
+  photos were kept out; ON → photos interleaved per ratio/cursor; corrupt pool
+  → links only with note; nothing scheduled.
+- **Post Now**: queue uses the same composition; photo items post
+  `https://x.com/<author>/status/<id>/photo/1` (author or `i`); on success the
+  item is marked used in the Library and, if a photo, in the pool. Refill
+  harvest stays links-only.
+- **Schedule all**: a plan slot whose status id is a Library photo posts
+  `https://x.com/i/status/<id>/photo/1`; on a verified schedule the item is
+  marked used in the Library and, if a photo, in the pool. Plan preview math
+  unchanged.
+- Harvest message: optional strict boolean `photos`.
+- Tests: `tests/photo-pool.test.js`, `tests/photo-pool-model.test.js`, updates
+  to `tests/library-model.test.js`, `tests/harvest.test.js`,
+  `tests/extension-messages.test.js` — **918 tests, 0 failures**,
+  `npm run verify` green (core bundle 32 modules, manifest 0.18.2).
+- Browser smoke: `browser-smoke/extension.cjs` — "the parked photo pool stays
+  out of Plan until Mix Pics is on and syncs with the Library" passes in the
+  built unpacked extension (local Chromium); the existing Library smoke test
+  was re-run and passes.
 
-**Blocked by:** nothing. **Risk:** file-input automation in MV3 content
-scripts is the fragile part.
+**Decision — native photo-file attachment NOT built.** The original Stage 7
+plan line "attach a photo to the composer (file input / DataTransfer)" was not
+implemented. The chosen approach posts the photo status link with the
+`/photo/1` suffix, like the legacy userscript. It is recorded here so it is not
+silently dropped; if a real uploaded image is wanted instead of a link, that is
+new content-script work.
+
+**Still open — live pending (blocked by the live-testing pause)**
+
+1. Harvest real X with **Collect photos** ON; confirm parked rows and
+   thumbnails.
+2. Mix Pics off → Send to Plan links only; on → Plan includes photos
+   interleaved.
+3. Schedule all one photo slot → verify the X scheduled item; confirm used
+   state.
+4. Post Now one photo → check the live posted tweet; confirm used state.
+5. Record the evidence in `LIVE-CHECK-PHOTO-POOL.md`.
+
+**Blocked by:** a replacement X account (test account `@winniegoonx`
+suspended, live testing paused). **Risk:** how X renders a `/photo/1` status
+link in a published post is not yet observed.
 
 ---
 
@@ -288,7 +346,7 @@ auto-update URL, live check on Firefox Android / Kiwi.
 
 - Evidence is the only completion mark: test output, live URL/id, or a
   recorded browser observation.
-- `npm run verify` green before every commit (baseline **888**).
+- `npm run verify` green before every commit (baseline **918**).
 - Never print credentials, cookies or tokens.
 - **Test captions must look like normal posts** — plain, boring, plausible
   content for the account, no jokes about automation, bans, bans-adjacent

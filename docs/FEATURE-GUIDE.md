@@ -1,6 +1,6 @@
 # Queuebird feature guide
 
-**Applies to:** extension `v0.18.2` · updated 2026-12-19
+**Applies to:** extension `v0.18.2` · updated 2026-12-21
 **Written for:** the owner, with no coding knowledge assumed.
 
 This guide covers **every control in the extension dashboard**: what it is, what
@@ -51,13 +51,19 @@ build** it can:
 - **plan community posts locally** — collections of communities, sessions
   mapped to collections, and a spread plan (live community posting is blocked
   in this build; see section 8);
+- **park a photo pool and mix it in** — tick **Collect photos (parked pool)** in
+  Sources, then switch on **Mix Pics** in Library so parked photos are folded
+  between links in **Send available to Plan** and **Post Now**, and photo posts
+  scheduled through **Schedule all** use the photo link (a link to the photo
+  post, not an image upload; local, verified 2026-12-21; live on X is pending —
+  see 5.7);
 - preview a cleanup scan without removing anything;
 - export diagnostics, a profile book, and a private backup.
 
 It cannot yet do the things that made the original product a *bulk* scheduler:
 a general queue shared across accounts, caption pools beyond the one used by
-Schedule all / Post Now, per-media captions, photo pools, analytics, or the DM
-bot — and live community posting is blocked on X until a member account is
+Schedule all / Post Now, per-media captions, live profile analytics or a live
+DM inbox — and live community posting is blocked on X until a member account is
 available. Those are staged in the rebuild plan.
 
 ### The two surfaces
@@ -370,7 +376,7 @@ Likes and saves count toward X's automation limits; roughly 50 likes a run and
 a much smaller number per day are the safe zone — the rails cap the run at 50
 when ticked. There is **no day ceiling counter yet**.
 
-### 4.1 Harvest open X tab — **VERIFIED LIVE 2026-12-18**
+### 4.1 Harvest open X tab — **VERIFIED LIVE 2026-12-18**; photo collection **LOCAL, VERIFIED 2026-12-21 — LIVE PENDING**
 
 **What it is:** the collector.
 
@@ -416,15 +422,56 @@ holds, so the next run resumes instead of reading the top of the page again.
    4 (`Cleanup: 4 changed.`), while the 2 dry-run posts stayed liked. One
    unliked post was re-opened directly and read `Likes. Like`,
    `aria-pressed="false"`. Full record: `LIVE-CHECK-HARVEST-CLEANUP.md`.
-9. Click **Harvest open X tab**.
+9. **Optional — Collect photos (parked pool)** — a checkbox in the harvest
+   options row next to **Dry run**, **off by default** and **not remembered**:
+   every fresh dashboard load starts with it unticked.
+
+   - **Unticked (default):** photo-only posts (a post whose media is a photo,
+     not a video) are skipped and counted. The harvest note adds
+     `Skipped N photo post(s) (Collect photos is off).` Each skipped photo post
+     is counted once per run, even when scrolling passes over it again. Link
+     and video harvest is unchanged.
+   - **Ticked:** photo posts are collected too (a post with a video still
+     counts as a video). Collected photo rows are saved in the Library with
+     media `photo`, each with an optional cosmetic thumbnail picture when one
+     was captured (only an `https` address up to 500 characters is kept;
+     anything else is dropped to "no image"). After every successful harvest
+     save, the Library's photo rows are merged into the active profile's
+     separate **parked photo pool** (see 5.7): duplicates by status id are
+     ignored, up to **500** photos. The note adds
+     `Photos: parked N photo(s).` when new photos were parked, or
+     `Photos: the parked photo pool is full (500).` when it is full. A pool
+     problem never costs you the Library save — the note only reports it, for
+     example `Photos: the parked photo pool is unreadable, so no photos were
+     parked.`
+
+   The parked pool is a separate record from the Library. It is what
+   **Mix Pics** reads (section 5.7 onward); the Library table still shows and
+   filters every harvested item, and a pool action never deletes a Library row
+   — the one thing pool actions change there is the used flag (5.10).
+10. Click **Harvest open X tab**.
 
 **What you will see:** **Collected**, **Duplicates skipped**, **Unresolved** and
 **Captured**, plus a note saying how many scrolls it took. If it stopped at your
 run limit, the note tells you to run again to continue. When cleanup ran, the
-note ends with something like `Cleanup: 12 changed, 1 already done.`
+note ends with something like `Cleanup: 12 changed, 1 already done.` With
+**Collect photos** unticked, the note also carries
+`Skipped N photo post(s) (Collect photos is off).` when photo posts were seen;
+ticked, it carries `Photos: parked N photo(s).` or
+`Photos: the parked photo pool is full (500).`; if the pool could not be
+written, the note says so instead (for example
+`Photos: the parked photo pool is unreadable, so no photos were parked.`) —
+the Library save itself still went through.
 
-**Limits:** 200 new posts per run. The Library holds at most 500 posts. There is
-no wrapper → original resolution yet.
+**Limits:** 200 new posts per run. The Library holds at most 500 posts; the
+parked photo pool holds at most 500 photos per profile. There is no wrapper →
+original resolution yet.
+
+**Photo collection — LOCAL, VERIFIED 2026-12-21; LIVE PENDING.** The checkbox,
+the skipped-photo count, photo rows with thumbnails and the harvest-to-pool
+merge are verified in the built dashboard (browser smoke test and unit tests,
+918 tests, 0 failures). Collecting real photo posts from live X is **live
+pending** because the test account is suspended.
 
 **If you skip it:** the Library stays empty and Plan has nothing to schedule.
 
@@ -442,10 +489,11 @@ The Library is per profile and is **not** included in the Settings backup.
 
 ### 5.1 Summary — **LIVE**
 
-**What it is:** four counters: **Collected**, **Available**, **Unknown**,
-**Used**.
+**What it is:** five counters: **Collected**, **Available**, **Unknown**,
+**Used**, **Parked photos**.
 
-**What it does:** counts the active profile's stored posts.
+**What it does:** counts the active profile's stored posts, plus **Parked
+photos** — how many photos are in the separate parked photo pool (see 5.7).
 
 **How to use it:** read it after a harvest to see whether the run added anything.
 
@@ -475,7 +523,13 @@ many matched in total.
 characters or the id), **Media**, **Availability**, **Used**.
 
 **What it does:** each row can be marked **used/unused** locally or **removed**
-from the Library. Neither action touches X.
+from the Library. Neither action touches X. The Library still shows and filters
+photos (it stores every harvested item). For a **photo** row, the two actions
+also reach into the parked photo pool so the two never disagree:
+
+- **Mark used / Mark unused** on a photo row also sets the same photo's used
+  flag in the parked pool — a photo marked used here can no longer be mixed in.
+- **Remove** on a photo row also removes that photo from the parked pool.
 
 **How to use it:** Library → click **Mark used** / **Mark unused** / **Remove**
 on the row.
@@ -483,16 +537,37 @@ on the row.
 **If you skip it:** the same post can be scheduled repeatedly because nothing
 marks it used.
 
-### 5.4 Send available to Plan — **LIVE (local handoff)**
+### 5.4 Send available to Plan — **LIVE (local handoff)**; photo mix **LOCAL, VERIFIED 2026-12-21 — LIVE PENDING**
 
-**What it is:** the bridge from collected posts to the timetable preview.
+**What it is:** the bridge from collected posts to the timetable preview. It now
+composes through the parked photo pool (5.7).
 
-**What it does:** fills the Plan textarea with **unused, non-dead** status ids
-and switches to Plan. It schedules nothing.
+**What it does:** fills the Plan textarea with the next batch of post ids and
+switches to Plan. It schedules nothing, and the Plan workspace itself is
+unchanged (no changes to the timetable preview).
+
+What goes into the textarea depends on **Mix Pics** in the Parked photos panel:
+
+| Mix Pics | What is sent | Note added to the handoff |
+|---|---|---|
+| **Off** (default) | Links only: unused, non-unavailable, non-photo Library items. Parked photos stay out | `N parked photo(s) kept out (Mix Pics is off)` |
+| **On** | Links in Library order with parked photos folded in between them by the ratio and rotation (5.9); leftover photos are appended after the last link | `N parked photo(s) mixed in` |
+| **On, pool unreadable** | Links only; the broken pool is left untouched | `parked photo pool unreadable, so no photos were mixed` |
+
+If there is nothing it can send, it says
+`No unused, non-dead ids to send. Harvest again or clear the library.` and sends
+nothing.
 
 **How to use it:** Library → **Send available to Plan**.
 
 **If you skip it:** you copy ids by hand.
+
+**Photo mix — LOCAL, VERIFIED 2026-12-21; LIVE PENDING.** The composed list
+(with Mix Pics off and on) and the note messages are verified in the built
+dashboard (browser smoke test and 918 unit tests, 0 failures). The only thing
+this handoff writes to the pool is the rotation cursor when photos were mixed
+(5.9). Whether the mixed photo links really schedule and render as photos on
+live X is **live pending** because the test account is suspended.
 
 ### 5.5 Clear library — **LIVE (two-step)**
 
@@ -518,6 +593,145 @@ available to Plan** includes.
 
 **If you skip it:** you may treat an unknown post as dead and lose a good clip,
 or treat it as alive and schedule nothing usable.
+
+### 5.7 Parked photos panel — **LOCAL, VERIFIED 2026-12-21; LIVE PENDING**
+
+**What it is:** a new panel in Library, below the harvested-posts table. It
+shows the active profile's **parked photo pool** — the photos that were set
+aside by harvests (4.1) and may be mixed between links.
+
+**What it shows:**
+
+- A badge: **Mix Pics on** or **Mix Pics off** (or **no profile** when no
+  profile is active, or **unreadable** when the stored pool is corrupt).
+- Stats rows: **Parked photos** (count), **Pool limit** (`500`), **Updated**
+  (the last capture time, formatted like the Library's captured-at time),
+  **Mix Pics** (`on` / `off`).
+- The controls in 5.8 (Mix Pics), 5.9 (ratio) and 5.10 (clear).
+- A status note line under the controls, where messages about the pool appear.
+- A table of parked photos, first **100** rendered:
+
+| Column | Meaning |
+|---|---|
+| **Photo** | A 44-pixel thumbnail when a usable `https` thumbnail was captured (lazy loaded, no-referrer policy; it is a remote image and may not load, and the cell then reads `no image`); otherwise the text `no image` |
+| **Author** | The handle from the harvested post |
+| **Post** | The first 80 characters of the post text, or `status <id>` when there is none |
+| **Availability** | The same badge the Library uses |
+| **Used** | `used` / `unused` plus the button **Mark used** / **Mark unused** |
+| **Actions** | The button **Remove** |
+
+**Empty and broken pools:** an empty pool shows
+`No parked photos yet. Tick Collect photos in Sources and harvest.` A corrupt
+pool is refused as a whole: it shows `unreadable … left untouched.` with the
+count reading `?`, and it is never overwritten or repaired.
+
+**How to use it:** Library → scroll below the harvested-posts table to
+**Parked photos**. Read the badge and stats, then use the Mix Pics checkbox, the
+ratio box, or the row buttons.
+
+**If you skip it:** the pool stays empty and Mix Pics has nothing to mix, even
+when it is on.
+
+**Photo pool — LOCAL, VERIFIED 2026-12-21; LIVE PENDING.** The panel, its
+badges, stats, thumbnails and table are verified in the built dashboard (browser
+smoke test and 918 unit tests, 0 failures). Harvesting real photo posts from
+live X into this panel is **live pending** because the test account is
+suspended.
+
+### 5.8 Mix Pics — **LOCAL, VERIFIED 2026-12-21; LIVE PENDING**
+
+**What it is:** the on/off checkbox **Mix Pics (fold parked photos into Plan
+and Post Now)** (default **off**) that decides whether parked photos are mixed
+into the queue.
+
+**What it does:** saved immediately to the parked photo pool record.
+
+- **Off (default):** parked photos stay out of **Send available to Plan** and
+  **Post Now**. Only links are queued; the handoff note says how many parked
+  photos were kept out.
+- **On:** parked photos are folded into the queue **between links** by the ratio
+  and rotation rules in 5.9. **Send available to Plan** and **Post Now** build
+  their queue from the same composition, so both include the mixed photos.
+
+**Who is eligible to be mixed:** a parked photo that is marked **used**, or
+whose availability is **unavailable**, is **never** mixed — it stays parked.
+Availability **unknown** is allowed to mix (availability is advisory only).
+
+**How to use it:** Library → **Parked photos** panel → tick the **Mix Pics
+(fold parked photos into Plan and Post Now)** checkbox. The badge flips between
+**Mix Pics on** and **Mix Pics off**.
+
+**If you skip it:** the pool stays parked and links-only behaviour is unchanged.
+
+### 5.9 Mix ratio and rotation — **LOCAL, VERIFIED 2026-12-21**
+
+**What it is:** the number box labelled **One photo after every N links** that
+says how often a parked photo is dropped between links, plus the rotation that
+varies which photo goes first.
+
+**What it does:**
+
+- **Ratio** (whole number **1–10**, default **1**): one photo after every N
+  links. Leftover photos are appended after the last link. For example, with
+  ratio `2`, five links and three eligible photos the queue is: link, link,
+  photo, link, link, photo, link, then the third photo. Changing the ratio is
+  saved immediately and resets the rotation cursor to the first parked photo.
+- **Invalid ratio:** an out-of-range number or a non-whole number shows
+  `The ratio must be a whole number from 1 to 10.` and is **not** saved.
+- **Rotation:** after a mix that actually used photos, the pool's rotation
+  cursor advances one step, so the next **Send available to Plan** or **Post
+  Now** starts with a different photo first. The cursor is saved best-effort:
+  if writing it fails, the send still goes through. A ratio change resets the
+  cursor back to the first parked photo.
+
+**How to use it:** Library → **Parked photos** → type the number into the ratio
+box (the label explains "one photo after every N links"). Leave it at `1` for a
+photo after every single link.
+
+**If you skip it:** the ratio stays at `1`, and every mix starts from the same
+first parked photo.
+
+### 5.10 Clear parked photos, mark used and remove — **LOCAL, VERIFIED 2026-12-21**
+
+**What it is:** the pool's cleanup controls, and how they stay in sync with the
+Library.
+
+**Clear parked photos (two-step):** the first click turns the button into
+**Confirm clear parked photos**, with a note asking you to confirm; the second
+click empties the pool (no photos, Updated cleared, rotation cursor back to 0).
+Every photo that was in the pool is marked **used** in the Library (if it was
+unused) so a later harvest merge does not park it again. Your **Mix Pics** and
+**ratio** settings are kept.
+
+**Row buttons in the Parked photos panel:**
+
+- **Mark used / Mark unused** also updates the same photo's used flag in the
+  Library.
+- **Remove** deletes the entry from the pool and marks that post **used** in the
+  Library, so the next harvest cannot park it again.
+
+**Sync from the Library table (5.3):** **Mark used / Mark unused** on a photo
+row also updates that photo in the parked pool (so a photo marked used in the
+Library cannot be mixed). **Remove** on a photo row also removes it from the
+parked pool. The Library table itself still shows and filters photos.
+
+**How to use it:** Library → **Parked photos** → **Clear parked photos** →
+**Confirm clear parked photos**; or use **Mark used** / **Mark unused** /
+**Remove** on a pool row or a Library photo row.
+
+**If you skip it:** old or used photos stay in the pool until you mark or
+remove them.
+
+### 5.11 What is stored, and where — **LOCAL, VERIFIED 2026-12-21**
+
+- **Library:** record `library:<handle>` (worker storage key
+  `qb:library:<handle>`) — unchanged.
+- **Parked photo pool:** a separate record `photos:<handle>` (worker storage key
+  `qb:photos:<handle>`), shape
+  `{ version: 1, handle, capturedAt, mixPics, mixRatio, cursor, photos: [ …photo rows… ] }`.
+- A **missing** pool is treated as empty. A **corrupt** pool is refused and
+  never overwritten; the panel shows the unreadable/refused message.
+- Nothing in this panel reads or writes X. See section 13.
 
 ---
 
@@ -602,7 +816,7 @@ A conflict or skipped id is named, not hidden.
 
 **How to use it:** read it, fix what it names, rebuild.
 
-### 6.4b Schedule all — **BUILT, VERIFIED LIVE 2026-12-18**
+### 6.4b Schedule all — **BUILT, VERIFIED LIVE 2026-12-18**; photo links **LOCAL, VERIFIED 2026-12-21 — LIVE PENDING**
 
 **What it is:** the one-click handoff from the preview to X's native scheduler.
 
@@ -613,6 +827,17 @@ slots (one scheduled post per page load), every success marks the Library id
 used, and a failing or unclear slot **stops the batch** — remaining slots stay
 pending, nothing is silently skipped, and a slot that may have reached X is
 never retried automatically.
+
+**Photo slots:** for a plan slot whose status id is in the current Library as a
+photo, the posted link gets the `/photo/1` suffix
+(`https://x.com/i/status/<id>/photo/1`); links keep the plain `/status/<id>`
+address. After a slot is verified scheduled, its Library item is marked used —
+and a photo is also marked used in the parked photo pool (5.10). The Plan
+preview and slot maths are unchanged. **LOCAL, VERIFIED 2026-12-21; LIVE
+PENDING:** the photo-link suffix and the parked-pool used-sync are verified in
+the built dashboard (browser smoke test and 918 unit tests, 0 failures);
+scheduling a real photo slot on live X is pending because the test account is
+suspended.
 
 **How to use it:**
 
@@ -766,7 +991,7 @@ confirmed in X. The lesson is simple and it is not optional:
 
 Recorded in [`LIVE-PUBLISH-CHECK-2026-12-04.md`](LIVE-PUBLISH-CHECK-2026-12-04.md).
 
-### 7.9 Post Now — **BUILT, VERIFIED LIVE 2026-12-18**
+### 7.9 Post Now — **BUILT, VERIFIED LIVE 2026-12-18**; photo links **LOCAL, VERIFIED 2026-12-21 — LIVE PENDING**
 
 **What it is:** the "publish right now, one after another" button, next to the
 Schedule live panel.
@@ -776,6 +1001,20 @@ publishes them **immediately** — not scheduled — one at a time. When the que
 runs dry it harvests your **Bookmarks** page to top up, then returns the X tab
 to Home before continuing so the composer is always there. Each caption comes
 from your weighted caption pool.
+
+**Photos in the queue:** the queue is built from the same composition as
+**Send available to Plan** (5.4) — with **Mix Pics on** parked photos are
+interleaved between links; with it **off** only links are posted. Link posts
+still post `https://x.com/i/status/<id>`. A photo post posts the photo link
+`https://x.com/<author>/status/<id>/photo/1` (the author comes from the
+harvested row, or `i` when it is missing, so X renders the photo). On a
+successful post the item is marked used in the Library and, for a photo, also
+in the parked photo pool. The Bookmarks refill during Post Now harvests links
+only (the photos switch is off there), so it never adds photos to the pool.
+**LOCAL, VERIFIED 2026-12-21; LIVE PENDING:** the photo link format and
+used-sync are verified in the built dashboard (browser smoke test and 918 unit
+tests, 0 failures); posting a real photo link on live X is pending because the
+test account is suspended.
 
 **How to use it:**
 
@@ -805,7 +1044,7 @@ submit. A post is counted only once the composer really reacts (it closes, or
 the inline Home box clears) — if X leaves your text sitting there the run stops
 and tells you to check by hand rather than claiming success. The X tab must be
 signed in and able to show the Home composer; if X redirects the tab elsewhere
-the run stops with `composer-not-found`. `npm run verify` = 800 tests.
+the run stops with `composer-not-found`. `npm run verify` = 918 tests.
 
 ---
 
@@ -1250,17 +1489,18 @@ rebuild.
 | Add / switch / edit / import profiles | Yes | No |
 | Warm-up plan, check-offs, CSV | Yes | No |
 | Guardrails preview | Yes | No |
-| Library filters, used flag, remove, clear | Yes | No |
-| Send available to Plan | Yes | No |
+| Library filters, used flag, remove, clear (and their sync with the parked photo pool) | Yes | No |
+| Parked photos panel, Mix Pics, ratio, rotation, clear parked photos | Yes | No |
+| Send available to Plan (links only, or links + parked photos when Mix Pics is on) | Yes | No |
 | Plan preview | Yes | No |
 | Publish preview | Yes | No |
-| Harvest open X tab | Stores locally | **Reads** the open page |
+| Harvest open X tab | Stores locally (photo posts only when **Collect photos** is ticked) | **Reads** the open page; live photo harvest is **LIVE PENDING** (test account suspended) |
 | Like / save / unlike / unbookmark from the open page | Stores locally | **Clicks X's buttons** (likes, saves, removes) |
 | Harvest cleanup (unlike/unbookmark) | Stores locally first | **Writes only after the save succeeds, opt-in** |
 | Harvest each account (saved list) | Stores locally | **Reads** each saved profile's page |
 | Schedule live | Stores the result locally | **Writes one scheduled post** |
-| Schedule all | Stores the result locally | **Writes each previewed slot as a scheduled post, one per page load** |
-| Post Now | Stores locally | **Writes immediate posts, one after another** |
+| Schedule all | Stores the result locally | **Writes each previewed slot as a scheduled post, one per page load**; photo slots use the `/photo/1` link (**LIVE PENDING**) |
+| Post Now | Stores locally | **Writes immediate posts, one after another**; photo items use the `/photo/1` link (**LIVE PENDING**) |
 | Communities planning | Yes | No |
 | Communities live posting | — | Disabled until verified (X refuses join for the test account) |
 | Cleanup preview | Yes | No |
@@ -1283,6 +1523,24 @@ It does not store credentials, and it does not run while the browser is closed.
 - **Harvest is capped at 200 new posts** per run, and the Library at 500. Both
   the scrolling harvest/resume and the cleanup boxes were verified on live X
   (2026-12-06 and 2026-12-18).
+- **Photo pool + Mix Pics is local, verified 2026-12-21; live pending.** The
+  parked photo pool holds at most **500** photos per profile and the panel
+  renders the first **100**. Harvesting real photo posts from live X, posting
+  `/photo/1` photo links, and scheduling photo slots are **not verified on live
+  X** because the test account is suspended.
+- **No native image-file attachment.** Photos are scheduled/posted as status
+  links with the `/photo/1` suffix (the same approach as the legacy userscript),
+  not attached as image files through a file input or X's native photo upload
+  composer.
+- **Collect photos is off by default and not remembered.** Every fresh
+  dashboard load starts with **Collect photos (parked pool)** unticked, so
+  photo-only posts are skipped and counted until you tick it. A thumbnail in the
+  pool is cosmetic: only an `https` address up to 500 characters is kept, and
+  anything else becomes `no image`.
+- **Mix eligibility:** a parked photo that is marked used or unavailable is
+  never mixed (it stays parked); availability `unknown` is allowed because it is
+  advisory only. A corrupt parked pool is refused, never overwritten, and links
+  are sent without photos until it is fixed.
 - **No unbookmark during harvest by default.** The Library keeps everything it
   collected unless you tick *Unlike after harvest* / *Unbookmark after harvest*
   on the matching page — and even then only posts this harvest just saved are
@@ -1333,7 +1591,7 @@ This is the short version. The full staging, risks and live checks are in
 | 10–20 accounts, cross-account reuse | Local profiles only | 5 |
 | Caption pool, per-media captions, caption-only | **Weighted caption pool** built and verified live 2026-12-18 (used by Schedule all / Post Now); per-media captions and caption-only not built | 6 |
 | Own-media rotation | Not built | 6 |
-| Photo pool + Mix Pics | Media label only | 7 |
+| Photo pool + Mix Pics | **Local built + verified in the built dashboard 2026-12-21** (browser smoke test + 918 unit tests, 0 failures): opt-in **Collect photos (parked pool)** in Sources (skips photo-only posts and counts them when off), per-profile parked pool (max 500, separate `photos:<handle>` record), **Parked photos** panel, **Mix Pics** on/off, ratio 1–10 with rotation, two-step clear, Library/pool used-flag sync, `/photo/1` links in **Post Now** and **Schedule all**; **LIVE PENDING** (test account suspended); **no native image-file attachment** | 7 (local done, live pending) |
 | Cleanup/delete execution | Preview only, buttons disabled | 8 |
 | Like/save/unbookmark from current position, no cap, stop | **Built + verified live 2026-12-07** (`LIVE-CHECK-LIKE-RESULT.md`): like, save, unlike/unbookmark from the open page (incl. Home), Next-N and Stop | 9 (done) |
 | Community posting and scheduling | Collections + sessions + spread planner built and verified in the dashboard 2026-12-19; **live posting blocked** (X refused join for the test account, `LIVE-CHECK-COMMUNITIES-PROBE.md`) | 10 (planner done, live blocked) |

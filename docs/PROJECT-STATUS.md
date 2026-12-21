@@ -1,6 +1,6 @@
 # Project status
 
-**Snapshot:** 2026-12-03 · `main` after the `v0.18.2` tag · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
+**Snapshot:** 2026-12-21 · `main` after Stage 7 (parked photo pool + Mix Pics) · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
 
 This document is the maintainer view. It is deliberately short. The test matrix
 and the legacy issue queue remain as history, not as the current plan.
@@ -11,9 +11,9 @@ and the legacy issue queue remain as history, not as the current plan.
 
 | Area | State | Evidence |
 |---|---|---|
-| Product shape | Pure `core/` (15 modules) + userscript adapter + MV3 extension; the extension is the primary target, the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
+| Product shape | Pure `core/` (32 modules) + userscript adapter + MV3 extension; the extension is the primary target, the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
 | Build | Deterministic `dist/queuebird-core.js` and extension bundle; CI fails on drift | `npm run build`, `npm run build:check` |
-| Unit tests | 722 Node tests passing + 51 in-panel self-tests | `npm test` |
+| Unit tests | 918 Node tests passing + 51 in-panel self-tests | `npm test` |
 | Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
 | CI | `verify` required on `main`, about 10 s | `.github/workflows/ci.yml` |
 | Release | Tag-triggered release workflow, changelog and a panel version readout; `v0.14.0` through `v0.18.2` published | #89 |
@@ -40,8 +40,7 @@ Grouped by capability, not by button:
 That is a real product. It is not a "bulk scheduler" any more.
 
 The rewrite keeps that behaviour but moves it out of the one file. `core/` now
-holds 15 tested modules (availability, storage, queue, plan, spread, url, sync,
-profiles, warmup, ratelimit, log, selectors, cleanup, composer, harvest); the userscript
+holds 32 tested modules; the userscript
 and MV3 extension are adapters over it. The shipped
 `src/x-bulk-scheduler.user.js` is now generated with the core bundle and the
 userscript adapter modules at the same path, and its composer insert uses
@@ -62,7 +61,8 @@ This distinction caused most of the existing backlog.
 | "Timezone is WAT" | Planning converts in the profile IANA zone. The live picker showed `GMT+1` and the selected instant read back correctly once (2026-12-01). |
 | "Multi-account safe" | Key scoping exists in source; the dashboard adds and switches stored profiles, and publish and cleanup previews are blocked until the detected handle matches the active profile. Real X account switching is untested. |
 | "Accessible" | No manual audit. The generated shell passes automated axe (no critical/serious WCAG A/AA), keyboard-only and 360/1440 px checks; the shipped panel is still not keyboard-complete. |
-| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 722 Node tests; only `core/selectors.js` and the composer/picker contract have been checked against live X (read-only probes and one deleted scheduled post on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, blocks publish and cleanup on unconfirmed identity, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. `browser-smoke/publish-fixture.cjs` drives the guarded live path dashboard -> worker -> content script on a DOM fixture: one insertion, picker day/time/chip verification, one submit, a second-attempt lock, draft preservation, identity refusal and a dry run that leaves the composer alone. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. The extension harvest now scrolls and resumes from the Library, but that path is unit-tested only; its live check is still pending. |
+| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 918 Node tests; only `core/selectors.js` and the composer/picker contract have been checked against live X (read-only probes and one deleted scheduled post on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, blocks publish and cleanup on unconfirmed identity, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. `browser-smoke/publish-fixture.cjs` drives the guarded live path dashboard -> worker -> content script on a DOM fixture: one insertion, picker day/time/chip verification, one submit, a second-attempt lock, draft preservation, identity refusal and a dry run that leaves the composer alone. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. The extension harvest now scrolls and resumes from the Library, but that path is unit-tested only; its live check is still pending. |
+| "Parked photos / Mix Pics work" | Built and verified locally 2026-12-21 (`docs/LIVE-CHECK-PHOTO-POOL.md`): `core/photo-pool.js` (32nd core module, 17 tests) + `extension/dashboard/photo-pool-model.js` (10 tests) + the Sources **Collect photos (parked pool)** opt-in + the Library **Parked photos** panel, with Mix Pics folding photos into Send to Plan / Post Now / Schedule all; 918 unit tests, 0 failures (`npm run verify` green) and the new parked-pool smoke test passing in the built dashboard. Not verified on live X — live checks wait for a replacement account — and native image-file attachment is not built (photos post as `/photo/1` text links). |
 
 **Rule going forward:** an item is only "done" with a reproducible command or a
 recorded manual check, linked from the issue. Documentation alone never closes

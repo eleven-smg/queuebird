@@ -49,12 +49,17 @@ function videoArticle(href, value) {
   });
 }
 
-function photoArticle(href, value) {
+function photoArticle(href, value, src) {
   return article({
     [SEL.statusLink]: link(href),
     [SEL.tweetText]: text(value),
     [SEL.videoPlayer]: null,
-    [SEL.tweetPhoto]: { tag: 'img' },
+    [SEL.tweetPhoto]: src
+      ? {
+          querySelector: () => null,
+          getAttribute: (name) => (name === 'src' ? src : null),
+        }
+      : { tag: 'img' },
   });
 }
 
@@ -70,8 +75,8 @@ test('collect returns one observation per article in page order', () => {
   assert.equal(result.ok, true);
   assert.equal(result.reason, 'ok');
   assert.deepEqual(result.observations, [
-    { href: '/alice/status/1001', text: 'first', hasVideo: true, hasPhoto: false },
-    { href: '/bob/status/1002', text: 'second', hasVideo: false, hasPhoto: true },
+    { href: '/alice/status/1001', text: 'first', hasVideo: true, hasPhoto: false, photoSrc: null },
+    { href: '/bob/status/1002', text: 'second', hasVideo: false, hasPhoto: true, photoSrc: null },
   ]);
   assert.deepEqual(result.stats, {
     articles: 2,
@@ -177,4 +182,23 @@ test('collect reports zero articles as a successful empty harvest', () => {
   assert.equal(result.ok, true);
   assert.deepEqual(result.observations, []);
   assert.equal(result.stats.collected, 0);
+});
+
+test('collect captures the rendered photo URL and degrades to null', () => {
+  const result = collect(
+    root([
+      photoArticle('/bob/status/1002', 'with image', 'https://pbs.twimg.com/media/abc?format=jpg&name=small'),
+      photoArticle('/bob/status/1003', 'without image'),
+      photoArticle('/bob/status/1004', 'insecure src', 'http://pbs.twimg.com/media/def'),
+    ]),
+    { selectors: SEL }
+  );
+
+  assert.equal(result.ok, true);
+  assert.equal(
+    result.observations[0].photoSrc,
+    'https://pbs.twimg.com/media/abc?format=jpg&name=small'
+  );
+  assert.equal(result.observations[1].photoSrc, null);
+  assert.equal(result.observations[2].photoSrc, null);
 });

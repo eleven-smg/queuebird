@@ -97,7 +97,7 @@
 <header class="top">
   <div class="brand">Queuebird <span>guided tour</span></div>
   <div class="grow"></div>
-  <span class="count" id="count">Step 1 of 13</span>
+  <span class="count" id="count">Step 1 of 15</span>
   <button class="nav" id="prev" type="button">Back</button>
   <button class="nav primary" id="next" type="button">Next</button>
 </header>
@@ -127,8 +127,10 @@
 </main>
 
 <footer>
-  Screenshots are from the packaged extension v0.18.2 loaded in Chrome 158 on 2026-12-02, with a local demo profile.
-  Nothing in these screens posted to X. Keyboard: <kbd>←</kbd> <kbd>→</kbd> to move, <kbd>Home</kbd> <kbd>End</kbd> to jump.
+  Steps 1–5, 7 and 9–15 are from the packaged extension v0.18.2 loaded in Chrome 158 on 2026-12-02, with a local demo profile.
+  Steps 6 and 8 (Collect photos, Parked photos and Mix Pics) are from the current local build (manifest 0.18.2, unpacked) captured on 2026-12-21 in headless Chromium with seeded local data.
+  Nothing in these screens posted to X. The parked-photos feature is verified locally only; live X behaviour is not yet tested.
+  Keyboard: <kbd>←</kbd> <kbd>→</kbd> to move, <kbd>Home</kbd> <kbd>End</kbd> to jump.
 </footer>
 
 <script>
@@ -149,7 +151,7 @@
         [2, 40.77, 1.51, 4.77, 4.24, 'Status strip', 'Acting account, dry-run, queued, next slot, then <i>N stored keys</i> on the right. Queued and next slot read the shared queue record, while the Library and Plan keep their own records, so both usually stay at 0 / not planned here.', 'left']
       ],
       caption: 'The Accounts workspace as it opens. The strip is the same on every workspace.',
-      note: 'Dry-run is locked <strong>on</strong> in this build. Live scheduling is a separate, per-run decision on the Publish workspace.'
+      note: 'Dry-run is locked <strong>on</strong> in this build. Live scheduling is a separate, per-run decision on the Publish workspace. This screenshot is from v0.18.2 (seven workspaces); the current build adds Communities, DM Bot and Analytics to the sidebar.'
     },
     {
       id: '02-accounts',
@@ -202,8 +204,22 @@
         [1, 25.1, 34.49, 13.92, 5.79, 'Harvest open X tab', 'Reads the active X tab. Duplicates are counted and skipped; unresolvable links are reported, not hidden.'],
         [2, 23.8, 45.63, 17.24, 12.1, 'Where to harvest from', 'Home timeline, Bookmarks, Likes (opt in by opening the page) or any search or list that renders posts.']
       ],
-      caption: 'This screenshot is from v0.18.2. The newer build adds Posts this run, Scroll for more and Continue after saved posts above the button.',
+      caption: 'This screenshot is from v0.18.2. The current build adds Posts this run, Scroll for more, Continue after saved posts and the Collect photos option above the button.',
       note: 'If the X tab has no posts on screen (or you are on a settings page), the run reports zero. Scroll the timeline first, or tick Scroll for more.'
+    },
+    {
+      id: '15-sources-photos',
+      img: 'img/15-sources-photos.png',
+      kicker: 'Sources · option',
+      title: 'Collect photos: park photo posts for later',
+      lead: 'The <b>Collect photos (parked pool)</b> checkbox decides what a harvest does with photo posts. It starts <b>off</b> on every visit, and the note under the options explains the current choice.',
+      pins: [
+        [1, 60.31, 25.29, 16.99, 2.28, 'Collect photos (parked pool)', 'Off (the default, shown here): photo-only posts are skipped and counted once per run in the harvest result. On: photos are collected into a separate parked pool for the active handle. Parked photos never enter Plan or Post Now until Mix Pics is on.', 'left'],
+        [2, 23.83, 27.57, 71.72, 4.56, 'Option note', 'Written in plain words: Collect photos is off by default; when off, photo posts are skipped and counted; when on, they collect into the parked photo pool on the Library workspace, where they never enter Plan or Post Now until Mix Pics is on.', 'below'],
+        [3, 25.16, 13.83, 13.97, 2.31, 'Harvest open X tab', 'Harvesting still starts from this button. With Collect photos on, the result note adds how many photos were parked. A full pool (500) is reported, and a pool problem never loses the Library save.', 'left']
+      ],
+      caption: 'From the current local build (manifest 0.18.2, unpacked), captured 2026-12-21 with a local demo profile. Collect photos is unticked, as it is on every fresh visit.',
+      note: 'The checkbox is not remembered between visits; tick it for each run that should collect photos. Already-parked photos stay in the pool until you clear them or mark them used.'
     },
     {
       id: '06-library',
@@ -216,8 +232,24 @@
         [2, 23.8, 46, 71.77, 6.31, 'Filters', 'Filter by availability, media (video / photo / none), used state, or search author, text and id.'],
         [3, 23.85, 61.27, 71.67, 23.28, 'Rows', 'Each row shows author, text, media, availability and used. Mark used / Mark unused flips the flag; Remove deletes that one item from the local library.']
       ],
-      caption: 'Counts above the filters: collected, available, unknown, used. Clear library asks for a second click.',
+      caption: 'Counts above the filters: collected, available, unknown, used. Clear library asks for a second click. The Parked photos panel that now sits below this table is the next step.',
       note: 'Media is read from the rendered page. A video that no longer loads is marked unavailable, not deleted, so you can decide.'
+    },
+    {
+      id: '14-photos',
+      img: 'img/14-photos.png',
+      kicker: 'Library · photos',
+      title: 'Parked photos: the photo pool and Mix Pics',
+      lead: 'Photo posts collected with <b>Collect photos</b> are kept in this panel, below the harvested-posts table. They stay out of Send available to Plan, Post Now and Schedule all until <b>Mix Pics</b> is on.',
+      pins: [
+        [1, 25.16, 52.54, 39.84, 1.36, 'Parked photos · status badge', 'The panel heading and its badge: <i>Mix Pics off</i> or <i>Mix Pics on</i>. The stat rows underneath show the parked count, the pool limit (500), the last update time and the Mix Pics state; the same count also appears as Parked photos in the Library totals above the table.', 'left'],
+        [2, 25.16, 67.58, 19.30, 3.76, 'Mix Pics', 'Off (shown here, badge reads "Mix Pics off"): only links are queued and the note says how many parked photos were kept out. On: one parked photo is folded in after every N links, starting from the rotation cursor, which advances after each mixed send.', 'left'],
+        [3, 45.70, 67.58, 19.30, 3.76, 'One photo after every N links', 'Mix ratio: whole number 1 to 10, default 1. Changing it saves at once and resets the rotation cursor to the first parked photo.', 'below'],
+        [4, 25.16, 72.03, 14.48, 2.52, 'Clear parked photos', 'Two-step: the first click turns it into "Confirm clear parked photos", the second empties the pool. Updated and the rotation reset, Mix Pics and the ratio stay, and those photos are marked used in the Library.', 'left'],
+        [5, 25.23, 81.16, 39.84, 9.44, 'Parked photo rows', 'Thumbnail (44 px, or "no image"), author, post, availability and used. <strong>Mark used</strong> / <strong>Mark unused</strong> syncs both ways with the Library rows; <strong>Remove</strong> takes the photo out of the pool and marks it used in the Library. Used or unavailable photos are never mixed. The Actions column holding Remove sits just past the right edge of this card, so scroll the table sideways to reach it.', 'below']
+      ],
+      caption: 'From the current local build (manifest 0.18.2, unpacked), captured 2026-12-21 with a local demo profile and a placeholder thumbnail (nothing was fetched from X). Two parked photos, Mix Pics off, so Send available to Plan keeps them out; live X behaviour is not yet tested.',
+      note: 'Photos are scheduled as status links ending in <code>/photo/1</code> (Post Now: <code>https://x.com/&lt;author&gt;/status/&lt;id&gt;/photo/1</code>; Schedule all: <code>https://x.com/i/status/&lt;id&gt;/photo/1</code>). Queuebird does not upload image files into X\'s composer.'
     },
     {
       id: '07-plan',

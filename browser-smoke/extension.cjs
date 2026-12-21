@@ -1004,7 +1004,7 @@ test('the Plan workspace builds a preview from pasted status ids and timing', { 
     assert.match(await page.textContent('#plan-note'), /Nothing was scheduled/);
 
     // Changing timing marks the preview stale until it is rebuilt.
-    await page.locator('#plan details.advanced summary').click();
+    await page.locator('#plan details.advanced summary', { hasText: 'Timing' }).click();
     await page.fill('[data-plan-gap]', '60');
     await page.waitForFunction(
       () => document.querySelector('[data-plan-badge]').textContent === 'stale',
@@ -1416,6 +1416,360 @@ test('the Library renders harvested posts and sends available ids to Plan', { sk
   }
 });
 
+test('the parked photo pool stays out of Plan until Mix Pics is on and syncs with the Library', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-photos-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    // The thumbnail is decorative; answer it locally so the test never
+    // depends on the network and a 404 never lands in the console log.
+    const pixel = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+      'base64'
+    );
+    await context.route('https://pbs.twimg.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'image/png', body: pixel })
+    );
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const book = {
+      profiles: {
+        alice: {
+          handle: 'alice',
+          displayName: 'Alice',
+          timezone: 'UTC',
+          createdAt: null,
+          warmupStage: 1,
+          limits: { posts: 6, replies: 0, follows: 0 },
+          status: 'active',
+        },
+      },
+      order: ['alice'],
+      selected: 'alice',
+    };
+    const library = {
+      version: 1,
+      handle: 'alice',
+      capturedAt: Date.UTC(2026, 11, 1, 9, 0, 0),
+      harvest: { found: 4, duplicates: 0, unresolved: 0 },
+      items: [
+        {
+          statusId: '1001',
+          author: 'alice',
+          url: 'https://x.com/alice/status/1001',
+          text: 'first video link',
+          media: 'video',
+          availability: 'available',
+          used: false,
+        },
+        {
+          statusId: '1002',
+          author: 'bob',
+          url: 'https://x.com/bob/status/1002',
+          text: 'first parked photo',
+          media: 'photo',
+          availability: 'available',
+          used: false,
+          thumb: 'https://pbs.twimg.com/media/one.jpg',
+        },
+        {
+          statusId: '1003',
+          author: 'carol',
+          url: 'https://x.com/carol/status/1003',
+          text: 'second parked photo',
+          media: 'photo',
+          availability: 'available',
+          used: false,
+        },
+        {
+          statusId: '1004',
+          author: 'dave',
+          url: 'https://x.com/dave/status/1004',
+          text: 'second text link',
+          media: null,
+          availability: 'available',
+          used: false,
+        },
+      ],
+    };
+    const pool = {
+      version: 1,
+      handle: 'alice',
+      capturedAt: Date.UTC(2026, 11, 1, 9, 5, 0),
+      mixPics: false,
+      mixRatio: 1,
+      cursor: 0,
+      photos: [
+        {
+          statusId: '1002',
+          author: 'bob',
+          url: 'https://x.com/bob/status/1002',
+          text: 'first parked photo',
+          media: 'photo',
+          availability: 'available',
+          used: false,
+          thumb: 'https://pbs.twimg.com/media/one.jpg',
+        },
+        {
+          statusId: '1003',
+          author: 'carol',
+          url: 'https://x.com/carol/status/1003',
+          text: 'second parked photo',
+          media: 'photo',
+          availability: 'available',
+          used: false,
+          thumb: null,
+        },
+      ],
+    };
+
+    await worker.evaluate(
+      async ({ book, library, pool }) => {
+        await chrome.storage.local.set({
+          'qb:profiles': { value: book, revision: 1 },
+          'qb:library:alice': { value: library, revision: 1 },
+          'qb:photos:alice': { value: pool, revision: 1 },
+        });
+      },
+      { book, library, pool }
+    );
+
+    const readPool = () =>
+      worker.evaluate(async () => {
+        const record = await chrome.storage.local.get('qb:photos:alice');
+        return record['qb:photos:alice'];
+      });
+    const readLibrary = () =>
+      worker.evaluate(async () => {
+        const record = await chrome.storage.local.get('qb:library:alice');
+        return record['qb:library:alice'];
+      });
+
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // Collect photos is opt-in: Sources starts with the box unticked.
+    await page.locator('a[href="#sources"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#sources').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.locator('[data-harvest-photos]').isChecked(), false);
+
+    // The Library shows the parked panel and the photo rows stay in the table.
+    await page.locator('a[href="#library"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#library').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-photos-rows] tr').length === 2,
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.locator('[data-library-rows] tr').count(), 4);
+    assert.equal(await page.textContent('[data-library="photos"]'), '2');
+    assert.equal(await page.textContent('[data-photos="count"]'), '2');
+    assert.equal(await page.textContent('[data-photos="limit"]'), '500');
+    assert.equal(await page.textContent('[data-photos="mix"]'), 'off');
+    assert.equal(await page.textContent('[data-photos-badge]'), 'Mix Pics off');
+    assert.equal(await page.locator('[data-photos-mix]').isChecked(), false);
+    assert.equal(await page.inputValue('[data-photos-ratio]'), '1');
+    assert.equal(
+      await page.getAttribute('[data-photos-rows] tr img', 'src'),
+      'https://pbs.twimg.com/media/one.jpg'
+    );
+    const parkedText = await page.textContent('[data-photos-rows]');
+    assert.match(parkedText, /first parked photo/);
+    assert.match(parkedText, /second parked photo/);
+    assert.match(parkedText, /available/);
+
+    // Mix Pics OFF: Send to Plan hands over links only; the photos stay parked.
+    await page.click('[data-library-to-plan]');
+    await page.waitForFunction(
+      () => document.querySelector('#plan').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.inputValue('[data-plan-items]'), '1001\n1004');
+    assert.match(
+      await page.textContent('#library-note'),
+      /2 parked photo\(s\) kept out \(Mix Pics is off\)/
+    );
+    let stored = await readPool();
+    assert.equal(stored.value.mixPics, false);
+    assert.equal(stored.value.cursor, 0);
+
+    // Mix Pics ON: photos fold in between links and the rotation advances.
+    await page.locator('a[href="#library"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#library').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.locator('[data-photos-mix]').check();
+    await page.waitForFunction(
+      () => /Mix Pics on/.test(document.getElementById('photos-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.waitForFunction(
+      () => document.querySelector('[data-photos="mix"]').textContent === 'on',
+      undefined,
+      { timeout: 10000 }
+    );
+    stored = await readPool();
+    assert.equal(stored.value.mixPics, true);
+    assert.equal(stored.value.cursor, 0);
+
+    await page.click('[data-library-to-plan]');
+    await page.waitForFunction(
+      () => document.querySelector('#plan').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.inputValue('[data-plan-items]'), '1001\n1002\n1004\n1003');
+    stored = await readPool();
+    assert.equal(stored.value.cursor, 1);
+
+    // Ratio 2: one photo after every two links, leftovers appended; the ratio
+    // change resets the rotation cursor.
+    await page.locator('a[href="#library"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#library').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.fill('[data-photos-ratio]', '2');
+    await page.locator('[data-photos-ratio]').dispatchEvent('change');
+    await page.waitForFunction(
+      () => /One photo after every 2 link/.test(document.getElementById('photos-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    stored = await readPool();
+    assert.equal(stored.value.mixRatio, 2);
+    assert.equal(stored.value.cursor, 0);
+
+    await page.click('[data-library-to-plan]');
+    await page.waitForFunction(
+      () => document.querySelector('#plan').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.inputValue('[data-plan-items]'), '1001\n1004\n1002\n1003');
+
+    // Pool actions sync used flags into the Library record.
+    await page.locator('a[href="#library"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#library').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-photos-rows] tr').length === 2,
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.click('[data-photos-toggle-used="1002"]');
+    await page.waitForFunction(
+      () => /Marked photo 1002 as used/.test(document.getElementById('photos-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    // The Library record is saved right after the pool; wait until it lands
+    // instead of racing the transient note line.
+    let storedLibrary = null;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      storedLibrary = await readLibrary();
+      const photo = storedLibrary.value.items.filter((item) => item.statusId === '1002')[0];
+      if (photo && photo.used === true) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    stored = await readPool();
+    assert.equal(stored.value.photos.filter((item) => item.statusId === '1002')[0].used, true);
+    assert.equal(
+      storedLibrary.value.items.filter((item) => item.statusId === '1002')[0].used,
+      true
+    );
+
+    await page.click('[data-photos-remove="1003"]');
+    await page.waitForFunction(
+      () => /Removed photo 1003/.test(document.getElementById('photos-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-photos-rows] tr').length === 1,
+      undefined,
+      { timeout: 10000 }
+    );
+    stored = await readPool();
+    assert.deepEqual(
+      stored.value.photos.map((item) => item.statusId),
+      ['1002']
+    );
+    storedLibrary = await readLibrary();
+    assert.equal(
+      storedLibrary.value.items.filter((item) => item.statusId === '1003')[0].used,
+      true
+    );
+    assert.equal(await page.textContent('[data-library="photos"]'), '1');
+
+    // Clearing is a two-step action and marks the parked photos used.
+    await page.click('[data-photos-clear]');
+    assert.equal(await page.textContent('[data-photos-clear]'), 'Confirm clear parked photos');
+    await page.click('[data-photos-clear]');
+    await page.waitForFunction(
+      () => /Parked photo pool cleared/.test(document.getElementById('photos-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    stored = await readPool();
+    assert.equal(stored.value.photos.length, 0);
+    assert.equal(stored.value.capturedAt, null);
+    storedLibrary = await readLibrary();
+    assert.equal(
+      storedLibrary.value.items.filter((item) => item.statusId === '1002')[0].used,
+      true
+    );
+    assert.equal(
+      storedLibrary.value.items.filter((item) => item.statusId === '1001')[0].used,
+      false
+    );
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
+
 test('the DM Bot workspace saves rules, dry-runs a pasted scan and never sends', { skip }, async (t) => {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-dm-'));
   let context = null;
@@ -1485,6 +1839,15 @@ test('the DM Bot workspace saves rules, dry-runs a pasted scan and never sends',
     await page.locator('[data-dm-rule-save]').click();
     await page.waitForFunction(
       () => /Saved rule/.test(document.getElementById('dm-rule-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    // The note appears before the refresh that repaints the stats; wait for
+    // the repaint instead of racing it.
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-dm="rules"]').textContent === '1' &&
+        document.querySelector('[data-dm="enabled"]').textContent === '1',
       undefined,
       { timeout: 10000 }
     );

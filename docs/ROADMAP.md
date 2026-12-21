@@ -62,20 +62,20 @@ panel, never a native `prompt()`.
 
 Each phase ends with a tagged release candidate and a green CI run.
 
-### Status board (audited 2026-12-20)
+### Status board (audited 2026-12-21)
 
-Evidence is the only mark. `npm run verify` (check + 888 tests + build:check)
-is green on `main`; CI runs on `main` are green. The detailed remaining list
+Evidence is the only mark. `npm run verify` (check + 918 tests + build:check)
+is green on `main` with Stage 7 (2026-12-21). The detailed remaining list
 is in [`REMAINING-WORK.md`](REMAINING-WORK.md); progress notes are in
 [`PROGRESS-2026-12-20.md`](PROGRESS-2026-12-20.md).
 
 | # | Phase | Status | Evidence / gap |
 |---|---|---|---|
 | M0 | Foundation | **DONE** | CI required on `main`; `npm test` green; backlog mapped |
-| M1 | Core engine | **DONE** | 31 pure `core/` modules, unit-tested, zero DOM globals |
+| M1 | Core engine | **DONE** | 32 pure `core/` modules, unit-tested, zero DOM globals |
 | M2 | Accounts & warm-up | **DONE** | identity guard + `core/ratelimit` caps tested |
 | M3 | Dashboard | **DONE** | ten workspaces, no `prompt()` |
-| M4 | Sources & Library | **PARTIAL** | harvest + resume + saved-account walk + harvest cleanup boxes verified live (`LIVE-CHECK-HARVEST-RESULT.md`, `LIVE-CHECK-WALK.md`, `LIVE-CHECK-HARVEST-CLEANUP.md`); wrapper→original resolution not built |
+| M4 | Sources & Library | **PARTIAL** | harvest + resume + saved-account walk + harvest cleanup boxes verified live (`LIVE-CHECK-HARVEST-RESULT.md`, `LIVE-CHECK-WALK.md`, `LIVE-CHECK-HARVEST-CLEANUP.md`); **parked photo pool + Mix Pics built locally and smoke-verified 2026-12-21** (`LIVE-CHECK-PHOTO-POOL.md`, live pending); wrapper→original resolution not built |
 | M5 | Plan & Publish | **MOSTLY DONE** | Schedule live proven on X 2026-12-04; **Post Now verified live 2026-12-18** (`LIVE-CHECK-POSTNOW-RESULT.md`); **Schedule all batch handoff built + verified live 2026-12-18** (`LIVE-CHECK-SCHEDULE-ALL.md`) |
 | M6 | Cleanup & Insights | **PARTIAL** | unlike/unbookmark **during harvest** built + verified live 2026-12-18; like/save from the open page verified live 2026-12-07; Cleanup workspace still preview-only; Analytics local workspace built + verified 2026-12-20 (pasted scan, best posts, heatmap, CSV), profile fetch live pending |
 | M7 | Release hardening | **PARTIAL** | packaging + preview channel CI green; auto-update, migration, legacy deprecation not built |
@@ -85,7 +85,7 @@ Remaining staged features (from `REMAINING-WORK.md`):
 | Stage | Feature | Status | Evidence / gap |
 | --- | --- | --- | --- |
 | 6 | Caption extras (per-media captions, caption-only, own-media rotation) | **PARTIAL** | weighted caption pool live-proven; the three extras not built |
-| 7 | Photo pool + Mix Pics | **NOT STARTED** | media label only |
+| 7 | Photo pool + Mix Pics | **PARTIAL — local done, live pending** | `core/photo-pool.js` (pure) + `extension/dashboard/photo-pool-model.js` + Library **Parked photos** panel (Mix Pics toggle, ratio 1–10, Clear, Mark used/unused, Remove) + Send to Plan / Post Now / Schedule all integration; 918 unit tests green + parked-photo browser smoke test passes (2026-12-21, `docs/LIVE-CHECK-PHOTO-POOL.md`); live checklist in that file: real harvest with Collect photos ON, real scheduled photo post, real Post Now photo post; native photo-file attachment not built (posts the status link with `/photo/1`) |
 | 8 | Cleanup workspace execution | **PARTIAL** | harvest-time cleanup live-proven; standalone workspace preview-only |
 | 9 | Wrapper → original resolution | **NOT STARTED** | `core/wrapper.js` exists, adapters do not call it |
 | 10 | Communities scheduling | **PARTIAL — live blocked** | collections, session map, spread planner built and verified in the built dashboard 2026-12-19 (`LIVE-CHECK-COMMUNITIES.md`); live probe 2026-12-19: X refuses Join for the test account ("account state is not valid"), composer refused to non-members, `/compose/post` has no community selector (`LIVE-CHECK-COMMUNITIES-PROBE.md`); live posting buttons disabled until a member account is available |

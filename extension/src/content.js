@@ -97,6 +97,9 @@
 
     var limit = input.limit === undefined || input.limit === null ? 50 : input.limit;
     var scroll = input.scroll !== false;
+    // Photo posts are opt-in: off (default) they are counted and skipped, on
+    // they are collected and parked in the photo pool by the dashboard.
+    var photos = input.photos === true;
     var known = Array.isArray(input.knownIds) ? input.knownIds.slice() : [];
 
     // Only the surfaces the owner chose may be harvested. X embeds recommended
@@ -121,6 +124,8 @@
     var picked = [];
     var pickedIds = [];
     var unresolved = 0;
+    var photosSkipped = 0;
+    var photosSkippedKeys = {};
     var duplicates = 0;
     var scrolls = 0;
     var stable = 0;
@@ -141,13 +146,36 @@
         if (typeof href === 'string' && href.charAt(0) === '/') {
           try { href = location.origin + href; } catch (_) { href = null; }
         }
-        absoluteObservations.push({ href: href, text: observation.text, hasVideo: observation.hasVideo, hasPhoto: observation.hasPhoto });
+        absoluteObservations.push({
+          href: href,
+          text: observation.text,
+          hasVideo: observation.hasVideo,
+          hasPhoto: observation.hasPhoto,
+          photoSrc: typeof observation.photoSrc === 'string' ? observation.photoSrc : null,
+        });
       }
 
       var items = [];
       var unresolvedThisPass = 0;
       for (var index = 0; index < absoluteObservations.length; index += 1) {
         var observation = absoluteObservations[index];
+        if (!photos && observation.hasPhoto === true && observation.hasVideo !== true) {
+          // Count each skipped photo post once across scroll passes: the same
+          // card stays in the DOM after scrolling and would otherwise inflate
+          // the report on every pass.
+          var skipKey = null;
+          if (observation.href) {
+            var skippedParsed = core.url.parseStatusUrl(observation.href);
+            skipKey = skippedParsed && skippedParsed.ok === true ? skippedParsed.id : observation.href;
+          }
+          if (skipKey === null) {
+            photosSkipped += 1;
+          } else if (!photosSkippedKeys[skipKey]) {
+            photosSkippedKeys[skipKey] = true;
+            photosSkipped += 1;
+          }
+          continue;
+        }
         var href = observation.href;
         var statusId = null;
         if (href) {
@@ -185,6 +213,7 @@
           collected: picked.length,
           duplicates: duplicates,
           unresolved: unresolved,
+          photosSkipped: photosSkipped,
           errors: 0,
           truncated: saturated,
           scrolls: scrolls,

@@ -273,6 +273,30 @@ test('harvest requests can ask for scrolling and pass known ids', () => {
   );
 });
 
+test('harvest requests accept a strict photos flag for the parked photo pool', () => {
+  assert.deepEqual(normalizeRequest({ type: TYPES.HARVEST, photos: true }), {
+    ok: true,
+    type: TYPES.HARVEST,
+    limit: undefined,
+    photos: true,
+  });
+  assert.deepEqual(normalizeRequest({ type: TYPES.HARVEST, photos: false }), {
+    ok: true,
+    type: TYPES.HARVEST,
+    limit: undefined,
+    photos: false,
+  });
+  // Omitting the flag keeps the old shape: no `photos` key at all.
+  assert.equal('photos' in normalizeRequest({ type: TYPES.HARVEST }), false);
+  for (const photos of ['yes', 1, 0, null, {}]) {
+    assert.equal(
+      normalizeRequest({ type: TYPES.HARVEST, photos }).reason,
+      REASONS.INVALID_VALUE,
+      JSON.stringify(photos)
+    );
+  }
+});
+
 test('harvest cleanup requests are strictly validated because they click', () => {
   assert.deepEqual(
     normalizeRequest({ type: TYPES.HARVEST_CLEANUP, statusIds: ['111', '222'] }),

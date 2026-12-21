@@ -113,6 +113,33 @@
    }
   ]
  },
+ "15-sources-photos": {
+  "title": "Collect photos",
+  "height": 1903,
+  "items": [
+   {
+    "sel": "label:has([data-harvest-photos])",
+    "x": 60.31,
+    "y": 25.29,
+    "w": 16.99,
+    "h": 2.28
+   },
+   {
+    "sel": "#sources .control-grid + p.action-note",
+    "x": 23.83,
+    "y": 27.57,
+    "w": 71.72,
+    "h": 4.56
+   },
+   {
+    "sel": "[data-harvest-run]",
+    "x": 25.16,
+    "y": 13.83,
+    "w": 13.97,
+    "h": 2.31
+   }
+  ]
+ },
  "06-library": {
   "title": "Library",
   "height": 1041,
@@ -137,6 +164,48 @@
     "y": 61.27,
     "w": 71.67,
     "h": 23.28
+   }
+  ]
+ },
+ "14-photos": {
+  "title": "Parked photos and Mix Pics",
+  "height": 1747,
+  "items": [
+   {
+    "sel": "article[aria-labelledby=\"photos-heading\"] .preview-head",
+    "x": 25.16,
+    "y": 52.54,
+    "w": 39.84,
+    "h": 1.36
+   },
+   {
+    "sel": "label:has([data-photos-mix])",
+    "x": 25.16,
+    "y": 67.58,
+    "w": 19.3,
+    "h": 3.76
+   },
+   {
+    "sel": "label:has([data-photos-ratio])",
+    "x": 45.7,
+    "y": 67.58,
+    "w": 19.3,
+    "h": 3.76
+   },
+   {
+    "sel": "[data-photos-clear]",
+    "x": 25.16,
+    "y": 72.03,
+    "w": 14.48,
+    "h": 2.52
+   },
+   {
+    "sel": "[data-photos-rows]",
+    "x": 25.23,
+    "y": 81.16,
+    "w": 39.84,
+    "h": 9.44,
+    "note": "Visible region of the parked-photo rows. The tbody itself is 47.5% wide (608 px) and the card clips it, so the Actions column sits outside the visible card."
    }
   ]
  },

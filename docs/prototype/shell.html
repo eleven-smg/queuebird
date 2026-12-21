@@ -265,11 +265,15 @@
             Unbookmark after harvest (Bookmarks page only)
           </label>
           <label class="field field-inline">
+            <input type="checkbox" data-harvest-photos>
+            Collect photos (parked pool)
+          </label>
+          <label class="field field-inline">
             <input type="checkbox" data-harvest-dry-run>
             Dry run (collect only, never click)
           </label>
         </div>
-        <p class="action-note">Up to 200 new posts per run. Continue skips what the Library already holds, so the next run keeps scrolling instead of starting at the top again. The unlike/unbookmark options only act on the matching page, only on posts this harvest saved, and only after they are safely stored; leave them off while testing.</p>
+        <p class="action-note">Up to 200 new posts per run. Continue skips what the Library already holds, so the next run keeps scrolling instead of starting at the top again. The unlike/unbookmark options only act on the matching page, only on posts this harvest saved, and only after they are safely stored; leave them off while testing. Collect photos is off by default: when off, photo posts are skipped and counted; when on, they are collected into the parked photo pool on the Library workspace, where they never enter Plan or Post Now until Mix Pics is on.</p>
 
         <div class="card-grid">
           <article class="source-card">
@@ -394,6 +398,7 @@
           <li><span>Available</span><strong data-library="available">-</strong></li>
           <li><span>Unknown</span><strong data-library="unknown">-</strong></li>
           <li><span>Used</span><strong data-library="used">-</strong></li>
+          <li><span>Parked photos</span><strong data-library="photos">-</strong></li>
         </ul>
 
         <p class="action-note" id="library-note" role="status"></p>
@@ -444,6 +449,51 @@
             </tbody>
           </table>
         </div>
+
+        <article class="preview-card" aria-labelledby="photos-heading">
+          <div class="preview-head">
+            <h3 id="photos-heading">Parked photos</h3>
+            <span class="badge badge-unknown" data-photos-badge>local</span>
+          </div>
+          <p class="action-note">Photo posts collected with the Collect photos toggle. They stay parked here and never enter Plan or Post Now unless Mix Pics is on. Marking one used here also marks it used in the Library, so it stays out of every mix.</p>
+          <ul class="stat-list" aria-label="Photo pool summary">
+            <li><span>Parked photos</span><strong data-photos="count">-</strong></li>
+            <li><span>Pool limit</span><strong data-photos="limit">500</strong></li>
+            <li><span>Updated</span><strong data-photos="captured">-</strong></li>
+            <li><span>Mix Pics</span><strong data-photos="mix">-</strong></li>
+          </ul>
+          <div class="control-grid">
+            <label class="field field-inline">
+              <input type="checkbox" data-photos-mix>
+              Mix Pics (fold parked photos into Plan and Post Now)
+            </label>
+            <label class="field">One photo after every N links
+              <input type="number" data-photos-ratio value="1" min="1" max="10" step="1">
+            </label>
+          </div>
+          <div class="button-row">
+            <button class="button button-secondary" type="button" data-photos-clear>Clear parked photos</button>
+          </div>
+          <p class="action-note" id="photos-note" role="status"></p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <caption>Parked photo posts</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Photo</th>
+                  <th scope="col">Author</th>
+                  <th scope="col">Post</th>
+                  <th scope="col">Availability</th>
+                  <th scope="col">Used</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody data-photos-rows>
+                <tr><td colspan="6">Harvest with Collect photos ticked to park photo posts here.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
 
         <details class="advanced">
           <summary>Availability rules</summary>

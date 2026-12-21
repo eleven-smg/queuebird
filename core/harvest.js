@@ -33,6 +33,7 @@ const REQUIRED_SELECTORS = Object.freeze([
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 const MAX_TEXT = 2000;
+const MAX_THUMB = 500;
 
 function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -90,11 +91,37 @@ function hasMatch(article, selector) {
 }
 
 /**
+ * Best-effort image URL for a rendered photo. A missing or malformed URL is
+ * cosmetic, so it degrades to null instead of failing the observation.
+ */
+function photoSrcOf(article, selector) {
+  try {
+    const node = article.querySelector(selector);
+    if (!node) return null;
+    const img =
+      typeof node.querySelector === 'function' ? node.querySelector('img') || node : node;
+    let src;
+    try {
+      src = typeof img.getAttribute === 'function' ? img.getAttribute('src') : img.src;
+    } catch (_) {
+      return null;
+    }
+    if (typeof src !== 'string') return null;
+    const trimmed = src.trim();
+    if (!/^https:\/\//i.test(trimmed)) return null;
+    return trimmed.slice(0, MAX_THUMB);
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
  * collect(root, { selectors, limit }) ->
  *   { ok, observations, stats, reason }
  *
  * `observations` is in page order. Each entry is `{ href, text, hasVideo,
- * hasPhoto }`. An article without a status link is counted as `unresolved` and
+ * hasPhoto, photoSrc }`; `photoSrc` is the rendered photo's image URL or null.
+ * An article without a status link is counted as `unresolved` and
  * skipped. `stats.truncated` is true when more articles were present than the
  * limit allowed.
  */
@@ -192,6 +219,7 @@ function collect(root, options) {
       text: textOf(textNode),
       hasVideo,
       hasPhoto,
+      photoSrc: photoSrcOf(article, selectors.tweetPhoto),
     });
   }
 
@@ -214,6 +242,7 @@ module.exports = {
   REQUIRED_SELECTORS,
   DEFAULT_LIMIT,
   MAX_LIMIT,
+  MAX_THUMB,
   INVALID_ROOT,
   INVALID_SELECTORS,
   INVALID_LIMIT,

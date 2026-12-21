@@ -7,12 +7,13 @@ const model = require('../extension/dashboard/library-model.js');
 
 const NOW = Date.UTC(2026, 11, 1, 9, 0, 0);
 
-function observation(href, text, media) {
+function observation(href, text, media, photoSrc) {
   return {
     href,
     text: text === undefined ? 'hello' : text,
     hasVideo: media === 'video',
     hasPhoto: media === 'photo',
+    photoSrc: photoSrc === undefined ? null : photoSrc,
   };
 }
 
@@ -50,6 +51,37 @@ test('mergeHarvest turns observations into a stored library', () => {
   assert.equal(result.value.items[0].url, 'https://x.com/alice/status/1001');
   assert.equal(result.value.items[2].availability, 'unknown');
   assert.equal(result.value.items[0].used, false);
+});
+
+test('mergeHarvest stores the rendered photo URL as a thumbnail', () => {
+  const result = model.mergeHarvest({
+    record: null,
+    observations: [
+      observation('/bob/status/1002', 'photo post', 'photo', 'https://pbs.twimg.com/media/abc?format=jpg'),
+      observation('/bob/status/1003', 'bad src', 'photo', 'http://pbs.twimg.com/media/def'),
+      observation('/alice/status/1001', 'video post', 'video', 'https://pbs.twimg.com/media/ghi'),
+    ],
+    handle: 'alice',
+    now: NOW,
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.value.items[0].thumb, 'https://pbs.twimg.com/media/abc?format=jpg');
+  assert.equal(result.value.items[1].thumb, null);
+  assert.equal(result.value.items[2].thumb, 'https://pbs.twimg.com/media/ghi');
+});
+
+test('a malformed stored thumbnail is dropped, not treated as a corrupt library', () => {
+  const good = merge().value;
+  const withBadThumb = {
+    ...good,
+    items: good.items.map((item, index) =>
+      index === 0 ? { ...item, thumb: 'not-a-url' } : item
+    ),
+  };
+  const parsed = model.parseLibrary(withBadThumb);
+  assert.notEqual(parsed, null);
+  assert.equal(parsed.items[0].thumb, null);
 });
 
 test('a second harvest keeps existing items and counts duplicates', () => {

@@ -22,6 +22,8 @@
   var guardrails = globalThis.QueuebirdGuardrailsModel;
   var audit = globalThis.QueuebirdAuditModel;
   var libraryModel = globalThis.QueuebirdLibraryModel;
+  var photoPoolModel = globalThis.QueuebirdPhotoPoolModel;
+  var photoPool = globalThis.QueuebirdCore && globalThis.QueuebirdCore['photo-pool'];
   var likeModel = globalThis.QueuebirdLikeModel;
   var communitiesModel = globalThis.QueuebirdCommunitiesModel;
   var communityCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['communities'];
@@ -120,10 +122,12 @@
 
     // Hydration is asynchronous and writes nothing, so it emits no storage
     // change. Without a retry the strip would sit on "Loading storage" until a
-    // manual reload. Retry briefly, then stop so a stuck worker cannot spin.
-    if (state.hydrated) {
+    // manual reload. On a cold start the first ping can also arrive before the
+    // worker is listening; retry connection and hydration briefly, then stop
+    // so a stuck worker cannot spin.
+    if (state.connected && state.hydrated) {
       hydrationRetries = 0;
-    } else if (state.connected && hydrationRetries < MAX_HYDRATION_RETRIES) {
+    } else if (hydrationRetries < MAX_HYDRATION_RETRIES) {
       scheduleRetry();
     }
   }
@@ -996,9 +1000,154 @@
     if (node) node.textContent = text;
   }
 
-  function setLibraryNote(text) {
+  var libraryNoteHoldUntil = 0;
+
+  function writeLibraryNote(text) {
     var node = document.getElementById('library-note');
     if (node) node.textContent = text;
+  }
+
+  /** Handler feedback stays visible across the refresh it triggers. */
+  function setLibraryNote(text) {
+    libraryNoteHoldUntil = Date.now() + 4000;
+    writeLibraryNote(text);
+  }
+
+  /** Render-time status line: never overwrites fresh handler feedback. */
+  function renderLibraryNote(text) {
+    if (Date.now() >= libraryNoteHoldUntil) writeLibraryNote(text);
+  }
+
+  var photoNoteHoldUntil = 0;
+
+  function writePhotosNote(text) {
+    var node = document.getElementById('photos-note');
+    if (node) node.textContent = text;
+  }
+
+  /** A handler note stays visible across the refresh it triggers. */
+  function setPhotosNote(text) {
+    photoNoteHoldUntil = Date.now() + 4000;
+    writePhotosNote(text);
+  }
+
+  /*
+   * Parked photo pool glue.
+   *
+   * The stored pool lives under `photos:<handle>`; the Library holds every
+   * collected post (photo rows included) and the pool mirrors its photo rows.
+   * Marking a photo used (or removing it) here also marks it used in the
+   * Library, so the next harvest merge cannot bring it back. Mix Pics only
+   * changes what Plan and Post Now receive; it never touches Plan math.
+   */
+  function readPoolState(profile) {
+    if (!photoPoolModel || !profile) {
+      return Promise.resolve({ ok: false, state: null, reason: 'no-profile', revision: 0, missing: true });
+    }
+    var key = photoPoolModel.storeKey(profile.handle);
+    if (!key) {
+      return Promise.resolve({ ok: false, state: null, reason: 'invalid-handle', revision: 0, missing: true });
+    }
+    return send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+      var missing = !record || record.reason === 'missing';
+      if (!record || (record.ok !== true && !missing)) {
+        return { ok: false, state: null, reason: photoPoolModel.CORRUPT, revision: 0, missing: false };
+      }
+      if (missing) {
+        return {
+          ok: true,
+          state: photoPoolModel.emptyState(profile.handle),
+          reason: 'empty',
+          revision: 0,
+          missing: true,
+        };
+      }
+      var read = photoPoolModel.readState(record.value, profile.handle);
+      if (!read.ok) {
+        return { ok: false, state: null, reason: read.reason, revision: 0, missing: false };
+      }
+      return { ok: true, state: read.state, reason: 'ok', revision: record.revision, missing: false };
+    });
+  }
+
+  /**
+   * mutatePool(profile, mutate) -> Promise<boolean>
+   *
+   * Reads the stored pool, applies `mutate(parsedPool)` (a core/photo-pool.js
+   * function), and writes the result back with the revision it read. A missing
+   * pool starts from an empty one; a corrupt pool is never overwritten.
+   */
+  function mutatePool(profile, mutate) {
+    if (!photoPoolModel || !photoPool || !profile) return Promise.resolve(false);
+    var key = photoPoolModel.storeKey(profile.handle);
+    if (!key) return Promise.resolve(false);
+    return send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+      var missing = !record || record.reason === 'missing';
+      if (!record || (record.ok !== true && !missing)) return false;
+      var current = record.ok === true ? record.value : photoPool.emptyPool(profile.handle);
+      var next = mutate(current);
+      if (!next || next.ok !== true) return false;
+      return send({
+        type: messages.TYPES.WRITE,
+        key: key,
+        value: next.value,
+        expectedRevision: record.ok === true ? record.revision : 0,
+      }).then(function (written) {
+        return !!(written && written.ok === true);
+      });
+    });
+  }
+
+  function poolItemUsed(profile, statusId, used) {
+    return mutatePool(profile, function (record) {
+      return photoPool.setUsed(record, statusId, used);
+    });
+  }
+
+  function poolItemRemove(profile, statusId) {
+    return mutatePool(profile, function (record) {
+      return photoPool.removePhoto(record, statusId);
+    });
+  }
+
+  function isPhotoItem(item) {
+    return !!item && item.media === 'photo';
+  }
+
+  /** Library item lookup in the last rendered state, for handlers. */
+  function findLibraryItem(statusId) {
+    var state = lastLibraryState;
+    if (!state || !Array.isArray(state.items)) return null;
+    for (var i = 0; i < state.items.length; i += 1) {
+      if (state.items[i] && state.items[i].statusId === statusId) return state.items[i];
+    }
+    return null;
+  }
+
+  /**
+   * Photo post URL. Photos carry the /photo/1 suffix so X renders the photo
+   * itself; links keep the plain status URL the batch always used.
+   */
+  function photoPostUrl(item) {
+    var author = item && typeof item.author === 'string' && item.author.length > 0 ? item.author : 'i';
+    return 'https://x.com/' + author + '/status/' + item.statusId + '/photo/1';
+  }
+
+  function postLinkFor(item) {
+    return isPhotoItem(item)
+      ? photoPostUrl(item)
+      : 'https://x.com/i/status/' + item.statusId;
+  }
+
+  function planPhotoIds() {
+    var set = new Set();
+    var state = lastLibraryState;
+    if (state && Array.isArray(state.items)) {
+      state.items.forEach(function (item) {
+        if (isPhotoItem(item)) set.add(item.statusId);
+      });
+    }
+    return set;
   }
 
   function formatCaptured(at) {
@@ -1076,31 +1225,31 @@
 
     if (!active) {
       body.appendChild(libraryPlaceholder('Choose a profile to see its library.'));
-      setLibraryNote('Choose a profile first.');
+      renderLibraryNote('Choose a profile first.');
       return;
     }
     if (!state || state.state === libraryModel.CORRUPT) {
       body.appendChild(
         libraryPlaceholder('Stored library could not be read. It was left untouched.')
       );
-      setLibraryNote('Stored library could not be read; it was left untouched.');
+      renderLibraryNote('Stored library could not be read; it was left untouched.');
       return;
     }
     if (state.state === libraryModel.EMPTY || state.items.length === 0) {
       body.appendChild(libraryPlaceholder('Harvest the open X tab to collect posts.'));
-      setLibraryNote('No posts yet for @' + active.handle + '.');
+      renderLibraryNote('No posts yet for @' + active.handle + '.');
       return;
     }
 
     var filtered = libraryModel.filterItems(state.items, libraryFilter);
     if (!filtered.ok) {
       body.appendChild(libraryPlaceholder('The filter is not valid.'));
-      setLibraryNote('Filter refused: ' + filtered.reason + '.');
+      renderLibraryNote('Filter refused: ' + filtered.reason + '.');
       return;
     }
     if (filtered.items.length === 0) {
       body.appendChild(libraryPlaceholder('No posts match the current filter.'));
-      setLibraryNote(
+      renderLibraryNote(
         'No matches in ' + state.items.length + ' post(s). Change or clear the filter.'
       );
       return;
@@ -1148,7 +1297,7 @@
     });
 
     var shown = Math.min(filtered.items.length, 100);
-    setLibraryNote(
+    renderLibraryNote(
       'Showing ' +
         shown +
         ' of ' +
@@ -1169,6 +1318,7 @@
       renderLibrary(libraryModel.buildLibraryState({ record: null, handle: null }), null);
       renderSources(libraryModel.buildLibraryState({ record: null, handle: null }));
       renderSourceRows(null);
+      renderPhotoPool(snapshot, accountsState);
       return;
     }
     var key = libraryModel.libraryKey(active.handle);
@@ -1180,6 +1330,421 @@
     renderLibrary(state, active);
     renderSources(state);
     renderSourceRows(active);
+    renderPhotoPool(snapshot, accountsState);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Parked photos panel                                                 */
+  /* ------------------------------------------------------------------ */
+
+  function photoPlaceholderCell(text) {
+    var row = document.createElement('tr');
+    var cell = document.createElement('td');
+    cell.colSpan = 6;
+    cell.textContent = text;
+    row.appendChild(cell);
+    return row;
+  }
+
+  function photoPanelControls(pool, active) {
+    var mixInput = document.querySelector('[data-photos-mix]');
+    var ratioInput = document.querySelector('[data-photos-ratio]');
+    var clear = document.querySelector('[data-photos-clear]');
+    var badge = document.querySelector('[data-photos-badge]');
+    if (mixInput) {
+      mixInput.checked = !!(pool && pool.mixPics === true);
+      mixInput.disabled = !active || !pool;
+    }
+    if (ratioInput) {
+      ratioInput.value = pool ? String(pool.mixRatio) : '1';
+      ratioInput.disabled = !active || !pool;
+    }
+    if (clear) {
+      clear.disabled = !active || !pool || pool.photos.length === 0;
+      clear.removeAttribute('data-confirm');
+      clear.textContent = 'Clear parked photos';
+    }
+    if (badge) {
+      if (!active) {
+        badge.textContent = 'no profile';
+        badge.className = 'badge badge-unknown';
+      } else if (!pool) {
+        badge.textContent = 'unreadable';
+        badge.className = 'badge badge-unavailable';
+      } else {
+        badge.textContent = pool.mixPics ? 'Mix Pics on' : 'Mix Pics off';
+        badge.className = pool.mixPics ? 'badge badge-available' : 'badge badge-unknown';
+      }
+    }
+  }
+
+  function renderPhotoPanel(pool, active, failed) {
+    if (!photoPoolModel) return;
+    var body = document.querySelector('[data-photos-rows]');
+    setText('[data-photos="limit"]', String(photoPool ? photoPool.MAX_PHOTOS : 500));
+    photoPanelControls(pool, active);
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+
+    if (!active) {
+      setText('[data-library="photos"]', '-');
+      setText('[data-photos="count"]', '-');
+      setText('[data-photos="captured"]', '-');
+      setText('[data-photos="mix"]', '-');
+      body.appendChild(photoPlaceholderCell('Choose a profile to see its parked photos.'));
+      if (Date.now() >= photoNoteHoldUntil) writePhotosNote('Choose a profile first.');
+      return;
+    }
+    if (!pool) {
+      setText('[data-library="photos"]', '?');
+      setText('[data-photos="count"]', '?');
+      setText('[data-photos="captured"]', '-');
+      setText('[data-photos="mix"]', '-');
+      body.appendChild(
+        photoPlaceholderCell(
+          failed === 'corrupt'
+            ? 'The parked photo pool could not be read. It was left untouched.'
+            : 'The parked photo pool could not be read.'
+        )
+      );
+      if (Date.now() >= photoNoteHoldUntil) {
+        writePhotosNote('The parked photo pool is unreadable; it was left untouched.');
+      }
+      return;
+    }
+
+    setText('[data-library="photos"]', String(pool.photos.length));
+    setText('[data-photos="count"]', String(pool.photos.length));
+    setText('[data-photos="captured"]', formatCaptured(pool.capturedAt));
+    setText('[data-photos="mix"]', pool.mixPics ? 'on' : 'off');
+
+    if (pool.photos.length === 0) {
+      body.appendChild(
+        photoPlaceholderCell('No parked photos yet. Tick Collect photos in Sources and harvest.')
+      );
+      if (Date.now() >= photoNoteHoldUntil) {
+        writePhotosNote('No parked photos for @' + active.handle + '.');
+      }
+      return;
+    }
+
+    var shown = Math.min(pool.photos.length, 100);
+    pool.photos.slice(0, shown).forEach(function (photo) {
+      var row = document.createElement('tr');
+
+      var thumbCell = document.createElement('td');
+      if (photo.thumb) {
+        var img = document.createElement('img');
+        img.src = photo.thumb;
+        img.alt = '';
+        img.width = 44;
+        img.height = 44;
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        img.style.objectFit = 'cover';
+        img.style.borderRadius = '6px';
+        thumbCell.appendChild(img);
+      } else {
+        thumbCell.textContent = 'no image';
+      }
+      row.appendChild(thumbCell);
+
+      var author = document.createElement('td');
+      author.textContent = photo.author ? '@' + photo.author : 'unknown';
+      row.appendChild(author);
+
+      var post = document.createElement('td');
+      post.textContent = photo.text.length > 0 ? photo.text.slice(0, 80) : 'status ' + photo.statusId;
+      row.appendChild(post);
+
+      var availabilityCell = document.createElement('td');
+      availabilityCell.appendChild(availabilityBadge(photo.availability));
+      row.appendChild(availabilityCell);
+
+      var used = document.createElement('td');
+      var usedLabel = document.createElement('span');
+      usedLabel.textContent = photo.used ? 'used' : 'unused';
+      used.appendChild(usedLabel);
+
+      var toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'button button-secondary';
+      toggle.setAttribute('data-photos-toggle-used', photo.statusId);
+      toggle.textContent = photo.used ? 'Mark unused' : 'Mark used';
+      used.appendChild(toggle);
+      row.appendChild(used);
+
+      var actions = document.createElement('td');
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'button button-secondary';
+      remove.setAttribute('data-photos-remove', photo.statusId);
+      remove.textContent = 'Remove';
+      actions.appendChild(remove);
+      row.appendChild(actions);
+
+      body.appendChild(row);
+    });
+
+    if (Date.now() >= photoNoteHoldUntil) {
+      writePhotosNote(
+        'Showing ' +
+          shown +
+          ' of ' +
+          pool.photos.length +
+          ' parked photo(s) for @' +
+          active.handle +
+          '; Mix Pics is ' +
+          (pool.mixPics ? 'on' : 'off') +
+          '.' +
+          (pool.photos.length > 100 ? ' Only the first 100 are rendered.' : '')
+      );
+    }
+  }
+
+  function renderPhotoPool(snapshot, accountsState) {
+    if (!photoPoolModel) return;
+    var active = accountsState && accountsState.active ? accountsState.active : null;
+    if (!active) {
+      renderPhotoPanel(null, null, null);
+      return;
+    }
+    var key = photoPoolModel.storeKey(active.handle);
+    var entry = key && snapshot && snapshot.entries ? snapshot.entries[key] : null;
+    var read = photoPoolModel.readState(entry ? entry.value : null, active.handle);
+    if (!read.ok) {
+      renderPhotoPanel(null, active, 'corrupt');
+      return;
+    }
+    renderPhotoPanel(read.state, active, null);
+  }
+
+  function composeForProfile(profile, libraryState) {
+    return readPoolState(profile).then(function (poolRead) {
+      var composed = photoPoolModel.composePlan({
+        library: libraryState,
+        pool: poolRead.ok ? poolRead.state : null,
+      });
+      // A mix that used photos advances the rotation cursor so the next send
+      // leads with a different photo. A failed write never blocks the send;
+      // the plan that was just composed still stands.
+      if (
+        !poolRead.ok ||
+        !composed.ok ||
+        composed.mixed === 0 ||
+        !photoPool ||
+        composed.cursor === poolRead.state.cursor
+      ) {
+        return { composed: composed, poolRead: poolRead };
+      }
+      var advanced = photoPool.setCursor(poolRead.state, composed.cursor);
+      if (!advanced.ok) return { composed: composed, poolRead: poolRead };
+      return send({
+        type: messages.TYPES.WRITE,
+        key: photoPoolModel.storeKey(profile.handle),
+        value: advanced.value,
+        expectedRevision: poolRead.revision,
+      }).then(
+        function () {
+          return { composed: composed, poolRead: poolRead };
+        },
+        function () {
+          return { composed: composed, poolRead: poolRead };
+        }
+      );
+    });
+  }
+
+  function onPhotosToggleUsed(event) {
+    if (!photoPoolModel || !photoPool) return;
+    var button = event.target.closest('[data-photos-toggle-used]');
+    if (!button) return;
+    var statusId = button.getAttribute('data-photos-toggle-used');
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setPhotosNote('Choose a profile first.');
+        return;
+      }
+      readPoolState(profile).then(function (current) {
+        if (!current.ok) {
+          setPhotosNote('The parked photo pool is unreadable; it was left untouched.');
+          return;
+        }
+        var photo = current.state.photos.filter(function (item) {
+          return item.statusId === statusId;
+        })[0];
+        if (!photo) {
+          setPhotosNote('That photo is no longer parked.');
+          return;
+        }
+        var nextUsed = !photo.used;
+        poolItemUsed(profile, statusId, nextUsed).then(function (saved) {
+          if (!saved) {
+            setPhotosNote('Not saved: the parked photo pool could not be updated.');
+            return;
+          }
+          writeLibrary(
+            profile,
+            function (record) {
+              return libraryModel.setUsed(record, statusId, nextUsed);
+            },
+            'Marked photo ' + statusId + ' as ' + (nextUsed ? 'used' : 'unused') + ' in the pool and Library.'
+          );
+          setPhotosNote(
+            'Marked photo ' +
+              statusId +
+              (nextUsed ? ' as used: kept out of every mix.' : ' as unused: it can mix again.')
+          );
+          refresh();
+        });
+      });
+    });
+  }
+
+  function onPhotosRemove(event) {
+    if (!photoPoolModel || !photoPool) return;
+    var button = event.target.closest('[data-photos-remove]');
+    if (!button) return;
+    var statusId = button.getAttribute('data-photos-remove');
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setPhotosNote('Choose a profile first.');
+        return;
+      }
+      poolItemRemove(profile, statusId).then(function (saved) {
+        if (!saved) {
+          setPhotosNote('Not removed: the parked photo pool could not be updated.');
+          return;
+        }
+        writeLibrary(
+          profile,
+          function (record) {
+            return libraryModel.setUsed(record, statusId, true);
+          },
+          'Removed photo ' + statusId + ' from the parked pool and marked it used in the Library.'
+        );
+        setPhotosNote(
+          'Removed photo ' + statusId + ' from the parked pool and marked it used so the next harvest does not park it again.'
+        );
+        refresh();
+      });
+    });
+  }
+
+  function onPhotosClear() {
+    if (!photoPoolModel || !photoPool) return;
+    var button = document.querySelector('[data-photos-clear]');
+    if (!button) return;
+    if (button.getAttribute('data-confirm') !== 'yes') {
+      button.setAttribute('data-confirm', 'yes');
+      button.textContent = 'Confirm clear parked photos';
+      setPhotosNote(
+        'Click again to empty the parked photo pool for this profile. Its photos are marked used in the Library so they never mix.'
+      );
+      return;
+    }
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setPhotosNote('Choose a profile first.');
+        return;
+      }
+      var state = lastLibraryState;
+      var ids =
+        state && Array.isArray(state.items)
+          ? state.items
+              .filter(function (item) {
+                return isPhotoItem(item) && item.used !== true;
+              })
+              .map(function (item) {
+                return item.statusId;
+              })
+          : [];
+      mutatePool(profile, function (record) {
+        return photoPool.clearPhotos(record);
+      }).then(function (saved) {
+        if (!saved) {
+          setPhotosNote('Not cleared: the parked photo pool could not be updated.');
+          return;
+        }
+        writeLibrary(
+          profile,
+          function (record) {
+            var next = record;
+            for (var i = 0; i < ids.length; i += 1) {
+              var step = libraryModel.setUsed(next, ids[i], true);
+              if (!step.ok) return { ok: false, reason: step.reason };
+              next = step.value;
+            }
+            return { ok: true, value: next };
+          },
+          'Parked photos cleared; ' + ids.length + ' photo(s) marked used in the Library.'
+        );
+        setPhotosNote(
+          'Parked photo pool cleared for @' +
+            profile.handle +
+            '; ' +
+            ids.length +
+            ' photo(s) marked used in the Library so they never mix.'
+        );
+        refresh();
+      });
+    });
+  }
+
+  function onPhotosMixChange() {
+    if (!photoPoolModel || !photoPool) return;
+    var input = document.querySelector('[data-photos-mix]');
+    if (!input) return;
+    var enabled = input.checked === true;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        input.checked = !enabled;
+        return;
+      }
+      mutatePool(profile, function (record) {
+        return photoPool.setMix(record, enabled);
+      }).then(function (saved) {
+        if (!saved) {
+          input.checked = !enabled;
+          setPhotosNote('Mix Pics was not saved: the parked photo pool could not be updated.');
+          return;
+        }
+        setPhotosNote(
+          enabled
+            ? 'Mix Pics on: parked photos fold into Plan and Post Now between links.'
+            : 'Mix Pics off: parked photos stay out of Plan and Post Now.'
+        );
+        refresh();
+      });
+    });
+  }
+
+  function onPhotosRatioChange() {
+    if (!photoPoolModel || !photoPool) return;
+    var input = document.querySelector('[data-photos-ratio]');
+    if (!input) return;
+    var read = photoPoolModel.readRatio(input.value);
+    if (!read.ok) {
+      setPhotosNote('The ratio must be a whole number from 1 to 10.');
+      return;
+    }
+    activeProfile().then(function (profile) {
+      if (!profile) return;
+      mutatePool(profile, function (record) {
+        return photoPool.setRatio(record, read.value);
+      }).then(function (saved) {
+        if (!saved) {
+          setPhotosNote('The ratio was not saved: the parked photo pool could not be updated.');
+          return;
+        }
+        setPhotosNote(
+          'One photo after every ' +
+            read.value +
+            ' link(s); the next send starts again from the first parked photo.'
+        );
+        refresh();
+      });
+    });
   }
 
   function findXTab() {
@@ -1215,6 +1780,7 @@
             unlike: options.unlike === true,
             unbookmark: options.unbookmark === true,
             dryRun: options.dryRun === true,
+            photos: options.photos === true,
             knownIds: knownIds,
           },
           function (response) {
@@ -1235,6 +1801,7 @@
     var anyPageInput = document.querySelector('[data-harvest-any-page]');
     var unlikeInput = document.querySelector('[data-harvest-unlike]');
     var unbookmarkInput = document.querySelector('[data-harvest-unbookmark]');
+    var photosInput = document.querySelector('[data-harvest-photos]');
     var dryRunInput = document.querySelector('[data-harvest-dry-run]');
     var limit = limitInput ? Number(limitInput.value) : 50;
     if (!Number.isSafeInteger(limit) || limit < 1) limit = 50;
@@ -1246,6 +1813,7 @@
       anyPage: anyPageInput ? anyPageInput.checked === true : false,
       unlike: unlikeInput ? unlikeInput.checked === true : false,
       unbookmark: unbookmarkInput ? unbookmarkInput.checked === true : false,
+      photos: photosInput ? photosInput.checked === true : false,
       dryRun: dryRunInput ? dryRunInput.checked === true : false,
     };
   }
@@ -1338,6 +1906,57 @@
   }
 
   /**
+   * Merge the photo rows of a freshly saved Library into the parked photo
+   * pool (`photos:<handle>`). Deduped by status id; a corrupt pool is refused
+   * rather than overwritten. Resolves with a short fragment for the harvest
+   * note, or '' when nothing changed.
+   */
+  function storePhotoPoolFromLibrary(profile, libraryValue) {
+    if (!photoPoolModel) return Promise.resolve('');
+    var key = photoPoolModel.storeKey(profile.handle);
+    if (!key) return Promise.resolve('');
+    return send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+      var missing = !record || record.reason === 'missing';
+      if (!record || (record.ok !== true && !missing)) {
+        return 'the parked photo pool is unreadable, so no photos were parked';
+      }
+      var merged = photoPoolModel.mergeFromLibrary({
+        record: record.ok === true ? record.value : null,
+        library: libraryValue,
+        handle: profile.handle,
+        now: Date.now(),
+      });
+      if (!merged.ok) {
+        return 'no photos were parked (' + merged.reason + ')';
+      }
+      if (missing && merged.value.photos.length === 0) {
+        // Nothing to park and no pool to create: leave storage untouched.
+        return '';
+      }
+      var unchanged =
+        record.ok === true &&
+        merged.added === 0 &&
+        merged.value.photos.length === record.value.photos.length;
+      if (unchanged) {
+        return merged.truncated ? 'the parked photo pool is full (500)' : '';
+      }
+      return send({
+        type: messages.TYPES.WRITE,
+        key: key,
+        value: merged.value,
+        expectedRevision: record.ok === true ? record.revision : 0,
+      }).then(function (written) {
+        if (!written || written.ok !== true) {
+          return 'no photos were parked (' + ((written && written.reason) || 'unknown error') + ')';
+        }
+        if (merged.added > 0) return 'parked ' + merged.added + ' photo(s)';
+        if (merged.truncated) return 'the parked photo pool is full (500)';
+        return '';
+      });
+    });
+  }
+
+  /**
    * One harvest round against the specified X tab (or the first X tab if
    * not provided), merged into the profile's Library. Resolves with
    * `{ ok, note, added }` either way; the note is user-facing.
@@ -1413,6 +2032,9 @@
                   ? ' Stopped at the run limit.'
                   : '';
                 var note = 'Collected ' + merged.added + ', skipped ' + merged.duplicates + ' duplicate(s), ' + merged.unresolved + ' unresolved' + scrollNote + '.' + reached;
+                var skippedPhotos = result.stats && result.stats.photosSkipped > 0
+                  ? ' Skipped ' + result.stats.photosSkipped + ' photo post(s) (Collect photos is off).'
+                  : '';
                 var outcome = {
                   ok: true,
                   note: note,
@@ -1420,11 +2042,18 @@
                   duplicates: merged.duplicates,
                   unresolved: merged.unresolved,
                 };
-                // Cleanup only runs once the posts are safely stored: a failed
-                // save must never cost the owner a like or a bookmark.
-                cleanupAfterHarvest(profile, options, tab, result, known).then(function (cleanupNote) {
-                  if (cleanupNote) outcome.note += ' ' + cleanupNote;
-                  resolve(outcome);
+                // Park the photo rows of what was just stored before cleanup
+                // runs. A pool failure never loses the Library save; it is
+                // reported in the note instead.
+                storePhotoPoolFromLibrary(profile, merged.value).then(function (photoNote) {
+                  if (skippedPhotos) outcome.note += skippedPhotos;
+                  if (photoNote) outcome.note += ' Photos: ' + photoNote + '.';
+                  // Cleanup only runs once the posts are safely stored: a failed
+                  // save must never cost the owner a like or a bookmark.
+                  cleanupAfterHarvest(profile, options, tab, result, known).then(function (cleanupNote) {
+                    if (cleanupNote) outcome.note += ' ' + cleanupNote;
+                    resolve(outcome);
+                  });
                 });
               });
             });
@@ -1801,6 +2430,15 @@
     var body = document.querySelector('[data-source-rows]');
     if (!body) return;
     while (body.firstChild) body.removeChild(body.firstChild);
+    if (!profile) {
+      var none = document.createElement('tr');
+      var noneCell = document.createElement('td');
+      noneCell.colSpan = 2;
+      noneCell.textContent = 'No saved accounts yet.';
+      none.appendChild(noneCell);
+      body.appendChild(none);
+      return;
+    }
     readSourceList(profile).then(function (state) {
       if (!state.ok) {
         var bad = document.createElement('tr');
@@ -2248,12 +2886,17 @@
             // buildLibraryState() wants the library record itself. Passing the
             // envelope made parseLibrary() fail, so the queue was always empty
             // and every run ended with "the Library ran dry" (Run B, 2026-12-18).
-            var queue = library.record && library.record.ok === true
-              ? libraryModel.availableIds(libraryModel.buildLibraryState({
-                  record: library.record.value,
-                  handle: profile.handle,
-                }))
-              : [];
+            var queue = [];
+            function loadQueue(libraryRecord) {
+              var state = libraryModel.buildLibraryState({
+                record: libraryRecord,
+                handle: profile.handle,
+              });
+              if (!state || state.state !== libraryModel.OK) return Promise.resolve([]);
+              return composeForProfile(profile, state).then(function (result) {
+                return result.composed.ok ? result.composed.items : [];
+              });
+            }
 
             function refillIfNeeded() {
               if (queue.length >= count) return Promise.resolve(null);
@@ -2280,18 +2923,24 @@
                   return sleep(4000).then(function () {
                     return readLibrary(profile).then(function (refreshed) {
                       if (refreshed.record && refreshed.record.ok === true) {
-                        queue = libraryModel.availableIds(libraryModel.buildLibraryState({
-                          record: refreshed.record.value,
-                          handle: profile.handle,
-                        }));
+                        return loadQueue(refreshed.record.value).then(function (items) {
+                          queue = items;
+                        });
                       }
+                      return null;
                     });
                   });
                 });
               });
             }
 
-            refillIfNeeded().then(function () {
+            var initialQueue = library.record && library.record.ok === true
+              ? loadQueue(library.record.value)
+              : Promise.resolve([]);
+            initialQueue.then(function (items) {
+              queue = items;
+              return refillIfNeeded();
+            }).then(function () {
               var index = 0;
               var posted = 0;
               var failed = 0;
@@ -2319,8 +2968,9 @@
                   return;
                 }
 
-                var statusId = queue[index];
-                var text = plan[index].text + '\nhttps://x.com/i/status/' + statusId;
+                var item = queue[index];
+                var statusId = item.statusId;
+                var text = plan[index].text + '\n' + postLinkFor(item);
                 setPostNowNote('Posting ' + (index + 1) + ' of ' + count + ': caption "' + plan[index].text.slice(0, 50) + '"...');
 
                 try {
@@ -2358,6 +3008,7 @@
                         },
                         ''
                       );
+                      if (isPhotoItem(item)) poolItemUsed(profile, statusId, true);
                       setPostNowNote(
                         'Posted ' + posted + ' of ' + count + '. Next in ~3s...'
                       );
@@ -2433,25 +3084,47 @@
   }
 
   function onLibraryToPlan() {
-    if (!libraryModel) return;
+    if (!libraryModel || !photoPoolModel) return;
     var state = lastLibraryState;
     if (!state || state.state !== libraryModel.OK) {
       setLibraryNote('Harvest the open X tab first.');
       return;
     }
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setLibraryNote('Choose a profile first.');
+        return;
+      }
+      composeForProfile(profile, state).then(function (result) {
+        var composed = result.composed;
+        if (!composed.ok) {
+          setLibraryNote('Not sent: ' + composed.reason + '.');
+          return;
+        }
+        if (composed.ids.length === 0) {
+          setLibraryNote('No unused, non-dead ids to send. Harvest again or clear the library.');
+          return;
+        }
+        var photoNote;
+        if (!result.poolRead.ok) {
+          photoNote = 'parked photo pool unreadable, so no photos were mixed';
+        } else if (composed.mixed > 0) {
+          photoNote = composed.mixed + ' parked photo(s) mixed in';
+        } else if (composed.parked > 0) {
+          photoNote = composed.parked + ' parked photo(s) kept out (Mix Pics is off)';
+        } else {
+          photoNote = 'no parked photos';
+        }
+        var textarea = document.querySelector('[data-plan-items]');
+        if (textarea) textarea.value = composed.ids.join('\n');
+        setLibraryNote(
+          'Sent ' + composed.ids.length + ' id(s) to Plan (' + photoNote + '). Nothing was scheduled.'
+        );
 
-    var ids = libraryModel.availableIds(state);
-    if (ids.length === 0) {
-      setLibraryNote('No unused, non-dead ids to send. Harvest again or clear the library.');
-      return;
-    }
-
-    var textarea = document.querySelector('[data-plan-items]');
-    if (textarea) textarea.value = ids.join('\n');
-    setLibraryNote('Sent ' + ids.length + ' id(s) to Plan. Nothing was scheduled.');
-
-    var link = document.querySelector('[data-workspace-link][href="#plan"]');
-    if (link) link.click();
+        var link = document.querySelector('[data-workspace-link][href="#plan"]');
+        if (link) link.click();
+      });
+    });
   }
 
   function onLibraryClear() {
@@ -2551,13 +3224,21 @@
         return;
       }
       var nextUsed = !item.used;
-      writeLibrary(
-        profile,
-        function (record) {
-          return libraryModel.setUsed(record, statusId, nextUsed);
-        },
-        'Marked ' + statusId + ' as ' + (nextUsed ? 'used' : 'unused') + '.'
-      );
+      var note = 'Marked ' + statusId + ' as ' + (nextUsed ? 'used' : 'unused') + '.';
+      var saveLibrary = function () {
+        writeLibrary(
+          profile,
+          function (record) {
+            return libraryModel.setUsed(record, statusId, nextUsed);
+          },
+          note
+        );
+      };
+      // The parked photo pool mirrors used flags so a photo marked used in
+      // the Library can never mix back in. Save the pool first, then the
+      // Library; a pool failure still keeps the Library change.
+      if (isPhotoItem(item)) poolItemUsed(profile, statusId, nextUsed).then(saveLibrary);
+      else saveLibrary();
     });
   }
 
@@ -2571,13 +3252,20 @@
         setLibraryNote('Choose a profile first.');
         return;
       }
-      writeLibrary(
-        profile,
-        function (record) {
-          return libraryModel.removeItem(record, statusId);
-        },
-        'Removed ' + statusId + ' from the library.'
-      );
+      var item = findLibraryItem(statusId);
+      var saveLibrary = function () {
+        writeLibrary(
+          profile,
+          function (record) {
+            return libraryModel.removeItem(record, statusId);
+          },
+          'Removed ' + statusId + ' from the library.'
+        );
+      };
+      // A removed photo leaves the parked pool too, so the next harvest is the
+      // only way it could be parked again.
+      if (isPhotoItem(item)) poolItemRemove(profile, statusId).then(saveLibrary);
+      else saveLibrary();
     });
   }
 
@@ -2622,6 +3310,18 @@
     );
     var query = document.querySelector('[data-library-filter-query]');
     if (query) query.addEventListener('input', readLibraryFilter);
+
+    var photosRows = document.querySelector('[data-photos-rows]');
+    if (photosRows) {
+      photosRows.addEventListener('click', onPhotosToggleUsed);
+      photosRows.addEventListener('click', onPhotosRemove);
+    }
+    var mix = document.querySelector('[data-photos-mix]');
+    if (mix) mix.addEventListener('change', onPhotosMixChange);
+    var ratio = document.querySelector('[data-photos-ratio]');
+    if (ratio) ratio.addEventListener('change', onPhotosRatioChange);
+    var photosClear = document.querySelector('[data-photos-clear]');
+    if (photosClear) photosClear.addEventListener('click', onPhotosClear);
   }
 
   function setPlanNote(text) {
@@ -3213,7 +3913,10 @@
               return;
             }
 
-            var link = 'https://x.com/i/status/' + item.statusId;
+            var isPhotoSlot = planPhotoIds().has(item.statusId);
+            var link = isPhotoSlot
+              ? 'https://x.com/i/status/' + item.statusId + '/photo/1'
+              : 'https://x.com/i/status/' + item.statusId;
             var text = captions[index].text + '\n' + link;
             setPlanNote(
               'Scheduling ' + (index + 1) + ' of ' + planBatch.items.length +
@@ -3295,6 +3998,7 @@
                   },
                   ''
                 );
+                if (isPhotoSlot) poolItemUsed(profile, item.statusId, true);
                 setPlanNote(
                   'Scheduled ' + (index + 1) + ' of ' + planBatch.items.length +
                     (planBatchStopRequested
@@ -3722,7 +4426,8 @@
         renderAudit(snapshot);
         renderProxyLine();
       })
-      .catch(function () {
+      .catch(function (error) {
+        console.error('QB refresh failed', error && error.stack ? error.stack : String(error));
         render(model.buildDashboardState({ ping: null, entries: {} }));
       });
   }

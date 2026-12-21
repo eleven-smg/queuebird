@@ -26,7 +26,7 @@
    * Storage value:
    *   { version: 1, handle, capturedAt, harvest: { found, duplicates,
    *     unresolved }, items: [{ statusId, author, url, text, media,
-   *     availability, used }] }
+   *     availability, used, thumb }] }
    *
    * No clock, network or randomness: the caller passes `now`. Nothing here
    * writes, posts or follows.
@@ -35,6 +35,7 @@
   const VERSION = 1;
   const MAX_ITEMS = 500;
   const MAX_TEXT = 2000;
+  const MAX_THUMB = 500;
   const STATUS_ID = /^\d{1,25}$/;
   const MEDIA = new Set(['video', 'photo']);
   const AVAILABILITY = new Set(['available', 'unavailable', 'unknown']);
@@ -94,6 +95,7 @@
     let media;
     let state;
     let used;
+    let thumb;
     try {
       statusId = value.statusId;
       author = value.author;
@@ -102,6 +104,7 @@
       media = value.media;
       state = value.availability;
       used = value.used;
+      thumb = value.thumb;
     } catch (_) {
       return null;
     }
@@ -113,6 +116,16 @@
     if (media !== null && !MEDIA.has(media)) return null;
     if (!AVAILABILITY.has(state)) return null;
     if (typeof used !== 'boolean') return null;
+    // The thumbnail is cosmetic: a missing or malformed one degrades to null
+    // instead of failing the whole library on parse.
+    if (
+      typeof thumb !== 'string' ||
+      thumb.length === 0 ||
+      thumb.length > MAX_THUMB ||
+      !/^https:\/\//i.test(thumb)
+    ) {
+      thumb = null;
+    }
 
     return {
       statusId,
@@ -122,6 +135,7 @@
       media,
       availability: state,
       used,
+      thumb,
     };
   }
 
@@ -222,6 +236,20 @@
     return null;
   }
 
+  /** Rendered photo URL from an observation, or null. Cosmetic only. */
+  function observationThumb(value) {
+    let src;
+    try {
+      src = value.photoSrc;
+    } catch (_) {
+      return null;
+    }
+    if (typeof src !== 'string') return null;
+    const trimmed = src.trim();
+    if (!/^https:\/\//i.test(trimmed) || trimmed.length > MAX_THUMB) return null;
+    return trimmed;
+  }
+
   /**
    * mergeHarvest({ record, observations, handle, now }) ->
    *   { ok, value, added, duplicates, unresolved, truncated, reason }
@@ -318,6 +346,7 @@
         media,
         availability: verdict.state,
         used: false,
+        thumb: observationThumb(observation),
       });
       seen.add(parsed.id);
       added += 1;

@@ -8,6 +8,12 @@ This is the baseline for the next feature list. It is a map, not a promise.
 > For the shipped extension's controls and how to use them, see
 > [`FEATURE-GUIDE.md`](FEATURE-GUIDE.md). This file is the wider, historical
 > capability map across the userscript, the extension and planned work.
+>
+> **Update 2026-12-21:** the extension now ships a parked photo pool + Mix Pics
+> (Stage 7), built and verified locally (unit tests + browser smoke, live X
+> pending) — see `FEATURE-GUIDE.md` §5.7–§5.11 and
+> `LIVE-CHECK-PHOTO-POOL.md`. The capability rows below describe the earlier
+> userscript baseline as of 2026-11-29 and are kept as history.
 
 ## How to read this
 
@@ -78,6 +84,7 @@ is currently shared too, which can suppress a legitimate post on a second accoun
 | Tombstone skip | Never treats article text as proof of deletion; wording alone stays unknown | Changed | `isTombstone` returns false; self-test asserts it (#106) |
 | Video detection | Detects video player / `<video>` / preview interstitial | Shipped | `mediaKind()` |
 | Photo opt-in | Collects `/photo/1` links only when Photos is on | Shipped | #31 |
+| Parked-photo harvest | **Collect photos (parked pool)** opt-in in Sources: off skips photo-only posts and counts them once per run (`photosSkipped`); on parks them in the Library with a cosmetic https thumbnail (max 500 chars, `MAX_THUMB`) | Extension only | `core/harvest.js` `photoSrcOf` / `MAX_THUMB 500`; unit tests (`tests/harvest.test.js`, `tests/extension-messages.test.js`) + built-dashboard smoke 2026-12-21; live pending (`docs/LIVE-CHECK-PHOTO-POOL.md`) |
 | Wrapper→original (DOM) | Uses the “From creator” attribution or a single embedded status | Shipped, unverified | #2, #57 |
 | Wrapper→original (syndication) | Bulk “Fix Links” via `cdn.syndication.twimg.com/tweet-result` | Shipped, unverified | One public example (#57) |
 | Malformed URL rejection | Rejects non-numeric / malformed normalized video-source URLs | Module ready | `core/url.js`, 15 tests (#58, #127); userscript integration pending |
@@ -103,8 +110,9 @@ posts. Fast-forward makes that cheap; unbookmark-after-post is the permanent fix
 |---|---|---|---|
 | Per-account pool | Stores collected items per handle | Shipped, unverified | #5 |
 | Item schema | `id`, `url`, `kind`, `text`, `media`, `wrapperId`, `source`, `state`, `day/session/slot`, `scheduledAt`, `harvestedAt`, `errors`, `communities` | Shipped | `store` |
-| Parked photo pool | Photos are saved but not scheduled while Mix Pics is off | Shipped | #32, #33 |
-| Mix Pics | Folds parked photos into Build/Shuffle | Shipped | #32 |
+| Parked photo pool | Photos are saved but not scheduled while Mix Pics is off; extension pool `photos:<handle>` (max 500, corrupt refused, rotation cursor) | Shipped | #32, #33; `core/photo-pool.js` (17 tests) + `extension/dashboard/photo-pool-model.js` (10 tests), verified in the built dashboard 2026-12-21, live pending (`docs/LIVE-CHECK-PHOTO-POOL.md`) |
+| Mix Pics | Folds parked photos into Build/Shuffle; extension: Send to Plan / Post Now / Schedule all fold one photo after every N links (ratio 1–10), the cursor advances after a mixed send and a ratio change resets it | Shipped | #32; `core/photo-pool.js` `fold`, built-dashboard smoke 2026-12-21, live pending (`docs/LIVE-CHECK-PHOTO-POOL.md`) |
+| Parked photos panel | Library panel: badge (Mix Pics on/off / no profile / unreadable), stats (count / Pool limit 500 / Updated / Mix Pics), Mix Pics checkbox, ratio 1–10, two-step **Clear parked photos** (clears the pool, keeps Mix Pics/ratio, marks those photos used in the Library), table (thumb / author / post / availability / used / actions, first 100 rows) with used sync both ways, corrupt pool refused | Extension only | `extension/dashboard/photo-pool-model.js` (10 tests); built-dashboard smoke 2026-12-21, no X contact; live pending |
 | Caption pool | Local text pool with non-repeating draw and reshuffle when exhausted | Shipped | `captions` |
 | Caption-only posts | Queues N text-only posts and stamps times | Shipped | `buildCaptionSchedule()` |
 | General queue | Browser-wide push/pull pool with source tags, for moving links between accounts | Shipped | `generalAdd()` / `generalPull()` |
@@ -165,6 +173,7 @@ experimental guards are not in `main`.
 | Composer insert | Reads the live `textarea`, refuses a non-empty different draft, uses `execCommand('insertText')` and verifies the value | Shipped, live-checked once + fixture | One scheduled post on 2026-12-01 held the text once; the old Draft.js selector produced false negatives and could append. `core/composer.js` decides insert/no-op/abort. The extension adapter repeats the check on a fixture (`browser-smoke/publish-fixture.cjs`, #191). See `docs/LIVE-PUBLISH-CHECK-2026-12-01.md` (#96) |
 | Schedule picker | Opens the native picker, chooses the day in the grid, sets `input[type=time]`, confirms and reads the chip | Shipped, fixture-tested | `extension/src/content.js` + `publish-adapter.js`; `verifyScheduledInstant` compares the chip's wall clock with the requested one (#191); the live extension run is still pending |
 | Submit check | Clicks the unlabelled Post/Schedule button once and locks the guard | Shipped, fixture-tested | `browser-smoke/publish-fixture.cjs` clicks once, then refuses a second request with `locked`; live X is still pending (#191) |
+| Photo link posting | Post Now posts a parked photo as caption + `https://x.com/<author>/status/<id>/photo/1` (fallback `i`); Schedule all schedules it as `https://x.com/i/status/<id>/photo/1`; plain links unchanged; success marks the Library item and the pool photo used; native image-file attachment to the composer is not built | Extension only | Unit-tested composition; the Plan fold + used sync are covered by the built-dashboard smoke 2026-12-21; live X pending (`docs/LIVE-CHECK-PHOTO-POOL.md`) |
 | Stop / panic | Clears running flags; in-flight item is left as-is | Shipped, unverified | #10, #47 |
 | Dead-link precheck | Optional oEmbed 404 check before scheduling | Shipped, disabled | oEmbed returns 402; false positives (#59) |
 | Unbookmark after post | Intended to remove a scheduled bookmark | Stub | Control not mapped; `BOOKMARK_REMOVE_MAPPED = false` (#20) |

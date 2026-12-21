@@ -104,6 +104,10 @@
       if (dryRun !== undefined && typeof dryRun !== 'boolean') {
         return { ok: false, reason: REASONS.INVALID_VALUE };
       }
+      const photos = message.photos;
+      if (photos !== undefined && typeof photos !== 'boolean') {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
       const knownIds = message.knownIds;
       if (knownIds !== undefined) {
         if (!Array.isArray(knownIds) || knownIds.length > 5000) {
@@ -121,6 +125,7 @@
       if (unlike !== undefined) validated.unlike = unlike;
       if (unbookmark !== undefined) validated.unbookmark = unbookmark;
       if (dryRun !== undefined) validated.dryRun = dryRun;
+      if (photos !== undefined) validated.photos = photos;
       if (knownIds !== undefined) validated.knownIds = knownIds;
       return validated;
     }
