@@ -10,6 +10,11 @@
  * like/save run is gated the same way: an explicit confirm flag, the acting
  * handle, an identity match, and a stop signal. It never follows.
  *
+ * It also answers one read-only DM inbox scan (`DM_SCAN`) for the open
+ * conversation. Sending DMs is deliberately NOT wired: the DM composer has
+ * never been live-probed, so `DM_REPLY` fails closed with
+ * `dm-send-not-verified` until the live DM check verifies the composer.
+ *
  * The publish flow uses the DOM contract verified on 2026-12-01:
  *   textarea[aria-label="What's happening?"] -> schedule button -> picker
  *   dialog with a day grid and input[type=time] -> chip "Will send on ..." ->
@@ -871,6 +876,181 @@
     return seen === handle ? null : 'identity-mismatch';
   }
 
+  /**
+   * Read-only DM inbox scan for the currently open conversation.
+   *
+   * Runs only on an open conversation page (`/messages/<id>`), never clicks,
+   * never types, never sends. It reads the rendered bubbles with the `dm`
+   * selector group, builds one thread record, and hands it to the pure
+   * `core/dm-scan.js` parser, which fails closed leaf by leaf. Every selector
+   * in the `dm` group is UNPROBED (the DM page has never been live-probed), so
+   * a value that does not match the real page reports a clear reason and a
+   * counted skip — never a wrong action. The reply log and the hourly cap are
+   * enforced later by the dashboard planner, not here.
+   */
+  function dmScan() {
+    if (!core || !core.selectors || !core['dm-scan']) {
+      return Promise.resolve({
+        ok: false,
+        reason: 'core-unavailable',
+        messages: [],
+        counts: null,
+      });
+    }
+
+    // Surface check: only an open conversation page may be scanned. The
+    // conversation list (`/messages`) has no bubbles to read.
+    var path = '';
+    try {
+      path = location.pathname || '';
+    } catch (_) {
+      path = '';
+    }
+    var match = path.match(/^\/messages\/(\d{1,25})\/?$/);
+    if (!match) {
+      return Promise.resolve({
+        ok: false,
+        reason: 'not-a-conversation',
+        detail: 'Open a conversation at x.com/messages/<id> and scan again.',
+        messages: [],
+        counts: null,
+      });
+    }
+    var threadId = match[1];
+
+    var set = selectorSet();
+    if (!set || !set.groups.dm) {
+      return Promise.resolve({
+        ok: false,
+        reason: 'selectors-unavailable',
+        messages: [],
+        counts: null,
+      });
+    }
+    var dm = set.groups.dm;
+
+    var root = null;
+    try {
+      root = document.querySelector(dm.conversation);
+    } catch (_) {
+      root = null;
+    }
+    if (!root) {
+      return Promise.resolve({
+        ok: false,
+        reason: 'dm-conversation-missing',
+        detail: 'The DM conversation container did not match; the dm selectors are unprobed.',
+        messages: [],
+        counts: null,
+      });
+    }
+
+    // Group vs direct: a group marker proves a group, a direct marker proves
+    // 1:1; neither leaves the state unproven, and dm-scan skips fail-closed.
+    var isGroup = null;
+    try {
+      if (root.querySelector(dm.group)) isGroup = true;
+      else if (root.querySelector(dm.direct)) isGroup = false;
+    } catch (_) {
+      isGroup = null;
+    }
+
+    // Partner handle: the conversation header's profile link.
+    var partner = null;
+    try {
+      var link = root.querySelector(dm.partner);
+      if (link) {
+        var href = link.getAttribute('href') || '';
+        var pm = href.match(/^\/([A-Za-z0-9_]{1,15})\/?$/);
+        if (pm) partner = pm[1];
+      }
+    } catch (_) {
+      partner = null;
+    }
+
+    var rows = [];
+    try {
+      rows = Array.prototype.slice.call(root.querySelectorAll(dm.message));
+    } catch (_) {
+      rows = [];
+    }
+
+    var messages = rows.map(function (row) {
+      // Direction: the outgoing/incoming marker may sit on the row or a child.
+      var inbound = null;
+      try {
+        if (matchesOrContains(row, dm.outgoing)) inbound = false;
+        else if (matchesOrContains(row, dm.incoming)) inbound = true;
+      } catch (_) {
+        inbound = null;
+      }
+
+      var text = null;
+      try {
+        var node = row.querySelector(dm.text);
+        if (node) text = node.textContent;
+        else if (typeof row.textContent === 'string') text = row.textContent;
+      } catch (_) {
+        text = null;
+      }
+
+      // Absolute time only, from a <time datetime="...">. A relative label
+      // ("2m") is never turned into a timestamp.
+      var at = null;
+      try {
+        var timeEl = row.querySelector(dm.time);
+        if (timeEl) {
+          var dt = timeEl.getAttribute('datetime');
+          if (dt) {
+            var ms = Date.parse(dt);
+            if (Number.isFinite(ms)) at = ms;
+          }
+        }
+      } catch (_) {
+        at = null;
+      }
+
+      // Message id: read defensively from generic attributes. X's DM DOM is
+      // unprobed, so a missing id is passed through as null and dm-scan
+      // counts it as a skip rather than inventing one.
+      var id = null;
+      try {
+        var rawId =
+          row.getAttribute('data-message-id') ||
+          row.getAttribute('data-id') ||
+          row.id ||
+          null;
+        if (typeof rawId === 'string' && /^[0-9]{1,25}$/.test(rawId.trim())) {
+          id = rawId.trim();
+        }
+      } catch (_) {
+        id = null;
+      }
+
+      return { id: id, text: text, at: at, inbound: inbound };
+    });
+
+    var result = core['dm-scan'].scanThreads({
+      threads: [{ id: threadId, isGroup: isGroup, partner: partner, messages: messages }],
+    });
+
+    return Promise.resolve({
+      ok: true,
+      reason: 'ok',
+      messages: result.messages,
+      counts: result.counts,
+      problems: result.problems,
+      selectorVersion: set.version,
+    });
+  }
+
+  /** True if `node` matches `selector` or any descendant does. */
+  function matchesOrContains(node, selector) {
+    if (!node || !selector) return false;
+    if (typeof node.matches === 'function' && node.matches(selector)) return true;
+    return node.querySelector(selector) !== null;
+  }
+
   function readDraft(editor) {
     if (!editor) return null;
     if (typeof editor.value === 'string') return editor.value;
@@ -1635,6 +1815,46 @@
         }
       );
       return true;
+    }
+
+    if (message.type === messages.TYPES.DM_SCAN) {
+      // Read-only scan of the open conversation. No normalizeRequest needed:
+      // DM_SCAN carries no payload (see messages.js).
+      dmScan().then(
+        function (result) {
+          sendResponse(result);
+        },
+        function () {
+          sendResponse({ ok: false, reason: 'dm-scan-failed', messages: [], counts: null });
+        }
+      );
+      return true;
+    }
+
+    if (message.type === messages.TYPES.DM_REPLY) {
+      // The DM send path is NOT built: typing and sending into X's DM composer
+      // has never been live-probed (the test account was suspended), so this
+      // fails closed instead of clicking into an unmapped composer. The
+      // dashboard's dry-run planner is the supported path until the live DM
+      // check verifies the composer contract. See docs/LIVE-CHECK-DM-BOT.md.
+      var dmRequest = messages.normalizeRequest(message);
+      if (!dmRequest.ok) {
+        sendResponse({ ok: false, reason: dmRequest.reason });
+        return false;
+      }
+      sendResponse({
+        ok: false,
+        reason: 'dm-send-not-verified',
+        detail: 'DM sending is disabled until the live DM check verifies the composer.',
+      });
+      return false;
+    }
+
+    if (message.type === messages.TYPES.DM_STOP) {
+      // No DM run can be in flight (sending is disabled), so stopping is a
+      // harmless no-op that keeps the dashboard's stop button honest.
+      sendResponse({ ok: true, stopping: false });
+      return false;
     }
 
     return false;
