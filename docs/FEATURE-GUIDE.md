@@ -828,16 +828,19 @@ used, and a failing or unclear slot **stops the batch** — remaining slots stay
 pending, nothing is silently skipped, and a slot that may have reached X is
 never retried automatically.
 
-**Photo slots:** for a plan slot whose status id is in the current Library as a
-photo, the posted link gets the `/photo/1` suffix
-(`https://x.com/i/status/<id>/photo/1`); links keep the plain `/status/<id>`
-address. After a slot is verified scheduled, its Library item is marked used —
-and a photo is also marked used in the parked photo pool (5.10). The Plan
-preview and slot maths are unchanged. **LOCAL, VERIFIED 2026-12-21; LIVE
-PENDING:** the photo-link suffix and the parked-pool used-sync are verified in
-the built dashboard (browser smoke test and 918 unit tests, 0 failures);
-scheduling a real photo slot on live X is pending because the test account is
-suspended.
+**Photo slots:** when the preview ids came from **Send available to Plan**, the
+photo ids among them are remembered. During **Schedule all**, a slot whose id
+is one of those remembered photos uses the link
+`https://x.com/i/status/<id>/photo/1` instead of the plain status address, so
+X renders the photo; plain links are unchanged. After a slot is verified
+scheduled, its Library item is marked used — and a photo is also marked used in
+the parked photo pool (5.10). The Plan preview and slot maths are unchanged.
+**This is a link to the photo post, not a native image upload** — attaching the
+actual image file to X's composer is not built (see 14). **LOCAL, VERIFIED
+2026-12-21; LIVE PENDING:** the photo-link suffix and the parked-pool used-sync
+are verified in the built dashboard (browser smoke test and 918 unit tests, 0
+failures); scheduling a real photo slot on live X is pending because the test
+account is suspended.
 
 **How to use it:**
 
@@ -1007,10 +1010,12 @@ from your weighted caption pool.
 interleaved between links; with it **off** only links are posted. Link posts
 still post `https://x.com/i/status/<id>`. A photo post posts the photo link
 `https://x.com/<author>/status/<id>/photo/1` (the author comes from the
-harvested row, or `i` when it is missing, so X renders the photo). On a
-successful post the item is marked used in the Library and, for a photo, also
-in the parked photo pool. The Bookmarks refill during Post Now harvests links
-only (the photos switch is off there), so it never adds photos to the pool.
+harvested row, or `i` when it is missing, so X renders the photo). This is a
+**link to the photo post, not a native image upload** — attaching the actual
+image file to X's composer is not built (see 14). On a successful post the
+item is marked used in the Library and, for a photo, also in the parked photo
+pool. The Bookmarks refill during Post Now harvests links only (the photos
+switch is off there), so it never adds photos to the pool.
 **LOCAL, VERIFIED 2026-12-21; LIVE PENDING:** the photo link format and
 used-sync are verified in the built dashboard (browser smoke test and 918 unit
 tests, 0 failures); posting a real photo link on live X is pending because the
@@ -1499,8 +1504,8 @@ rebuild.
 | Harvest cleanup (unlike/unbookmark) | Stores locally first | **Writes only after the save succeeds, opt-in** |
 | Harvest each account (saved list) | Stores locally | **Reads** each saved profile's page |
 | Schedule live | Stores the result locally | **Writes one scheduled post** |
-| Schedule all | Stores the result locally | **Writes each previewed slot as a scheduled post, one per page load**; photo slots use the `/photo/1` link (**LIVE PENDING**) |
-| Post Now | Stores locally | **Writes immediate posts, one after another**; photo items use the `/photo/1` link (**LIVE PENDING**) |
+| Schedule all | Stores the result locally | **Writes each previewed slot as a scheduled post, one per page load**; photo slots use the `/photo/1` link — a text link to the post, no image upload (**LIVE PENDING**) |
+| Post Now | Stores locally | **Writes immediate posts, one after another**; photo items use the `/photo/1` link — a text link to the post, no image upload (**LIVE PENDING**) |
 | Communities planning | Yes | No |
 | Communities live posting | — | Disabled until verified (X refuses join for the test account) |
 | Cleanup preview | Yes | No |
@@ -1525,9 +1530,10 @@ It does not store credentials, and it does not run while the browser is closed.
   (2026-12-06 and 2026-12-18).
 - **Photo pool + Mix Pics is local, verified 2026-12-21; live pending.** The
   parked photo pool holds at most **500** photos per profile and the panel
-  renders the first **100**. Harvesting real photo posts from live X, posting
-  `/photo/1` photo links, and scheduling photo slots are **not verified on live
-  X** because the test account is suspended.
+  renders the first **100**. Still **not verified on live X** because the test
+  account is suspended: a real harvest with **Collect photos (parked pool)**
+  ticked, the **Send available to Plan** result with Mix Pics on and with it
+  off, a **Schedule all** photo slot, and a **Post Now** photo post.
 - **No native image-file attachment.** Photos are scheduled/posted as status
   links with the `/photo/1` suffix (the same approach as the legacy userscript),
   not attached as image files through a file input or X's native photo upload
