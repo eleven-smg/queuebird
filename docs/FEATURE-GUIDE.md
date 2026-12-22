@@ -1,6 +1,6 @@
 # Queuebird feature guide
 
-**Applies to:** extension `v0.18.2` · updated 2026-12-22
+**Applies to:** extension `v0.18.2` · updated 2026-12-23
 **Written for:** the owner, with no coding knowledge assumed.
 
 This guide covers **every control in the extension dashboard**: what it is, what
@@ -64,10 +64,11 @@ build** it can:
 - export diagnostics, a profile book, and a private backup.
 
 It cannot yet do the things that made the original product a *bulk* scheduler:
-a general queue shared across accounts, caption pools beyond the one used by
-Schedule all / Post Now, per-media captions, live profile analytics or a live
-DM inbox — and live community posting is blocked on X until a member account is
-available. Those are staged in the rebuild plan.
+a general queue shared across accounts, live profile analytics or a live DM
+inbox — and live community posting is blocked on X until a member account is
+available. Those are staged in the rebuild plan. (Per-media captions,
+caption-only posts and own-media rotation are built locally — see 6.5–6.7;
+uploading a media file to X is **not** built.)
 
 ### The two surfaces
 
@@ -921,6 +922,112 @@ stops on the first failure or on a slot whose rounded time has drifted too
 close — rebuild the preview to continue. X's own scheduled-post limits still
 apply above this.
 
+**Captions:** each slot draws its caption from the pool (6.5) and asks for the
+caption group of the Library row it posts, so a photo slot gets a photo caption
+and a video slot a video one.
+
+### 6.5 Caption pool (weighted, per media) — **LOCAL, VERIFIED 2026-12-23; LIVE PENDING**
+
+**What it is:** the deck of captions **Post Now** and **Schedule all** draw
+from. It lives in the Plan workspace, in the **Caption pool (weighted, per
+media)** panel under Post Now.
+
+**What it does:**
+
+- **Weights.** `text|7` means "this caption takes 7 of the run's slots".
+  Unweighted captions share the leftover slots, shuffled. If the weights
+  overshoot the run they are scaled down proportionally; if they undershoot the
+  leftovers go to the unweighted captions. A run of 10 with `first|7` and
+  `second|1` fills 7 slots with the first, 1 with the second, and shares the
+  last 2 between the rest.
+- **Media groups.** A last field of `photo`, `video` or `text` files the caption
+  under that media: `text|photo`, `text|7|photo`. A photo post uses the photo
+  captions, a video post the video ones, everything else the general (`any`)
+  ones. A group with nothing filed falls back to the general captions, then to
+  the whole pool, so a run never stops for a missing group.
+- **Clip pins.** Any other last field pins the caption to a clip name:
+  `text||clip-42`, `text|7|clip-42`. A slot that names that clip always uses
+  the pinned caption, beating the media and general groups.
+- **Non-repeating draws.** Inside the group a slot draws from, captions do not
+  repeat until the group is exhausted; then the group reshuffles. The same seed
+  gives the same plan.
+- **Storage.** One record per profile, `captions::<handle>` (worker key
+  `qb:captions::<handle>`), shape `{ version: 1, pool: [...], ownMedia: [...] }`.
+  A record written before own media existed still reads. A record that is not a
+  caption pool at all is refused and left untouched.
+
+**How to use it:** Plan → open **Caption pool (weighted, per media)** → one
+caption per line → **Save pool**. The note says how many were saved, or names
+the bad line. The boxes are refilled from storage when you switch profile, so
+you never type the same deck twice.
+
+**If you skip it:** Post Now and Schedule all refuse to run ("Add captions to
+the pool first"), because a post without a caption is not what you asked for.
+
+**Verified locally (no live X contact):** `tests/caption-pool.test.js` (15),
+`tests/caption-model.test.js` (8), full suite **961 tests, 0 failures**, and a
+built-dashboard browser smoke test that saves a pool with a weight, two media
+groups and a clip pin, reloads, and checks the built core resolves a photo
+slot, a video slot, a pinned clip and a caption-only slot. **Live pending:**
+posting a real run on X where the media captions actually appear (test account
+suspended) — see [`LIVE-CHECK-CAPTION-EXTRAS.md`](LIVE-CHECK-CAPTION-EXTRAS.md).
+
+### 6.6 Own media rotation — **LOCAL, VERIFIED 2026-12-23; LIVE PENDING**
+
+**What it is:** your own clips, kept as a list, handed out one by one so none
+is repeated until the whole list has been used.
+
+**What it does:**
+
+- One clip per line in the **Own media rotation** panel: `clip name` or
+  `clip name|link`, where the link is the post's full address on x.com (or a
+  path beginning with a slash). **Save own media** stores the list and starts
+  the rotation over; **Reset rotation** marks every clip unused again.
+- A run with **Take links from own media rotation instead of the Library**
+  ticked hands out the **unused** clips first, in random order, and marks each
+  one used **before** it posts — a run that dies halfway does not hand out the
+  same clips again. When every clip has been used the whole list reshuffles and
+  starts again, and the run's note says so.
+- A clip with a link posts that link. A clip with **no** link is skipped and
+  counted in the note, because this build cannot upload a file.
+- Each clip's caption comes from the pool: a caption pinned to the clip name
+  wins, then the general captions.
+- The rotation line under the panel reads `N of M used`, and says when the next
+  run will reshuffle.
+
+**What it is not:** an uploader. Queuebird **schedules the link**; it never
+uploads media to X (the same decision as the photo pool, 5.7).
+
+**How to use it:** Plan → open **Own media rotation** → paste your clips →
+**Save own media** → tick **Take links from own media rotation instead of the
+Library** → set **Posts to publish** → tick the confirmation → **Post now**.
+
+**If you skip it:** Post Now takes its links from the Library instead, as
+before.
+
+**Verified locally:** unit tests for the rotation (`rotateOwnMedia` in
+`tests/caption-pool.test.js`) and the built-dashboard smoke test (save, reload,
+reset, and the reshuffle-when-spent behaviour in the built core). **Live
+pending:** a real run posting your own clips on X.
+
+### 6.7 Caption-only posts — **LOCAL, VERIFIED 2026-12-23; LIVE PENDING**
+
+**What it is:** posts made of text alone — no link, no media.
+
+**What it does:** **Caption-only posts (no link)** next to **Posts to publish**
+says how many of the run are text-only. Those posts carry the caption and
+nothing else; the rest of the run keeps its link (from the Library, or from own
+media when that box is ticked). Caption-only posts cannot exceed **Posts to
+publish**, and the run reports them in the note.
+
+**How to use it:** Plan → Post Now → set **Caption-only posts** → tick the
+confirmation → **Post now**.
+
+**If you skip it:** every post in the run carries a link.
+
+**Note:** **Schedule all** still schedules the preview rows, which are status
+ids — caption-only posts are a **Post Now** feature in this build.
+
 ---
 
 ## 7. Publish
@@ -1583,6 +1690,8 @@ rebuild.
 | Parked photos panel, Mix Pics, ratio, rotation, clear parked photos | Yes | No |
 | Send available to Plan (links only, or links + parked photos when Mix Pics is on) | Yes | No |
 | Plan preview | Yes | No |
+| Caption pool, media groups, clip pins, own-media list, rotation | Yes | No |
+| Caption-only posts | Yes (the post is typed into the composer when you run Post Now) | Yes — same as any Post Now post, minus the link |
 | Publish preview | Yes | No |
 | Harvest open X tab | Stores locally (photo posts only when **Collect photos** is ticked) | **Reads** the open page; live photo harvest is **LIVE PENDING** (test account suspended) |
 | Like / save / unlike / unbookmark from the open page | Stores locally | **Clicks X's buttons** (likes, saves, removes) |
@@ -1628,7 +1737,15 @@ It does not store credentials, and it does not run while the browser is closed.
 - **No native image-file attachment.** Photos are scheduled/posted as status
   links with the `/photo/1` suffix (the same approach as the legacy userscript),
   not attached as image files through a file input or X's native photo upload
-  composer.
+  composer. The same goes for **own media**: the rotation schedules the link you
+  saved for each clip — it never uploads a file (6.6).
+- **Caption extras are local-verified 2026-12-23; live pending.** Media groups,
+  clip pins, caption-only posts and own-media rotation are verified in unit
+  tests and the built dashboard, but no real run on X has used them yet because
+  the test account is suspended. **Schedule all** does not queue caption-only
+  posts (its rows are status ids); caption-only is a **Post Now** feature.
+- **Own media is a list, not a library.** Clips are whatever you paste; the
+  rotation only ever hands out links you saved yourself.
 - **Collect photos is off by default and not remembered.** Every fresh
   dashboard load starts with **Collect photos (parked pool)** unticked, so
   photo-only posts are skipped and counted until you tick it. A thumbnail in the
@@ -1686,8 +1803,8 @@ This is the short version. The full staging, risks and live checks are in
 | Batch handoff to X's scheduler | **Built + verified live 2026-12-18** (Schedule all) | 3 (done) |
 | Post Now from the queue | Built and **verified live 2026-12-18** (immediate posting, weighted captions, refill from Bookmarks, Library `used` marked) | 4 (done) |
 | 10–20 accounts, cross-account reuse | Local profiles only | 5 |
-| Caption pool, per-media captions, caption-only | **Weighted caption pool** built and verified live 2026-12-18 (used by Schedule all / Post Now); per-media captions and caption-only not built | 6 |
-| Own-media rotation | Not built | 6 |
+| Caption pool, per-media captions, caption-only | **Weighted caption pool** built and verified live 2026-12-18 (used by Schedule all / Post Now). **Per-media captions, clip pins, caption-only posts and own-media rotation built locally 2026-12-23** (6.5–6.7): media groups, pinned clip names, non-repeating draws, text-only posts in Post Now, rotated own clips; 961 unit tests, 0 failures, browser smoke 15/15; **LIVE PENDING** (test account suspended) | 6 (local done, live pending) |
+| Own-media rotation | **Local built + verified 2026-12-23** (6.6): unused-first rotation, used-before-posting, reshuffle when spent, reset; **schedules the link, never uploads a file** | 6 (local done, live pending) |
 | Photo pool + Mix Pics | **Local built + verified in the built dashboard 2026-12-21** (browser smoke test + 918 unit tests, 0 failures): opt-in **Collect photos (parked pool)** in Sources (skips photo-only posts and counts them when off), per-profile parked pool (max 500, separate `photos:<handle>` record), **Parked photos** panel, **Mix Pics** on/off, ratio 1–10 with rotation, two-step clear, Library/pool used-flag sync, `/photo/1` links in **Post Now** and **Schedule all**; **LIVE PENDING** (test account suspended); **no native image-file attachment** | 7 (local done, live pending) |
 | Wrapper / quote / repost → original link | **Local built + verified 2026-12-22** (`LIVE-CHECK-WRAPPER.md`): harvest reads the article's embedded status links (`wrappers: true`), `core/wrapper.js` `resolveWrapper()` picks the single distinct non-own embedded status id, the Library stores the original post (`statusId`, `author`, `url`) with `wrapperOf` provenance, dedupes by the original, shows `via wrapper @handle` and searches by wrapper; 945 unit tests, 0 failures, browser smoke 14/14; **DOM-only, no syndication fetch**; **LIVE PENDING** (test account suspended) | 9 (local done, live pending) |
 | Cleanup/delete execution | Preview only, buttons disabled | 8 |

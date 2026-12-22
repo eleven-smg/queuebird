@@ -1,13 +1,14 @@
-# Remaining work — audited 2026-12-22
+# Remaining work — audited 2026-12-23
 
 This is the complete list of what is **not finished**, taken from the shipped
-build (`main` with wrapper resolution, DMs local code, manifest `0.18.2`, 945
-tests) and the staged plan in `REBUILD-PLAN.md`. Each item says what is missing,
-the steps to finish it, how it will be proven, and what blocks it.
+build (`main` with wrapper resolution, DMs local code, caption extras, manifest
+`0.18.2`, 961 tests) and the staged plan in `REBUILD-PLAN.md`. Each item says
+what is missing, the steps to finish it, how it will be proven, and what blocks
+it.
 
 Status legend: **NOT STARTED**, **PARTIAL**, **CODE DONE / LIVE PENDING**,
 **DONE (local) — LIVE PENDING**.
-Last audit: 2026-12-22.
+Last audit: 2026-12-23.
 
 Priority order is the owner's: Communities → proxy → DM bot, then the rest.
 
@@ -265,17 +266,63 @@ link in a published post is not yet observed.
 
 ---
 
-## 6. Caption extras — Stage 6 — PARTIAL
+## 6. Caption extras — Stage 6 — PARTIAL (local done, live pending)
 
-Weighted pool + per-run assignment are built and live-proven (Post Now,
-Schedule all). Missing:
+Weighted pool + per-run assignment were built and live-proven (Post Now,
+Schedule all). The three extras are now built locally.
 
-1. Per-media captions (caption tied to a photo/video item).
-2. Caption-only posts (no link).
-3. Own-media rotation (cycle the owner's own media across slots).
+**Done (2026-12-23, verified locally — `docs/LIVE-CHECK-CAPTION-EXTRAS.md`)**
 
-**Steps:** extend `core/caption-pool.js` (media key + caption-only mode +
-rotation cursor), tests, Publish/Plan UI, live check.
+- `core/caption-pool.js`: captions gain `media` (`any`/`photo`/`video`/`text`)
+  and `mediaKey`. `buildPlan({ ..., items })` resolves each slot — a caption
+  pinned to the slot's clip name wins, then the slot's media group, then the
+  general captions, then the whole pool — draws without repeating inside a
+  group and reshuffles when it is spent, and returns `link: false` for a
+  `captionOnly` slot. The legacy call without `items` is unchanged (the live
+  weighted behaviour is untouched).
+- `core/caption-pool.js` `rotateOwnMedia({ entries, count, seed })`: unused
+  entries first in seeded order, picked entries marked used in the returned
+  list (input never mutated), whole list reshuffles when every entry is used,
+  `reshuffled` flag for the caller.
+- `extension/dashboard/caption-model.js` (new): pool text parsing
+  (`text`, `text|7`, `text|photo`, `text|7|photo`, `text||clip-42`,
+  `text|7|clip-42`), round-trip formatting, own-media text parsing
+  (`clip name`, `clip name|link`), stored record read/write
+  (`{ version, pool, ownMedia }` — legacy records still read, junk refused),
+  and the slot builders (`slotForItem`, `captionOnlySlots`, `ownMediaSlots`).
+- Plan workspace: **Caption-only posts (no link)** input, **Take links from own
+  media rotation instead of the Library** checkbox, **Own media rotation** panel
+  (**Save own media**, **Reset rotation**, `N of M used` line), caption pool
+  panel with the new syntax note; the boxes refill from storage on profile
+  change.
+- **Post Now**: media-aware captions per Library row, caption-only posts with no
+  link, own-media rotation marked used before the first post (a run that dies
+  halfway cannot hand out the same clips again), clips without a link skipped
+  and counted, reshuffle reported, Library/pool used-sync untouched for
+  caption-only and own-media posts.
+- **Schedule all**: each slot asks for the caption group of the Library row it
+  posts.
+- Tests: `tests/caption-pool.test.js` (15), `tests/caption-model.test.js` (8);
+  total **961 tests, 0 failures**; browser smoke **15/15** with the new caption
+  test in `browser-smoke/extension.cjs`.
+
+**Not built (recorded so it is not silently dropped)**
+
+1. **No upload.** Own media schedules the link saved for each clip; attaching a
+   media file to X's composer is not built (same decision as the photo pool).
+2. **Schedule all has no caption-only slots** — its rows are status ids.
+
+**Still open — live pending (blocked by the live-testing pause)**
+
+1. A real run where a photo post carries the photo caption and a video post the
+   video caption.
+2. A real caption-only post (no link) from Post Now.
+3. Two own-media runs: unused-first, reshuffle when spent, a linkless clip
+   skipped and counted, reset works.
+4. Schedule all with media captions on photo/video slots.
+5. Record the evidence in `LIVE-CHECK-CAPTION-EXTRAS-RESULT.md`.
+
+**Blocked by:** a replacement X account (test account `@winniegoonx` suspended).
 
 ---
 
@@ -393,7 +440,7 @@ auto-update URL, live check on Firefox Android / Kiwi.
 
 - Evidence is the only completion mark: test output, live URL/id, or a
   recorded browser observation.
-- `npm run verify` green before every commit (baseline **945**).
+- `npm run verify` green before every commit (baseline **961**).
 - Never print credentials, cookies or tokens.
 - **Test captions must look like normal posts** — plain, boring, plausible
   content for the account, no jokes about automation, bans, bans-adjacent

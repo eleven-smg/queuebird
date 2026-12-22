@@ -24,6 +24,8 @@
   var libraryModel = globalThis.QueuebirdLibraryModel;
   var photoPoolModel = globalThis.QueuebirdPhotoPoolModel;
   var photoPool = globalThis.QueuebirdCore && globalThis.QueuebirdCore['photo-pool'];
+  var captionModel = globalThis.QueuebirdCaptionModel;
+  var captionCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['caption-pool'];
   var likeModel = globalThis.QueuebirdLikeModel;
   var communitiesModel = globalThis.QueuebirdCommunitiesModel;
   var communityCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['communities'];
@@ -52,6 +54,7 @@
   var analyticsNoteHandle = null;
   var lastAccountsState = null;
   var lastLibraryState = null;
+  var captionsLoadedHandle = null;
   var libraryFilter = { availability: 'all', media: 'all', used: 'all', query: '' };
 
   function send(message) {
@@ -2773,44 +2776,54 @@
     return send({ type: messages.TYPES.READ, key: captionsKey(profile) }).then(function (record) {
       var missing = !record || record.reason === 'missing';
       var value = record && record.ok === true ? record.value : null;
-      var pool = value && Array.isArray(value.pool) ? value.pool : [];
+      var read = captionModel ? captionModel.readRecord(value) : { ok: true, record: { pool: [], ownMedia: [] }, reason: 'ok' };
+      if (!read.ok) {
+        return {
+          pool: [],
+          ownMedia: [],
+          revision: record && record.ok === true ? record.revision : 0,
+          missing: missing,
+          corrupt: true,
+          reason: read.reason,
+        };
+      }
       return {
-        pool: pool,
+        pool: read.record.pool,
+        ownMedia: read.record.ownMedia,
         revision: record && record.ok === true ? record.revision : 0,
         missing: missing,
+        corrupt: false,
+        reason: read.reason,
       };
     });
   }
 
-  function writeCaptions(profile, pool, revision) {
+  function writeCaptions(profile, pool, ownMedia, revision) {
+    var value = captionModel
+      ? captionModel.writeRecord(pool, ownMedia)
+      : { version: 1, pool: pool, ownMedia: ownMedia || [] };
+    if (value === null) {
+      return Promise.resolve({ ok: false, reason: 'invalid-record' });
+    }
     return send({
       type: messages.TYPES.WRITE,
       key: captionsKey(profile),
-      value: { version: 1, pool: pool },
+      value: value,
       expectedRevision: revision,
     });
   }
 
-  function parseCaptionText(text) {
-    var lines = String(text || '').split(/\r?\n/);
-    var pool = [];
-    for (var i = 0; i < lines.length; i += 1) {
-      var line = lines[i].trim();
-      if (line.length === 0) continue;
-      var parts = line.split('|');
-      var captionText = parts[0].trim();
-      if (captionText.length === 0) continue;
-      var weight = null;
-      if (parts.length > 1 && parts[1].trim().length > 0) {
-        weight = Number(parts[1].trim());
-        if (!Number.isSafeInteger(weight) || weight < 0) {
-          return { ok: false, line: i + 1 };
-        }
-      }
-      pool.push({ text: captionText, weight: weight });
-    }
-    return { ok: true, pool: pool };
-  }
+  var CAPTION_LINE_REASONS = {};
+  CAPTION_LINE_REASONS[captionModel ? captionModel.BAD_WEIGHT : 'bad-weight'] =
+    'the weight after the pipe must be a whole number, and the last field must be photo, video, text or a clip name.';
+  CAPTION_LINE_REASONS[captionModel ? captionModel.DUPLICATE_TEXT : 'duplicate-text'] =
+    'that caption is already in the pool (same text, same media). Remove one.';
+  CAPTION_LINE_REASONS[captionModel ? captionModel.INVALID_INPUT : 'invalid-input'] =
+    'the caption text before the pipe cannot be empty.';
+  CAPTION_LINE_REASONS[captionModel ? captionModel.LINE_TOO_LONG : 'line-too-long'] =
+    'that line is too long.';
+  CAPTION_LINE_REASONS[captionModel ? captionModel.BAD_MEDIA : 'bad-media'] =
+    'that caption could not be read.';
 
   function onSaveCaptions() {
     var textarea = document.querySelector('[data-postnow-captions]');
@@ -2820,33 +2833,151 @@
         setPostNowCaptionsNote('Choose a profile first.');
         return;
       }
-      var parsed = parseCaptionText(textarea.value);
+      var parsed = captionModel ? captionModel.parsePoolText(textarea.value) : { ok: true, pool: [] };
       if (!parsed.ok) {
-        setPostNowCaptionsNote('Line ' + parsed.line + ': the weight after the pipe must be a whole number.');
+        setPostNowCaptionsNote(
+          'Line ' + parsed.line + ': ' +
+            (CAPTION_LINE_REASONS[parsed.reason] || 'that line could not be read.')
+        );
         return;
       }
       if (parsed.pool.length === 0) {
         setPostNowCaptionsNote('The pool is empty — add at least one caption.');
         return;
       }
-      var dupes = new Set();
-      for (var i = 0; i < parsed.pool.length; i += 1) {
-        var text = parsed.pool[i].text;
-        if (dupes.has(text)) {
-          setPostNowCaptionsNote('Duplicate caption: "' + text.slice(0, 40) + '". Remove one.');
+      readCaptions(profile).then(function (current) {
+        if (current.corrupt) {
+          setPostNowCaptionsNote('The stored pool could not be read; it was left untouched.');
           return;
         }
-        dupes.add(text);
-      }
-      readCaptions(profile).then(function (current) {
-        writeCaptions(profile, parsed.pool, current.revision).then(function (written) {
+        writeCaptions(profile, parsed.pool, current.ownMedia, current.revision).then(function (written) {
           if (written && written.ok === true) {
+            captionsLoadedHandle = profile.handle;
             setPostNowCaptionsNote('Saved ' + parsed.pool.length + ' caption(s) for @' + profile.handle + '.');
           } else {
             setPostNowCaptionsNote('Not saved: ' + ((written && written.reason) || 'unknown error') + '.');
           }
         });
       });
+    });
+  }
+
+  function setPostNowOwnMediaNote(text) {
+    var node = document.getElementById('postnow-own-media-note');
+    if (node) node.textContent = text;
+  }
+
+  function renderRotationLine(saved) {
+    var node = document.querySelector('[data-postnow-rotation]');
+    if (!node) return;
+    var entries = saved && Array.isArray(saved.ownMedia) ? saved.ownMedia : [];
+    if (entries.length === 0) {
+      node.textContent = 'no clips saved';
+      return;
+    }
+    var used = entries.filter(function (entry) {
+      return entry.used === true;
+    }).length;
+    node.textContent = used + ' of ' + entries.length + ' used' +
+      (used === entries.length ? ' — the next run reshuffles' : '');
+  }
+
+  function onSaveOwnMedia() {
+    var textarea = document.querySelector('[data-postnow-own-media]');
+    if (!textarea) return;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setPostNowOwnMediaNote('Choose a profile first.');
+        return;
+      }
+      var parsed = captionModel ? captionModel.parseOwnMediaText(textarea.value) : { ok: true, entries: [] };
+      if (!parsed.ok) {
+        setPostNowOwnMediaNote(
+          'Line ' + parsed.line + ': ' +
+            (parsed.reason === (captionModel ? captionModel.DUPLICATE_KEY : 'duplicate-key')
+              ? 'that clip name is already in the list. Remove one.'
+              : 'the link after the pipe must start with https:// or /.')
+        );
+        return;
+      }
+      readCaptions(profile).then(function (current) {
+        if (current.corrupt) {
+          setPostNowOwnMediaNote('The stored pool could not be read; it was left untouched.');
+          return;
+        }
+        // Saving the list starts the rotation over: every clip is unused again.
+        var fresh = parsed.entries.map(function (entry) {
+          return { key: entry.key, url: entry.url, used: false };
+        });
+        writeCaptions(profile, current.pool, fresh, current.revision).then(function (written) {
+          if (written && written.ok === true) {
+            captionsLoadedHandle = profile.handle;
+            renderRotationLine({ ownMedia: fresh });
+            setPostNowOwnMediaNote(
+              'Saved ' + fresh.length + ' clip(s) for @' + profile.handle + '; the rotation starts over.'
+            );
+          } else {
+            setPostNowOwnMediaNote('Not saved: ' + ((written && written.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  function onResetRotation() {
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setPostNowOwnMediaNote('Choose a profile first.');
+        return;
+      }
+      readCaptions(profile).then(function (current) {
+        if (current.corrupt) {
+          setPostNowOwnMediaNote('The stored pool could not be read; it was left untouched.');
+          return;
+        }
+        if (current.ownMedia.length === 0) {
+          setPostNowOwnMediaNote('No clips are saved yet.');
+          return;
+        }
+        var fresh = current.ownMedia.map(function (entry) {
+          return { key: entry.key, url: entry.url, used: false };
+        });
+        writeCaptions(profile, current.pool, fresh, current.revision).then(function (written) {
+          if (written && written.ok === true) {
+            renderRotationLine({ ownMedia: fresh });
+            setPostNowOwnMediaNote('Rotation reset: all ' + fresh.length + ' clip(s) are unused again.');
+          } else {
+            setPostNowOwnMediaNote('Not reset: ' + ((written && written.reason) || 'unknown error') + '.');
+          }
+        });
+      });
+    });
+  }
+
+  /**
+   * Fill the two textareas and the rotation line from storage. Only runs when
+   * the active profile changes, so typing is never wiped by a refresh.
+   */
+  function renderCaptions(accountsState) {
+    var active = accountsState && accountsState.active ? accountsState.active : null;
+    var poolBox = document.querySelector('[data-postnow-captions]');
+    var ownBox = document.querySelector('[data-postnow-own-media]');
+    if (!active || !poolBox || !ownBox) return;
+    if (captionsLoadedHandle === active.handle) return;
+    captionsLoadedHandle = active.handle;
+    readCaptions(active).then(function (saved) {
+      if (captionsLoadedHandle !== active.handle) return;
+      if (saved.corrupt) {
+        setPostNowCaptionsNote('The stored pool could not be read; it was left untouched.');
+        setPostNowOwnMediaNote('The stored pool could not be read; it was left untouched.');
+        return;
+      }
+      poolBox.value = captionModel ? captionModel.formatPool(saved.pool) : '';
+      ownBox.value = captionModel ? captionModel.formatOwnMedia(saved.ownMedia) : '';
+      renderRotationLine(saved);
+      if (saved.pool.length > 0) {
+        setPostNowCaptionsNote('');
+      }
     });
   }
 
@@ -2883,20 +3014,64 @@
       }
 
       readCaptions(profile).then(function (saved) {
-        var planResult = globalThis.QueuebirdCore['caption-pool'].buildPlan({
-          captions: saved.pool,
-          count: count,
-          seed: Date.now() >>> 0,
-        });
-        if (!planResult.ok) {
-          setPostNowNote(
-            saved.pool.length === 0
-              ? 'Add captions to the pool first (open "Caption pool (weighted)" above).'
-              : 'The caption pool could not be read: ' + planResult.reason + '.'
-          );
+        if (saved.corrupt) {
+          setPostNowNote('The caption pool could not be read; it was left untouched.');
           return;
         }
-        var plan = planResult.plan;
+        var captionOnlyBox = document.querySelector('[data-postnow-caption-only]');
+        var ownMediaBox = document.querySelector('[data-postnow-use-own-media]');
+        var useOwnMedia = !!ownMediaBox && ownMediaBox.checked;
+        var captionOnly = Number(captionOnlyBox ? captionOnlyBox.value : 0);
+        if (!Number.isSafeInteger(captionOnly) || captionOnly < 0) {
+          setPostNowNote('Caption-only posts must be a whole number, 0 or more.');
+          return;
+        }
+        if (captionOnly > count) {
+          setPostNowNote('Caption-only posts cannot be more than Posts to publish.');
+          return;
+        }
+        var linkedTotal = count - captionOnly;
+
+        // Own-media rotation is marked used before the first post: a run that
+        // dies halfway must not hand out the same clips again.
+        var ownPicks = [];
+        var ownSkipped = 0;
+        var ownReshuffled = false;
+        if (useOwnMedia) {
+          if (saved.ownMedia.length === 0) {
+            setPostNowNote(
+              'Save own media first (open "Own media rotation" above), or untick the box to use the Library.'
+            );
+            return;
+          }
+          var rotation = captionCore
+            ? captionCore.rotateOwnMedia({
+                entries: saved.ownMedia,
+                count: linkedTotal,
+                seed: Date.now() >>> 0,
+              })
+            : { ok: false, reason: 'no-core', picks: [], entries: [], reshuffled: false };
+          if (!rotation.ok) {
+            setPostNowNote('The own-media list could not be read: ' + rotation.reason + '.');
+            return;
+          }
+          ownPicks = rotation.picks.filter(function (pick) {
+            return typeof pick.url === 'string' && pick.url.length > 0;
+          });
+          ownSkipped = rotation.picks.length - ownPicks.length;
+          ownReshuffled = rotation.reshuffled === true;
+          writeCaptions(profile, saved.pool, rotation.entries, saved.revision).then(function (written) {
+            if (written && written.ok === true) renderRotationLine({ ownMedia: rotation.entries });
+          });
+        }
+
+        var captionOnlyItems = captionModel
+          ? captionModel.captionOnlySlots(captionOnly)
+          : (function () {
+              var slots = [];
+              for (var c = 0; c < captionOnly; c += 1) slots.push({ captionOnly: true });
+              return slots;
+            })();
 
         findXTab().then(function (tab) {
           if (!tab) {
@@ -2928,7 +3103,7 @@
             }
 
             function refillIfNeeded() {
-              if (queue.length >= count) return Promise.resolve(null);
+              if (queue.length >= linkedTotal) return Promise.resolve(null);
               setPostNowNote('The Library is short — harvesting Bookmarks to top up...');
               try {
                 chrome.tabs.update(tab.id, { url: 'https://x.com/i/history' });
@@ -2937,7 +3112,7 @@
               }
               return sleep(8000).then(function () {
                 return harvestIntoLibrary(profile, {
-                  limit: Math.min(100, count * 3),
+                  limit: Math.min(100, Math.max(1, linkedTotal) * 3),
                   scroll: true,
                   resume: true,
                   anyPage: false,
@@ -2970,13 +3145,52 @@
               queue = items;
               return refillIfNeeded();
             }).then(function () {
+              // The plan is built once the queue is known, so a Library photo
+              // or video row asks for its own caption group.
+              var queueSlots = [];
+              if (!useOwnMedia) {
+                for (var q = 0; q < Math.min(queue.length, linkedTotal); q += 1) {
+                  queueSlots.push(captionModel ? captionModel.slotForItem(queue[q]) : { media: 'any' });
+                }
+              }
+              var planItems = (useOwnMedia
+                ? (captionModel ? captionModel.ownMediaSlots(ownPicks) : [])
+                : queueSlots
+              ).concat(captionOnlyItems);
+              var planResult = globalThis.QueuebirdCore['caption-pool'].buildPlan({
+                captions: saved.pool,
+                count: count,
+                seed: Date.now() >>> 0,
+                items: planItems.length > 0 ? planItems : undefined,
+              });
+              if (!planResult.ok) {
+                setPostNowNote(
+                  saved.pool.length === 0
+                    ? 'Add captions to the pool first (open "Caption pool (weighted, per media)" above).'
+                    : 'The caption pool could not be read: ' + planResult.reason + '.'
+                );
+                postNowRunning = false;
+                if (start) start.disabled = false;
+                if (stop) stop.disabled = true;
+                return;
+              }
+              var plan = planResult.plan;
+
               var index = 0;
               var posted = 0;
               var failed = 0;
               var lastError = null;
 
+              function ranDry() {
+                if (useOwnMedia) return index >= ownPicks.length;
+                return index >= queue.length;
+              }
+
               function step() {
-                if (postNowStopRequested || index >= count || index >= queue.length) {
+                // Slots at or past linkedTotal are the caption-only tail; every
+                // earlier slot needs a link from the queue or the rotation.
+                var dry = index < count && index < linkedTotal && ranDry();
+                if (postNowStopRequested || index >= count || dry) {
                   postNowRunning = false;
                   if (start) start.disabled = false;
                   if (stop) stop.disabled = true;
@@ -2984,23 +3198,37 @@
                   if (postNowStopRequested) parts.push('Stopped by you');
                   parts.push(posted + ' of ' + count + ' posted');
                   if (failed > 0) parts.push(failed + ' failed');
-                  if (index >= queue.length && posted < count) {
-                    parts.push('the Library ran dry');
+                  if (dry) {
+                    parts.push(useOwnMedia ? 'own media ran out' : 'the Library ran dry');
                   }
+                  if (ownSkipped > 0) {
+                    parts.push(ownSkipped + ' clip(s) had no link and were skipped');
+                  }
+                  if (ownReshuffled) parts.push('the own-media list reshuffled');
                   if (lastError) parts.push('last: ' + lastError);
                   setPostNowNote(parts.join(', ') + '.');
                   recordAudit('post-now-finished', posted > 0 ? 'info' : 'warn', 'Post Now finished', {
                     posted: posted,
                     failed: failed,
                     count: count,
+                    captionOnly: captionOnly,
+                    ownMedia: useOwnMedia,
                   });
                   return;
                 }
 
-                var item = queue[index];
-                var statusId = item.statusId;
-                var text = plan[index].text + '\n' + postLinkFor(item);
-                setPostNowNote('Posting ' + (index + 1) + ' of ' + count + ': caption "' + plan[index].text.slice(0, 50) + '"...');
+                var entry = plan[index];
+                var isCaptionOnly = entry.captionOnly === true;
+                var item = !isCaptionOnly && !useOwnMedia ? queue[index] : null;
+                var statusId = item ? item.statusId : null;
+                var text = isCaptionOnly
+                  ? entry.text
+                  : entry.text + '\n' + (useOwnMedia ? ownPicks[index].url : postLinkFor(item));
+                setPostNowNote(
+                  'Posting ' + (index + 1) + ' of ' + count +
+                    (isCaptionOnly ? ' (caption only)' : '') +
+                    ': caption "' + entry.text.slice(0, 50) + '"...'
+                );
 
                 try {
                   chrome.tabs.sendMessage(
@@ -3030,20 +3258,26 @@
                         return;
                       }
                       posted += 1;
-                      writeLibrary(
-                        profile,
-                        function (record) {
-                          return libraryModel.setUsed(record, statusId, true);
-                        },
-                        ''
-                      );
-                      if (isPhotoItem(item)) poolItemUsed(profile, statusId, true);
+                      // Only a Library item is marked used; a caption-only post
+                      // and an own-media clip have no Library row to mark.
+                      if (item) {
+                        writeLibrary(
+                          profile,
+                          function (record) {
+                            return libraryModel.setUsed(record, statusId, true);
+                          },
+                          ''
+                        );
+                        if (isPhotoItem(item)) poolItemUsed(profile, statusId, true);
+                      }
                       setPostNowNote(
                         'Posted ' + posted + ' of ' + count + '. Next in ~3s...'
                       );
                       recordAudit('post-now-item', 'info', 'Posted queue item', {
                         statusId: statusId,
                         index: index,
+                        captionOnly: isCaptionOnly,
+                        ownMedia: useOwnMedia,
                         statusUrl: typeof result.statusUrl === 'string' ? result.statusUrl : null,
                       });
                       sleep(3000).then(step);
@@ -3102,6 +3336,10 @@
     }
     var save = document.querySelector('[data-postnow-save-captions]');
     if (save) save.addEventListener('click', onSaveCaptions);
+    var saveOwn = document.querySelector('[data-postnow-save-own-media]');
+    if (saveOwn) saveOwn.addEventListener('click', onSaveOwnMedia);
+    var resetRotation = document.querySelector('[data-postnow-reset-rotation]');
+    if (resetRotation) resetRotation.addEventListener('click', onResetRotation);
     var confirm = document.querySelector('[data-postnow-confirm]');
     if (confirm) {
       confirm.addEventListener('change', function () {
@@ -3832,15 +4070,26 @@
         return;
       }
       readCaptions(profile).then(function (saved) {
+        if (saved.corrupt) {
+          setPlanNote('The caption pool could not be read; it was left untouched.');
+          return;
+        }
+        // Each slot asks for the caption group of the Library row it posts, so
+        // a photo slot gets a photo caption and a video slot a video one.
+        var slotItems = created.items.map(function (item) {
+          var row = findLibraryItem(item.statusId);
+          return captionModel ? captionModel.slotForItem(row) : { media: 'any' };
+        });
         var planResult = globalThis.QueuebirdCore['caption-pool'].buildPlan({
           captions: saved.pool,
           count: created.items.length,
           seed: Date.now() >>> 0,
+          items: slotItems.length > 0 ? slotItems : undefined,
         });
         if (!planResult.ok) {
           setPlanNote(
             saved.pool.length === 0
-              ? 'Add captions to the pool first (Publish → "Caption pool (weighted)").'
+              ? 'Add captions to the pool first (Plan → "Caption pool (weighted, per media)").'
               : 'The caption pool could not be read: ' + planResult.reason + '.'
           );
           return;
@@ -4445,6 +4694,7 @@
         renderProfileEdit(accountsState);
         renderWarmup(snapshot, accountsState);
         renderPublish(accountsState);
+        renderCaptions(accountsState);
         renderPlan(accountsState);
         renderCommunities(snapshot, accountsState);
         renderLibraryWorkspace(snapshot, accountsState);

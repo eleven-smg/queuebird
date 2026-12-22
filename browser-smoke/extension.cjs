@@ -2214,3 +2214,196 @@ test('a quote wrapper is stored and shown as the original post with its wrapper 
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('the caption pool files captions per media, queues caption-only posts and rotates own media', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-captions-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const book = {
+      profiles: {
+        alice: {
+          handle: 'alice',
+          displayName: 'Alice',
+          timezone: 'UTC',
+          createdAt: null,
+          warmupStage: 1,
+          limits: { posts: 6, replies: 0, follows: 0 },
+          status: 'active',
+        },
+      },
+      order: ['alice'],
+      selected: 'alice',
+    };
+    await worker.evaluate(async (value) => {
+      await chrome.storage.local.set({ 'qb:profiles': { value, revision: 1 } });
+    }, book);
+
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.locator('a[href="#plan"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#plan').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // The new controls exist and start neutral.
+    assert.equal(await page.inputValue('[data-postnow-caption-only]'), '0');
+    assert.equal(await page.locator('[data-postnow-use-own-media]').isChecked(), false);
+
+    // Save a pool with a weight, two media groups and a pinned clip name.
+    await page.locator('#plan summary', { hasText: 'Caption pool' }).first().click();
+    await page.fill(
+      '[data-postnow-captions]',
+      ['general line|2', 'photo line|photo', 'video line|video', 'clip-42 line||clip-42'].join('\n')
+    );
+    await page.locator('[data-postnow-save-captions]').click();
+    await page.waitForFunction(
+      () => /Saved 4 caption\(s\) for @alice/.test(document.getElementById('postnow-captions-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // A bad line is refused and changes nothing.
+    await page.fill('[data-postnow-captions]', 'ok|not-a-number');
+    await page.locator('[data-postnow-save-captions]').click();
+    await page.waitForFunction(
+      () => /whole number/.test(document.getElementById('postnow-captions-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // Save two own-media clips; the rotation line starts at zero used.
+    await page.locator('#plan summary', { hasText: 'Own media rotation' }).first().click();
+    await page.fill(
+      '[data-postnow-own-media]',
+      ['clip-a|/i/status/1', 'clip-b|/i/status/2'].join('\n')
+    );
+    await page.locator('[data-postnow-save-own-media]').click();
+    await page.waitForFunction(
+      () => /Saved 2 clip\(s\) for @alice/.test(document.getElementById('postnow-own-media-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-postnow-rotation]'), '0 of 2 used');
+
+    // The stored record carries the media groups, the clip pin and the clips.
+    const stored = await worker.evaluate(async () => {
+      const record = await chrome.storage.local.get('qb:captions::alice');
+      return record['qb:captions::alice'];
+    });
+    assert.equal(stored.value.version, 1);
+    assert.equal(stored.value.pool.length, 4);
+    assert.equal(stored.value.pool[1].media, 'photo');
+    assert.equal(stored.value.pool[2].media, 'video');
+    assert.equal(stored.value.pool[3].mediaKey, 'clip-42');
+    assert.equal(stored.value.ownMedia.length, 2);
+    assert.equal(stored.value.ownMedia[0].key, 'clip-a');
+
+    // Reload: both boxes are refilled from storage and the rotation line survives.
+    await page.reload();
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.locator('a[href="#plan"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-postnow-captions]').value.includes('photo line||photo'),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(await page.inputValue('[data-postnow-own-media]'), /clip-a\|\/i\/status\/1/);
+    assert.equal(await page.textContent('[data-postnow-rotation]'), '0 of 2 used');
+
+    // The built core resolves a media slot, a pinned clip and a caption-only slot.
+    const plan = await page.evaluate(() => {
+      const model = globalThis.QueuebirdCaptionModel;
+      const core = globalThis.QueuebirdCore;
+      const parsed = model.parsePoolText(document.querySelector('[data-postnow-captions]').value);
+      const built = core['caption-pool'].buildPlan({
+        captions: parsed.pool,
+        count: 4,
+        seed: 7,
+        items: [{ media: 'photo' }, { media: 'video' }, { mediaKey: 'clip-42' }, { captionOnly: true }],
+      });
+      return { ok: built.ok, plan: built.plan };
+    });
+    assert.equal(plan.ok, true);
+    assert.equal(plan.plan.length, 4);
+    assert.equal(plan.plan[0].text, 'photo line');
+    assert.equal(plan.plan[1].text, 'video line');
+    assert.equal(plan.plan[2].text, 'clip-42 line');
+    assert.equal(plan.plan[3].link, false);
+    assert.equal(plan.plan[3].captionOnly, true);
+
+    // Own-media rotation hands out unused clips first and reshuffles when spent.
+    const rotation = await page.evaluate(() => {
+      const core = globalThis.QueuebirdCore;
+      const entries = [
+        { key: 'clip-a', url: '/i/status/1', used: false },
+        { key: 'clip-b', url: null, used: false },
+      ];
+      const first = core['caption-pool'].rotateOwnMedia({ entries, count: 1, seed: 3 });
+      const second = core['caption-pool'].rotateOwnMedia({ entries: first.entries, count: 5, seed: 4 });
+      const third = core['caption-pool'].rotateOwnMedia({ entries: second.entries, count: 2, seed: 5 });
+      return {
+        firstUsed: first.entries.filter((entry) => entry.used).length,
+        shortPicks: second.picks.length,
+        shortReshuffled: second.reshuffled,
+        reshuffled: third.reshuffled,
+        picks: third.picks.length,
+      };
+    });
+    assert.equal(rotation.firstUsed, 1);
+    // Fewer unused clips than asked for: it hands out what is left, no reshuffle.
+    assert.equal(rotation.shortPicks, 1);
+    assert.equal(rotation.shortReshuffled, false);
+    // Every clip used: the whole list reshuffles and starts again.
+    assert.equal(rotation.reshuffled, true);
+    assert.equal(rotation.picks, 2);
+
+    // Reset rotation marks every clip unused again.
+    await page.locator('#plan summary', { hasText: 'Own media rotation' }).first().click();
+    await page.locator('[data-postnow-reset-rotation]').click();
+    await page.waitForFunction(
+      () => /Rotation reset: all 2 clip/.test(document.getElementById('postnow-own-media-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-postnow-rotation]'), '0 of 2 used');
+
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});

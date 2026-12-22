@@ -576,17 +576,39 @@
             <label class="field">Posts to publish
               <input type="number" data-postnow-count value="5" min="1" step="1">
             </label>
+            <label class="field">Caption-only posts (no link)
+              <input type="number" data-postnow-caption-only value="0" min="0" step="1">
+            </label>
           </div>
+          <p class="publish-form advanced">
+            <label class="field">
+              <input type="checkbox" data-postnow-use-own-media>
+              Take links from own media rotation instead of the Library
+            </label>
+          </p>
           <details class="advanced">
-            <summary>Caption pool (weighted)</summary>
-            <p class="note">One caption per line, with an optional weight after a pipe: <code>text|7</code>. The weight is how many of the run's slots that caption takes. Unweighted captions share the leftover slots shuffled. Example: <code>first|7</code> and <code>second|1</code> means caption 1 fills 7 of 10 posts, caption 2 one, the rest share 2.</p>
+            <summary>Caption pool (weighted, per media)</summary>
+            <p class="note">One caption per line. <code>text</code> is general; <code>text|7</code> gives it a weight (how many of the run's slots it takes — unweighted captions share the leftovers shuffled). The last field files it under a media or pins it to a clip: <code>text|photo</code> (or <code>video</code>, <code>text</code>), <code>text|7|photo</code>, <code>text||clip-42</code>, <code>text|7|clip-42</code>. A photo post uses the photo captions, a video post the video ones, everything else the general ones, and a pinned clip name always wins for that clip. Example: <code>first|7</code> and <code>second|1</code> means caption 1 fills 7 of 10 posts, caption 2 one, the rest share 2.</p>
             <label class="field">Caption pool
-              <textarea data-postnow-captions rows="5" placeholder="My first caption|7&#10;My second caption|1&#10;A caption with no weight"></textarea>
+              <textarea data-postnow-captions rows="5" placeholder="My first caption|7&#10;My second caption|1&#10;A photo caption|photo&#10;A clip-42 caption||clip-42"></textarea>
             </label>
             <div class="button-row">
               <button class="button button-secondary" type="button" data-postnow-save-captions>Save pool</button>
             </div>
             <p class="action-note" id="postnow-captions-note" role="status"></p>
+          </details>
+          <details class="advanced">
+            <summary>Own media rotation</summary>
+            <p class="note">Your own clips, one per line: <code>clip name</code> or <code>clip name|link</code>, where the link is the post's full address on x.com (or a path beginning with a slash). Post Now hands out the unused clips first in random order, marks each one used, and reshuffles the whole list once every clip has been used (the note says so). A clip with a link posts that link; a clip with no link is skipped and counted, because this build cannot upload a file. Queuebird schedules the link — it never uploads media.</p>
+            <label class="field">Own media
+              <textarea data-postnow-own-media rows="4" placeholder="clip-a|/i/status/1&#10;clip-b"></textarea>
+            </label>
+            <div class="button-row">
+              <button class="button button-secondary" type="button" data-postnow-save-own-media>Save own media</button>
+              <button class="button button-secondary" type="button" data-postnow-reset-rotation>Reset rotation</button>
+            </div>
+            <p class="action-note" id="postnow-own-media-note" role="status"></p>
+            <p class="note">Rotation: <span data-postnow-rotation>no clips saved</span></p>
           </details>
           <div class="publish-form advanced">
             <label class="field">
@@ -1267,6 +1289,7 @@
   <script src="audit-model.js"></script>
   <script src="library-model.js"></script>
   <script src="photo-pool-model.js"></script>
+  <script src="caption-model.js"></script>
   <script src="like-model.js"></script>
   <script src="communities-model.js"></script>
   <script src="dm-model.js"></script>
