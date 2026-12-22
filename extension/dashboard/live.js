@@ -1794,6 +1794,24 @@
     });
   }
 
+  /** Read-only DM inbox scan of the open conversation tab. No payload. */
+  function askDmScan(tab) {
+    return new Promise(function (resolve) {
+      try {
+        chrome.tabs.sendMessage(
+          tab.id,
+          { type: messages.TYPES.DM_SCAN },
+          function (response) {
+            void chrome.runtime.lastError;
+            resolve(response && typeof response === 'object' ? response : null);
+          }
+        );
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  }
+
   function harvestOptions() {
     var limitInput = document.querySelector('[data-harvest-limit]');
     var scrollInput = document.querySelector('[data-harvest-scroll]');
@@ -5847,16 +5865,9 @@
     });
   }
 
-  function onDMDryRun() {
+  /** Shared dry-run planner: reads the stored state and decides replies. */
+  function runDMPlanner(messages) {
     if (!dmModel) return;
-    var input = document.querySelector('[data-dm-scan]');
-    var parsedScan = dmModel.parseScan(input ? input.value : '');
-    if (!parsedScan.ok) {
-      lastDMPlan = null;
-      renderDMPlan();
-      setDMNote('#dm-note', dmReasonText(parsedScan.reason));
-      return;
-    }
     activeProfile().then(function (profile) {
       if (!profile) {
         setDMNote('#dm-note', 'Choose a profile first.');
@@ -5868,7 +5879,7 @@
           return;
         }
         var timeLabel = new Date().toLocaleTimeString();
-        var result = dmModel.dryRun(current.state, parsedScan.messages, Date.now(), timeLabel);
+        var result = dmModel.dryRun(current.state, messages, Date.now(), timeLabel);
         if (!result.ok) {
           lastDMPlan = null;
           renderDMPlan();
@@ -5891,6 +5902,82 @@
             c.noRule + ' no rule, ' + c.overCap + ' over the hourly cap, ' + c.stale + ' too old, ' +
             c.superseded + ' superseded).'
         );
+      });
+    });
+  }
+
+  function onDMDryRun() {
+    if (!dmModel) return;
+    var input = document.querySelector('[data-dm-scan]');
+    var parsedScan = dmModel.parseScan(input ? input.value : '');
+    if (!parsedScan.ok) {
+      lastDMPlan = null;
+      renderDMPlan();
+      setDMNote('#dm-note', dmReasonText(parsedScan.reason));
+      return;
+    }
+    runDMPlanner(parsedScan.messages);
+  }
+
+  var DM_SCAN_REASONS = {
+    'core-unavailable': 'The DM scan core is missing; rebuild and reload the extension.',
+    'not-a-conversation': 'Open a conversation at x.com/messages/<id>, then scan again.',
+    'selectors-unavailable': 'The selector set is unavailable; rebuild and reload the extension.',
+    'dm-conversation-missing': 'The DM conversation container did not match; the dm selectors are unprobed until the live DM check runs.',
+    'dm-scan-failed': 'The DM scan failed on the page.',
+    'dm-send-not-verified': 'DM sending is disabled until the live DM check verifies the composer.',
+  };
+
+  function dmScanReasonText(reason, result) {
+    var detail = result && typeof result.detail === 'string' && result.detail ? ' ' + result.detail : '';
+    var base = DM_SCAN_REASONS[reason] || 'The DM scan did not run (' + reason + ').';
+    return base + detail;
+  }
+
+  /** Explains a scan that ran but kept zero messages, from the skip counts. */
+  function dmScanEmptyText(result) {
+    var c = result && result.counts ? result.counts : null;
+    if (!c) return 'The scan read the conversation but kept no messages.';
+    var parts = [];
+    if (c.threadsSkippedGroup) parts.push(c.threadsSkippedGroup + ' group-or-unproven conversation(s)');
+    if (c.threadsSkippedSender) parts.push(c.threadsSkippedSender + ' conversation(s) without a partner handle');
+    if (c.threadsSkippedShape) parts.push(c.threadsSkippedShape + ' malformed conversation(s)');
+    if (c.skippedNoId) parts.push(c.skippedNoId + ' message(s) without an id');
+    if (c.skippedBadTime) parts.push(c.skippedBadTime + ' message(s) without an absolute time');
+    if (c.skippedBadText) parts.push(c.skippedBadText + ' message(s) without text');
+    if (c.skippedBadDirection) parts.push(c.skippedBadDirection + ' message(s) with unknown direction');
+    var head = 'The scan read the conversation but kept 0 messages';
+    if (parts.length) head += ' (' + parts.join(', ') + ')';
+    head += '. Nothing was sent. The dm selectors are unprobed until the live DM check runs.';
+    return head;
+  }
+
+  /** Read-only scan of the open X conversation tab, fed into the planner. */
+  function onDMScanTab() {
+    if (!dmModel) return;
+    setDMNote('#dm-note', 'Scanning the open X conversation tab...');
+    findXTab().then(function (tab) {
+      if (!tab) {
+        lastDMPlan = null;
+        renderDMPlan();
+        setDMNote('#dm-note', 'Open x.com in a tab first. Then open a conversation and scan again.');
+        return;
+      }
+      askDmScan(tab).then(function (result) {
+        if (!result || result.ok !== true) {
+          lastDMPlan = null;
+          renderDMPlan();
+          setDMNote('#dm-note', dmScanReasonText(result && result.reason ? result.reason : 'dm-scan-failed', result));
+          return;
+        }
+        var messages = Array.isArray(result.messages) ? result.messages : [];
+        if (messages.length === 0) {
+          lastDMPlan = null;
+          renderDMPlan();
+          setDMNote('#dm-note', dmScanEmptyText(result));
+          return;
+        }
+        runDMPlanner(messages);
       });
     });
   }
@@ -5945,6 +6032,8 @@
     if (limitsSave) limitsSave.addEventListener('click', onDMLimitsSave);
     var dryRun = document.querySelector('[data-dm-dryrun]');
     if (dryRun) dryRun.addEventListener('click', onDMDryRun);
+    var scanTab = document.querySelector('[data-dm-scan-tab]');
+    if (scanTab) scanTab.addEventListener('click', onDMScanTab);
     var logClear = document.querySelector('[data-dm-log-clear]');
     if (logClear) logClear.addEventListener('click', onDMLogClear);
   }

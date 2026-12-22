@@ -951,12 +951,13 @@
             <h3 id="dm-dryrun-heading">Dry run</h3>
             <span class="badge badge-preview" data-dm-plan-badge>not run</span>
           </div>
-          <p class="action-note">A dry run decides which replies <em>would</em> go out. It sends nothing and changes nothing. Paste an inbox scan below (the JSON the live scanner will produce) and click Run dry run.</p>
+          <p class="action-note">A dry run decides which replies <em>would</em> go out. It sends nothing and changes nothing. Either paste an inbox scan below (the JSON the live scanner will produce) and click Run dry run, or open a conversation on x.com and click Scan open X tab — that reads the open thread read-only and feeds the same planner.</p>
           <label class="field">Inbox scan (JSON)
             <textarea data-dm-scan rows="4" spellcheck="false" placeholder='[{"id":"1001","threadId":"900","sender":"alice","text":"hello there","at":1766000000000,"inbound":true,"followsMe":false}]'></textarea>
           </label>
           <div class="button-row">
             <button class="button button-secondary" type="button" data-dm-dryrun>Run dry run</button>
+            <button class="button button-secondary" type="button" data-dm-scan-tab>Scan open X tab (read-only)</button>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -981,7 +982,7 @@
             <h3 id="dm-live-heading">Live inbox</h3>
             <span class="badge badge-unavailable">live pending</span>
           </div>
-          <p class="action-note">Not wired yet. Scanning <code>x.com/messages</code> and sending a reply in an open thread needs a live check on a real inbox, and that needs a second account that can send a DM in. The buttons stay disabled until then, so nothing can be sent by accident.</p>
+          <p class="action-note">Sending is not wired yet. The read-only <strong>Scan open X tab</strong> above already reads an open conversation, but <em>replying</em> in a thread needs a live check on a real inbox — and that needs a second account that can send a DM in. The send buttons stay disabled until then, so nothing can be sent by accident. The DM page selectors are also unprobed until that live check runs.</p>
           <div class="button-row">
             <button class="button button-primary" type="button" data-dm-live-start disabled>Scan inbox &amp; reply (disabled until verified)</button>
             <button class="button" type="button" data-dm-live-stop disabled>Stop</button>
