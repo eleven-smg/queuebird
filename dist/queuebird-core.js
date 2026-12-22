@@ -7480,7 +7480,7 @@ const INVALID_SELECTOR = 'invalid-selector';
 const MISSING_REQUIRED = 'missing-required';
 const PROBE_ERROR = 'probe-error';
 
-const SELECTOR_VERSION = '2026-12-07.1';
+const SELECTOR_VERSION = '2026-12-22.1';
 const MAX_SELECTOR = 300;
 const MAX_VERSION = 40;
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -7533,6 +7533,26 @@ const DEFAULT_SELECTORS = Object.freeze({
     bookmarkButton: 'button[aria-label$="bookmark" i], [data-testid="bookmark"]',
     bookmarkedButton: 'button[aria-label$="remove bookmark" i], button[aria-label$="Bookmarked" i]',
     shareButton: 'button[aria-label="Share"]',
+  }),
+  // UNPROBED: the DM page has never been live-probed (the test account was
+  // suspended on 2026-12-20, live testing paused). These values are
+  // best-known placeholders; the live DM check must confirm or replace them
+  // before any DM run is enabled. The DM scan fails closed leaf by leaf —
+  // a guess that does not match reports a clear reason, never a wrong
+  // action, because scanning is read-only and every skip is counted.
+  // See docs/LIVE-CHECK-DM-BOT.md.
+  dm: Object.freeze({
+    conversation: '[data-testid="DMConversation"]',
+    message: '[data-testid="message"]',
+    outgoing: '[data-testid="DMConversation__outgoingMessage"]',
+    incoming: '[data-testid="DMConversation__incomingMessage"]',
+    text: '[data-testid="messageText"], div[lang][dir="auto"]',
+    time: 'time[datetime]',
+    partner:
+      '[data-testid="DMConversationHeader"] a[href^="/"], [data-testid="DMConversationsHeader"] a[href^="/"]',
+    group:
+      '[data-testid="DMConversation__groupAvatar"], [data-testid="DMConversationGroup"]',
+    direct: '[data-testid="DMConversation__directConversation"]',
   }),
 });
 

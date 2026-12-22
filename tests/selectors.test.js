@@ -41,7 +41,7 @@ function allSelectors(set) {
 }
 
 test('the defaults are deep-frozen and complete', () => {
-  assert.deepEqual([...GROUPS], ['harvest', 'composer', 'picker', 'account', 'cleanup']);
+  assert.deepEqual([...GROUPS], ['harvest', 'composer', 'picker', 'account', 'cleanup', 'dm']);
   assert.equal(Object.isFrozen(DEFAULT_SELECTORS), true);
   for (const group of GROUPS) {
     assert.equal(Object.isFrozen(DEFAULT_SELECTORS[group]), true, group);
@@ -207,7 +207,38 @@ test('the defaults carry the 2026-12-01 live X probe', () => {
     DEFAULT_SELECTORS.cleanup.unlikeButton,
     'button[aria-label$=". Liked" i], button[aria-label$=". Unlike" i], [data-testid="unlike"]'
   );
-  assert.equal(SELECTOR_VERSION, '2026-12-07.1');
+  assert.equal(SELECTOR_VERSION, '2026-12-22.1');
+});
+
+test('the dm group is unprobed, never required, and never blocks other probes', () => {
+  // The DM page has never been live-probed; its selectors are placeholders
+  // the live DM check must confirm or replace. They must not be REQUIRED,
+  // so a harvest/composer/cleanup probe on a non-DM page stays green even
+  // though no dm selector matches there.
+  assert.ok(GROUPS.includes('dm'));
+  const dmLeaves = Object.keys(DEFAULT_SELECTORS.dm);
+  assert.ok(dmLeaves.length > 0);
+  for (const name of dmLeaves) {
+    assert.equal(typeof DEFAULT_SELECTORS.dm[name], 'string', name);
+    assert.ok(!REQUIRED.includes('dm.' + name), 'dm.' + name + ' must not be required');
+  }
+  const set = fresh();
+  // A root that matches every selector EXCEPT the dm group: the probe must
+  // stay green (no required selector missing) while still reporting the dm
+  // selectors as missing, proving they are optional placeholders.
+  const nonDm = [];
+  for (const group of GROUPS) {
+    if (group === 'dm') continue;
+    for (const name of Object.keys(set.groups[group])) nonDm.push(set.groups[group][name]);
+  }
+  const result = probeSelectors(rootMatching(nonDm, null), set);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.requiredMissing, []);
+  assert.ok(
+    result.missing.every((m) => m.group === 'dm'),
+    'only dm selectors should be missing'
+  );
+  assert.ok(result.missing.length > 0, 'dm selectors should be reported missing');
 });
 
 test('probeSelectors reports a fully matched page', () => {
