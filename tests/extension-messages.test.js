@@ -451,3 +451,41 @@ test('post-now requests carry the text, handle and confirmation', () => {
     type: TYPES.POST_NOW_STOP,
   });
 });
+
+test('DM scan needs no payload', () => {
+  assert.deepEqual(normalizeRequest({ type: TYPES.DM_SCAN }), {
+    ok: true,
+    type: TYPES.DM_SCAN,
+  });
+});
+
+test('DM reply requires messageId, text, handle and confirmation', () => {
+  const valid = {
+    type: TYPES.DM_REPLY,
+    messageId: '1234567890123456789',
+    text: 'Thanks for reaching out! [automated]',
+    handle: 'alice',
+    confirm: 'dm-reply @alice',
+  };
+  assert.deepEqual(normalizeRequest(valid), {
+    ok: true,
+    type: TYPES.DM_REPLY,
+    messageId: valid.messageId,
+    text: valid.text,
+    handle: valid.handle,
+    confirm: valid.confirm,
+  });
+  assert.equal(normalizeRequest({ ...valid, confirm: '' }).reason, REASONS.INVALID_CONFIRM);
+  assert.equal(normalizeRequest({ ...valid, messageId: '' }).reason, REASONS.INVALID_VALUE);
+  assert.equal(normalizeRequest({ ...valid, messageId: 42 }).reason, REASONS.INVALID_VALUE);
+  assert.equal(normalizeRequest({ ...valid, text: '' }).reason, REASONS.INVALID_VALUE);
+  assert.equal(normalizeRequest({ ...valid, text: 42 }).reason, REASONS.INVALID_VALUE);
+  assert.equal(normalizeRequest({ ...valid, handle: '' }).reason, REASONS.INVALID_VALUE);
+});
+
+test('DM stop needs no payload', () => {
+  assert.deepEqual(normalizeRequest({ type: TYPES.DM_STOP }), {
+    ok: true,
+    type: TYPES.DM_STOP,
+  });
+});

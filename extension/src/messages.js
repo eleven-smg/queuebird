@@ -27,6 +27,9 @@
     LIKE_STOP: 'queuebird:like-stop',
     POST_NOW: 'queuebird:post-now',
     POST_NOW_STOP: 'queuebird:post-now-stop',
+    DM_SCAN: 'queuebird:dm-scan',
+    DM_REPLY: 'queuebird:dm-reply',
+    DM_STOP: 'queuebird:dm-stop',
   });
 
   const REASONS = Object.freeze({
@@ -287,6 +290,44 @@
     }
 
     if (type === TYPES.POST_NOW_STOP) {
+      return { ok: true, type };
+    }
+
+    if (type === TYPES.DM_SCAN) {
+      // Scan x.com/messages and return the message list for the planner.
+      // Read-only: no clicks, no sends. The dashboard decides what to do.
+      return { ok: true, type };
+    }
+
+    if (type === TYPES.DM_REPLY) {
+      // Send a planned reply. Gated: the acting handle and a per-run
+      // confirmation string. The content script repeats this check.
+      const messageId = message.messageId;
+      if (typeof messageId !== 'string' || !/^[0-9]{1,25}$/.test(messageId)) {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      const text = message.text;
+      if (typeof text !== 'string' || text.length === 0 || text.length > 10000) {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      const handle = message.handle;
+      if (typeof handle !== 'string' || handle.length === 0 || handle.length > 16) {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      if (typeof message.confirm !== 'string' || message.confirm.length === 0) {
+        return { ok: false, reason: REASONS.INVALID_CONFIRM };
+      }
+      return {
+        ok: true,
+        type,
+        messageId,
+        text,
+        handle,
+        confirm: message.confirm,
+      };
+    }
+
+    if (type === TYPES.DM_STOP) {
       return { ok: true, type };
     }
 
