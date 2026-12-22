@@ -301,3 +301,134 @@ test('removeItem drops one id and leaves the rest in order', () => {
   assert.equal(model.removeItem(record, '9999').reason, 'not-found');
   assert.equal(model.removeItem(record, 'x').reason, model.INVALID_INPUT);
 });
+
+function wrapperObservation(ownHref, ownAuthor, embedHrefs, extra) {
+  return {
+    ...observation(ownHref, 'quoted text', 'video'),
+    embedHrefs,
+    socialContext: null,
+    ...(extra || {}),
+  };
+}
+
+test('a quote wrapper is stored as the original post with wrapper provenance', () => {
+  const result = model.mergeHarvest({
+    record: null,
+    observations: [
+      wrapperObservation('/me/status/100', 'me', ['/creator/status/200']),
+    ],
+    handle: 'me',
+    now: NOW,
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.added, 1);
+  const item = result.value.items[0];
+  assert.equal(item.statusId, '200');
+  assert.equal(item.author, 'creator');
+  assert.equal(item.url, 'https://x.com/creator/status/200');
+  assert.deepEqual(item.wrapperOf, { id: '100', author: 'me' });
+  assert.equal(item.text, 'quoted text');
+  assert.equal(item.media, 'video');
+});
+
+test('an embedded link without an author falls back to the wrapper handle', () => {
+  const result = model.mergeHarvest({
+    record: null,
+    observations: [wrapperObservation('/me/status/100', null, ['/i/web/status/200'])],
+    handle: 'me',
+    now: NOW,
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.value.items[0].statusId, '200');
+  assert.equal(result.value.items[0].author, 'me');
+  assert.equal(result.value.items[0].url, 'https://x.com/me/status/200');
+  assert.deepEqual(result.value.items[0].wrapperOf, { id: '100', author: 'me' });
+});
+
+test('ambiguous, own-only and malformed embeds keep the wrapper', () => {
+  const result = model.mergeHarvest({
+    record: null,
+    observations: [
+      wrapperObservation('/me/status/100', 'me', ['/a/status/201', '/b/status/202']),
+      wrapperObservation('/me/status/102', 'me', ['/me/status/102']),
+      { ...observation('/me/status/103', 'native'), embedHrefs: 'nope' },
+      wrapperObservation('/me/status/104', 'me', [null, 42, 'https://evil.example/x/status/204']),
+    ],
+    handle: 'me',
+    now: NOW,
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.added, 4);
+  assert.deepEqual(
+    result.value.items.map((item) => item.statusId),
+    ['100', '102', '103', '104']
+  );
+  for (const item of result.value.items) {
+    assert.equal(item.wrapperOf, null);
+    assert.equal(item.author, 'me');
+  }
+});
+
+test('a wrapper of an already-stored original counts as a duplicate', () => {
+  const first = model.mergeHarvest({
+    record: null,
+    observations: [observation('/creator/status/200', 'native original', 'video')],
+    handle: 'me',
+    now: NOW,
+  });
+  assert.equal(first.added, 1);
+
+  const second = model.mergeHarvest({
+    record: first.value,
+    observations: [wrapperObservation('/me/status/100', 'me', ['/creator/status/200'])],
+    handle: 'me',
+    now: NOW + 1,
+  });
+
+  assert.equal(second.ok, true);
+  assert.equal(second.added, 0);
+  assert.equal(second.duplicates, 1);
+  assert.deepEqual(second.value.items.map((item) => item.statusId), ['200']);
+});
+
+test('wrapperOf survives a storage round-trip and a malformed one degrades to null', () => {
+  const record = model.mergeHarvest({
+    record: null,
+    observations: [wrapperObservation('/me/status/100', 'me', ['/creator/status/200'])],
+    handle: 'me',
+    now: NOW,
+  }).value;
+
+  const parsed = model.parseLibrary(record);
+  assert.notEqual(parsed, null);
+  assert.deepEqual(parsed.items[0].wrapperOf, { id: '100', author: 'me' });
+
+  const damaged = {
+    ...record,
+    items: [
+      { ...record.items[0], wrapperOf: { id: 'not an id', author: 'me' } },
+      { ...record.items[0], statusId: '300', wrapperOf: 'garbage' },
+    ],
+  };
+  const repaired = model.parseLibrary(damaged);
+  assert.notEqual(repaired, null);
+  assert.equal(repaired.items[0].wrapperOf, null);
+  assert.equal(repaired.items[1].wrapperOf, null);
+});
+
+test('filterItems finds a stored wrapper item by its wrapper handle or id', () => {
+  const record = model.mergeHarvest({
+    record: null,
+    observations: [wrapperObservation('/me/status/100', 'me', ['/creator/status/200'])],
+    handle: 'me',
+    now: NOW,
+  }).value;
+
+  assert.equal(model.filterItems(record.items, { query: 'me' }).items.length, 1);
+  assert.equal(model.filterItems(record.items, { query: '100' }).items.length, 1);
+  assert.equal(model.filterItems(record.items, { query: 'creator' }).items.length, 1);
+  assert.equal(model.filterItems(record.items, { query: 'nobody' }).items.length, 0);
+});

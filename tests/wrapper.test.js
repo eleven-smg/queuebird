@@ -182,3 +182,56 @@ test('status URLs add a media suffix and fall back to /i/', () => {
   assert.equal(wrapper.statusUrl({ id: 'abc' }), null);
   assert.equal(wrapper.statusUrl(null), null);
 });
+
+test('resolveWrapper reads raw embedded hrefs and skips the own id', () => {
+  assert.deepEqual(
+    wrapper.resolveWrapper({
+      ownId: '100',
+      embedHrefs: ['/own/status/100', '/creator/status/200/photo/1'],
+    }),
+    { id: '200', author: 'creator' }
+  );
+  assert.deepEqual(
+    wrapper.resolveWrapper({
+      ownId: '100',
+      embedHrefs: ['https://twitter.com/creator/status/200/video/1'],
+    }),
+    { id: '200', author: 'creator' }
+  );
+  // Duplicate hrefs for the same embedded id count as one candidate.
+  assert.deepEqual(
+    wrapper.resolveWrapper({
+      ownId: '100',
+      embedHrefs: ['/creator/status/200', '/creator/status/200/photo/1'],
+    }),
+    { id: '200', author: 'creator' }
+  );
+  // /i/web routes parse but carry no author.
+  assert.deepEqual(
+    wrapper.resolveWrapper({ ownId: '100', embedHrefs: ['/i/web/status/200'] }),
+    { id: '200', author: null }
+  );
+});
+
+test('resolveWrapper keeps the wrapper on ambiguous or hostile input', () => {
+  assert.equal(
+    wrapper.resolveWrapper({
+      ownId: '100',
+      embedHrefs: ['/creator/status/200', '/other/status/300'],
+    }),
+    null
+  );
+  assert.equal(wrapper.resolveWrapper({ ownId: '100', embedHrefs: [] }), null);
+  assert.equal(
+    wrapper.resolveWrapper({ ownId: '100', embedHrefs: ['/own/status/100'] }),
+    null
+  );
+  assert.equal(
+    wrapper.resolveWrapper({ ownId: '100', embedHrefs: ['https://evil.example/creator/status/200'] }),
+    null
+  );
+  assert.equal(wrapper.resolveWrapper({ ownId: 'abc', embedHrefs: ['/creator/status/200'] }), null);
+  assert.equal(wrapper.resolveWrapper({ ownId: '100', embedHrefs: 'nope' }), null);
+  assert.equal(wrapper.resolveWrapper({ ownId: '100', embedHrefs: [null, 42, {}] }), null);
+  assert.equal(wrapper.resolveWrapper(null), null);
+});

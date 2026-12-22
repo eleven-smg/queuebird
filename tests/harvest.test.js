@@ -202,3 +202,84 @@ test('collect captures the rendered photo URL and degrades to null', () => {
   assert.equal(result.observations[1].photoSrc, null);
   assert.equal(result.observations[2].photoSrc, null);
 });
+
+function anchor(href, wrapsTime) {
+  return {
+    getAttribute: (name) => (name === 'href' ? href : null),
+    querySelector: (selector) => (selector === 'time' && wrapsTime ? { tag: 'time' } : null),
+  };
+}
+
+function wrapperArticle(anchors, options) {
+  const opts = options || {};
+  return {
+    querySelector(selector) {
+      if (selector === SEL.statusLink) return anchors[0] || null;
+      if (selector === SEL.tweetText) return text(opts.text === undefined ? 'quoted post' : opts.text);
+      if (selector === SEL.videoPlayer) return opts.video === true ? { tag: 'video' } : null;
+      if (selector === SEL.tweetPhoto) return null;
+      if (selector === SEL.socialContext) {
+        return opts.context ? text(opts.context) : null;
+      }
+      return null;
+    },
+    querySelectorAll(selector) {
+      return selector === SEL.statusLink ? anchors : [];
+    },
+  };
+}
+
+test('collect leaves the legacy observation shape unless wrappers is opted in', () => {
+  const result = collect(
+    root([wrapperArticle([anchor('/quoted/status/200'), anchor('/me/status/100', true)])]),
+    { selectors: SEL }
+  );
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(Object.keys(result.observations[0]).sort(), [
+    'hasPhoto',
+    'hasVideo',
+    'href',
+    'photoSrc',
+    'text',
+  ]);
+  assert.equal(result.observations[0].href, '/quoted/status/200');
+});
+
+test('wrappers: true picks the time-wrapped own link and lists the embedded hrefs', () => {
+  const result = collect(
+    root([
+      wrapperArticle(
+        [anchor('/quoted/status/200'), anchor('/me/status/100', true), anchor('/quoted/status/200')],
+        { context: 'From creator', video: true }
+      ),
+      wrapperArticle([anchor('/plain/status/300')], { context: null }),
+    ]),
+    { selectors: SEL, wrappers: true }
+  );
+
+  assert.equal(result.ok, true);
+  assert.equal(result.observations[0].href, '/me/status/100');
+  assert.deepEqual(result.observations[0].embedHrefs, ['/quoted/status/200']);
+  assert.equal(result.observations[0].socialContext, 'From creator');
+  assert.equal(result.observations[0].hasVideo, true);
+
+  // No <time> anchor: the first link stays the own link, nothing else embedded.
+  assert.equal(result.observations[1].href, '/plain/status/300');
+  assert.deepEqual(result.observations[1].embedHrefs, []);
+  assert.equal(result.observations[1].socialContext, null);
+});
+
+test('wrappers: true caps embedded hrefs and skips malformed anchors', () => {
+  const anchors = [anchor('/me/status/100', true)];
+  for (let index = 0; index < 14; index += 1) {
+    anchors.push(anchor('/other/status/' + (500 + index)));
+  }
+  const result = collect(root([wrapperArticle(anchors)]), { selectors: SEL, wrappers: true });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.observations[0].href, '/me/status/100');
+  assert.equal(result.observations[0].embedHrefs.length, 8);
+  assert.equal(result.observations[0].embedHrefs[0], '/other/status/500');
+  assert.equal(result.observations[0].embedHrefs[7], '/other/status/507');
+});

@@ -1,6 +1,6 @@
 # Queuebird feature guide
 
-**Applies to:** extension `v0.18.2` · updated 2026-12-21
+**Applies to:** extension `v0.18.2` · updated 2026-12-22
 **Written for:** the owner, with no coding knowledge assumed.
 
 This guide covers **every control in the extension dashboard**: what it is, what
@@ -48,6 +48,9 @@ build** it can:
 - **unlike or unbookmark what a harvest just collected**, only if you tick the
   box and only after the posts are safely saved;
 - **harvest a saved list of accounts one by one** with **Harvest each account**;
+- **resolve a quote or repost wrapper to the original post** during harvest — the
+  Library stores the original with a `via wrapper …` note (local, verified
+  2026-12-22; live on X is pending — see 5.12);
 - **plan community posts locally** — collections of communities, sessions
   mapped to collections, and a spread plan (live community posting is blocked
   in this build; see section 8);
@@ -464,8 +467,9 @@ written, the note says so instead (for example
 the Library save itself still went through.
 
 **Limits:** 200 new posts per run. The Library holds at most 500 posts; the
-parked photo pool holds at most 500 photos per profile. There is no wrapper →
-original resolution yet.
+parked photo pool holds at most 500 photos per profile. Quote/repost wrappers
+are resolved to the original post (see 5.12) — **local, verified 2026-12-22;
+live pending**.
 
 **Photo collection — LOCAL, VERIFIED 2026-12-21; LIVE PENDING.** The checkbox,
 the skipped-photo count, photo rows with thumbnails and the harvest-to-pool
@@ -508,7 +512,7 @@ photos** — how many photos are in the separate parked photo pool (see 5.7).
 - **Availability** — all, available, unavailable, unknown.
 - **Media** — all, video, photo, none.
 - **Used** — all, used, unused.
-- **Search** — author, text or status id.
+- **Search** — author, text, status id or wrapper handle/id.
 
 Filters apply immediately. Up to 100 matching rows render; the note says how
 many matched in total.
@@ -520,7 +524,9 @@ many matched in total.
 ### 5.3 The table — **LIVE**
 
 **What it is:** one row per collected post: **Author**, **Post** (first 80
-characters or the id), **Media**, **Availability**, **Used**.
+characters or the id), **Media**, **Availability**, **Used**. A row that was
+stored from a quote/repost wrapper shows `via wrapper @handle` after the author
+(5.12).
 
 **What it does:** each row can be marked **used/unused** locally or **removed**
 from the Library. Neither action touches X. The Library still shows and filters
@@ -732,6 +738,58 @@ remove them.
 - A **missing** pool is treated as empty. A **corrupt** pool is refused and
   never overwritten; the panel shows the unreadable/refused message.
 - Nothing in this panel reads or writes X. See section 13.
+
+### 5.12 Wrapper → original resolution — **LOCAL, VERIFIED 2026-12-22; LIVE PENDING**
+
+**What it is:** during harvest, a bookmarked or liked post that is only a
+**quote or repost wrapper** (it embeds someone else's post) is recognised and
+the **original post it embeds** is what gets stored.
+
+**What it does:**
+
+- The harvest reads each article's status links, picks the article's own
+  permalink (the link wrapping its `<time>`), and lists the other status links
+  in it. If **exactly one distinct embedded status id** is present (and it is
+  not the post's own id), that embedded post is the original. If there are
+  none, or several different embedded ids (ambiguous), the post is stored as
+  itself — it never guesses.
+- The stored Library item is the original: `Author` is the original creator, and
+  the row's stored link is `https://x.com/<original author>/status/<original
+  id>` — the link **Send available to Plan**, **Post Now** and **Schedule all**
+  all use. The original link has no `/photo/1` or `/video/1` suffix.
+- The wrapper is kept as display-only provenance: the Library row's Author
+  cell shows `via wrapper @handle` (or `via wrapper #id` when the wrapper's
+  handle is unknown). **Search** also matches the wrapper handle or id.
+- Duplicates are checked against the resolved original: if the original is
+  already in the Library, a later quote/repost wrapper of it counts as
+  **Duplicates skipped** and is not stored twice.
+- If the embedded post's handle is unknown (an `/i/status/` style link), the
+  wrapper's own handle is used for the link so the URL stays valid.
+- A damaged provenance field in stored data degrades to "no wrapper shown"; it
+  never makes the Library unreadable. Library records saved before this
+  feature still read and show normally.
+- **Scope:** resolution is **DOM-only** (the embedded link rendered in the
+  page) and makes **no network call**. The syndication lookup
+  (`core/wrapper.js` `originalFromSyndication`) is not wired into harvest.
+
+**How to use it:** nothing to click — harvest as usual (section 4.1). A
+resolved item simply appears with the original author, the original id and the
+`via wrapper …` note.
+
+**If you skip it:** the Library keeps the wrapper link, so scheduling posts a
+link to the re-share rather than the original.
+
+**Verified locally (no live X contact):** unit tests for `resolveWrapper`,
+the harvest `wrappers` option and the Library merge/round-trip/search
+(`tests/wrapper.test.js`, `tests/harvest.test.js`,
+`tests/library-model.test.js`; full suite 945 tests, 0 failures) and a built
+dashboard browser smoke test (14/14) showing `QueuebirdLibraryModel.mergeHarvest`
+resolving a wrapper to the original, stored with `wrapperOf`, and the Library
+row rendering `@creator` with `via wrapper @alice` while its buttons use the
+original id. **Live pending:** harvesting a real quote/repost bookmark on X
+(confirms the current X markup exposes the embedded link the way the tests
+assume) — see [`LIVE-CHECK-WRAPPER.md`](LIVE-CHECK-WRAPPER.md). The test
+account is suspended.
 
 ---
 
@@ -1521,6 +1579,7 @@ rebuild.
 | Warm-up plan, check-offs, CSV | Yes | No |
 | Guardrails preview | Yes | No |
 | Library filters, used flag, remove, clear (and their sync with the parked photo pool) | Yes | No |
+| Wrapper → original resolution (harvest) | Yes, from the open page already being read; no extra network call | No extra request (same harvest read); live check pending |
 | Parked photos panel, Mix Pics, ratio, rotation, clear parked photos | Yes | No |
 | Send available to Plan (links only, or links + parked photos when Mix Pics is on) | Yes | No |
 | Plan preview | Yes | No |
@@ -1560,6 +1619,12 @@ It does not store credentials, and it does not run while the browser is closed.
   account is suspended: a real harvest with **Collect photos (parked pool)**
   ticked, the **Send available to Plan** result with Mix Pics on and with it
   off, a **Schedule all** photo slot, and a **Post Now** photo post.
+- **Wrapper resolution is local-verified 2026-12-22; live pending.** Quote and
+  repost wrappers are stored as the original post with `via wrapper …`
+  provenance (section 5.12). It is DOM-only — one distinct embedded status link
+  in the article — with **no syndication fetch**, and it is **not yet checked
+  on live X** because the test account is suspended. Ambiguous embeds (several
+  different links) keep the wrapper rather than guess.
 - **No native image-file attachment.** Photos are scheduled/posted as status
   links with the `/photo/1` suffix (the same approach as the legacy userscript),
   not attached as image files through a file input or X's native photo upload
@@ -1624,6 +1689,7 @@ This is the short version. The full staging, risks and live checks are in
 | Caption pool, per-media captions, caption-only | **Weighted caption pool** built and verified live 2026-12-18 (used by Schedule all / Post Now); per-media captions and caption-only not built | 6 |
 | Own-media rotation | Not built | 6 |
 | Photo pool + Mix Pics | **Local built + verified in the built dashboard 2026-12-21** (browser smoke test + 918 unit tests, 0 failures): opt-in **Collect photos (parked pool)** in Sources (skips photo-only posts and counts them when off), per-profile parked pool (max 500, separate `photos:<handle>` record), **Parked photos** panel, **Mix Pics** on/off, ratio 1–10 with rotation, two-step clear, Library/pool used-flag sync, `/photo/1` links in **Post Now** and **Schedule all**; **LIVE PENDING** (test account suspended); **no native image-file attachment** | 7 (local done, live pending) |
+| Wrapper / quote / repost → original link | **Local built + verified 2026-12-22** (`LIVE-CHECK-WRAPPER.md`): harvest reads the article's embedded status links (`wrappers: true`), `core/wrapper.js` `resolveWrapper()` picks the single distinct non-own embedded status id, the Library stores the original post (`statusId`, `author`, `url`) with `wrapperOf` provenance, dedupes by the original, shows `via wrapper @handle` and searches by wrapper; 945 unit tests, 0 failures, browser smoke 14/14; **DOM-only, no syndication fetch**; **LIVE PENDING** (test account suspended) | 9 (local done, live pending) |
 | Cleanup/delete execution | Preview only, buttons disabled | 8 |
 | Like/save/unbookmark from current position, no cap, stop | **Built + verified live 2026-12-07** (`LIVE-CHECK-LIKE-RESULT.md`): like, save, unlike/unbookmark from the open page (incl. Home), Next-N and Stop | 9 (done) |
 | Community posting and scheduling | Collections + sessions + spread planner built and verified in the dashboard 2026-12-19; **live posting blocked** (X refused join for the test account, `LIVE-CHECK-COMMUNITIES-PROBE.md`) | 10 (planner done, live blocked) |

@@ -34,6 +34,7 @@ const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 const MAX_TEXT = 2000;
 const MAX_THUMB = 500;
+const MAX_EMBED_HREFS = 8;
 
 function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -91,6 +92,58 @@ function hasMatch(article, selector) {
 }
 
 /**
+ * All status hrefs inside one article, in page order, deduplicated and capped.
+ * Raw strings only — parsing stays with the caller (`core/url.js` /
+ * `core/wrapper.js`), keeping this module free of URL policy.
+ */
+function statusHrefsOf(article, selector) {
+  let nodes;
+  try {
+    nodes = article.querySelectorAll(selector);
+  } catch (_) {
+    return [];
+  }
+  const hrefs = [];
+  const seen = new Set();
+  for (const node of nodes) {
+    const href = hrefOf(node);
+    if (href === null || seen.has(href)) continue;
+    seen.add(href);
+    hrefs.push(href);
+    if (hrefs.length >= MAX_EMBED_HREFS + 1) break;
+  }
+  return hrefs;
+}
+
+/**
+ * The article's own permalink: the status anchor that wraps a `<time>` element
+ * (X renders the timestamp inside the permalink anchor). Falling back to the
+ * first status anchor keeps the legacy behaviour on pages that render no
+ * `<time>` (some fixtures), but the time-wrapped anchor wins because embedded
+ * quoted posts can appear earlier in the DOM than the wrapper's own link.
+ */
+function ownHrefOf(article, selector, hrefs) {
+  if (hrefs.length === 1) return hrefs[0];
+  for (const node of (() => {
+    try {
+      return article.querySelectorAll(selector);
+    } catch (_) {
+      return [];
+    }
+  })()) {
+    try {
+      if (node.querySelector('time') !== null) {
+        const href = hrefOf(node);
+        if (href !== null) return href;
+      }
+    } catch (_) {
+      // Keep scanning; a throwing node must not hide the own link.
+    }
+  }
+  return hrefs.length > 0 ? hrefs[0] : null;
+}
+
+/**
  * Best-effort image URL for a rendered photo. A missing or malformed URL is
  * cosmetic, so it degrades to null instead of failing the observation.
  */
@@ -116,14 +169,18 @@ function photoSrcOf(article, selector) {
 }
 
 /**
- * collect(root, { selectors, limit }) ->
+ * collect(root, { selectors, limit, wrappers }) ->
  *   { ok, observations, stats, reason }
  *
  * `observations` is in page order. Each entry is `{ href, text, hasVideo,
  * hasPhoto, photoSrc }`; `photoSrc` is the rendered photo's image URL or null.
- * An article without a status link is counted as `unresolved` and
- * skipped. `stats.truncated` is true when more articles were present than the
- * limit allowed.
+ * With `wrappers: true` each observation also carries `socialContext` (the
+ * attribution line's text, or null) and `embedHrefs` (every other status href
+ * in the article, capped at `MAX_EMBED_HREFS`), the raw evidence the caller
+ * resolves to the original post with `core/wrapper.js`. Default off, so the
+ * legacy observation shape is unchanged. An article without a status link is
+ * counted as `unresolved` and skipped. `stats.truncated` is true when more
+ * articles were present than the limit allowed.
  */
 function collect(root, options) {
   let queryAll;
@@ -161,6 +218,7 @@ function collect(root, options) {
       reason: INVALID_LIMIT,
     };
   }
+  const wrappers = input.wrappers === true;
 
   let articles;
   try {
@@ -214,13 +272,43 @@ function collect(root, options) {
       textNode = null;
     }
 
-    observations.push({
+    const observation = {
       href,
       text: textOf(textNode),
       hasVideo,
       hasPhoto,
       photoSrc: photoSrcOf(article, selectors.tweetPhoto),
-    });
+    };
+
+    if (wrappers) {
+      // Re-read the article's status anchors: `href` above is the first match,
+      // but the own permalink is the anchor that wraps the `<time>` element.
+      const hrefs = statusHrefsOf(article, selectors.statusLink);
+      const own = ownHrefOf(article, selectors.statusLink, hrefs);
+      const embedHrefs = [];
+      if (own !== null) {
+        for (const candidate of hrefs) {
+          if (candidate === own) continue;
+          embedHrefs.push(candidate);
+          if (embedHrefs.length >= MAX_EMBED_HREFS) break;
+        }
+      }
+      observation.href = own !== null ? own : href;
+      observation.embedHrefs = embedHrefs;
+      let contextNode;
+      try {
+        contextNode =
+          typeof selectors.socialContext === 'string'
+            ? article.querySelector(selectors.socialContext)
+            : null;
+      } catch (_) {
+        contextNode = null;
+      }
+      const context = textOf(contextNode);
+      observation.socialContext = context.length > 0 ? context : null;
+    }
+
+    observations.push(observation);
   }
 
   return {
@@ -243,6 +331,7 @@ module.exports = {
   DEFAULT_LIMIT,
   MAX_LIMIT,
   MAX_THUMB,
+  MAX_EMBED_HREFS,
   INVALID_ROOT,
   INVALID_SELECTORS,
   INVALID_LIMIT,

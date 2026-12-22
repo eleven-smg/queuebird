@@ -120,6 +120,9 @@ Defects found (with the step number):
 ## Known gaps this check does not cover
 
 - **Unbookmark/unlike during harvest** — not built yet (Stage 1 remainder).
-- **Wrapper → original resolution** — not built in the extension.
+- **Wrapper → original resolution** — built locally 2026-12-22 (DOM-only: exactly
+  one distinct embedded status link in the article wins; zero or several keep
+  the wrapper). The live check on a real quote/repost bookmark is **live
+  pending** (test account suspended) — see `LIVE-CHECK-WRAPPER.md`.
 - **More than 200 new posts in one run** — capped; run again to continue.
 - **The Library cap of 500** — at the cap, a harvest refuses to add more.

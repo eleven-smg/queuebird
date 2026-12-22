@@ -1,13 +1,13 @@
-# Remaining work — audited 2026-12-21
+# Remaining work — audited 2026-12-22
 
 This is the complete list of what is **not finished**, taken from the shipped
-build (`main` with Stage 7, manifest `0.18.2`, 918
+build (`main` with wrapper resolution, DMs local code, manifest `0.18.2`, 945
 tests) and the staged plan in `REBUILD-PLAN.md`. Each item says what is missing,
 the steps to finish it, how it will be proven, and what blocks it.
 
 Status legend: **NOT STARTED**, **PARTIAL**, **CODE DONE / LIVE PENDING**,
 **DONE (local) — LIVE PENDING**.
-Last audit: 2026-12-21.
+Last audit: 2026-12-22.
 
 Priority order is the owner's: Communities → proxy → DM bot, then the rest.
 
@@ -106,7 +106,7 @@ truthful enforcement; proxy credentials are unsupported by design.
 
 Reply **only** to incoming DMs; never send first; identify as automated.
 
-**Done (verified 2026-12-20)**
+**Done (verified 2026-12-20; scan code 2026-12-22)**
 
 - `core/dm-rules.js` (pure): rule model (any / contains / equals; sender any /
   follows-me), `{{sender}}`, `{{time}}`, automated label appended when absent
@@ -115,23 +115,41 @@ Reply **only** to incoming DMs; never send first; identify as automated.
 - `core/dm-reply.js` (pure): newest inbound message per thread only, never
   twice (replied-id log), per-thread cooldown, per-hour cap counted from the
   log, age limit, outbound messages never answered, corrupt log fails closed.
+- `core/dm-scan.js` (33rd core module, 12 tests): strict inbox-thread parser
+  from a pasted scan; junk counted not fatal, no invented timestamps,
+  group/partner fail-closed, dedupe + 500 cap.
+- `core/selectors.js`: an **unprobed** `dm` selector group (never in
+  `REQUIRED`, never blocks other probes); `SELECTOR_VERSION`
+  `2026-12-07.1` → `2026-12-22.1`.
+- `extension/src/content.js`: read-only `DM_SCAN` (only `/messages/<id>`,
+  read-only selectors, date only from `time[datetime]`, id from
+  `data-message-id` / `data-id` / `id`), `DM_REPLY` **fails closed** with
+  `dm-send-not-verified` (the composer has never been live-probed), `DM_STOP`.
 - `extension/dashboard/dm-model.js` + **DM Bot** workspace: rule editor, Up /
   Down / Edit / Enable / Remove, limits (max per hour 1–30, cooldown
   0–10080 min, age 1–720 h), dry run from a pasted scan JSON, replied log
   with Clear, live buttons disabled (`LIVE-CHECK-DM-BOT.md`).
+- Dashboard **Scan open X tab (read-only)** button (`docs/prototype/shell.html`
+  → generated `extension/dashboard/index.html`) with `askDmScan` /
+  `runDMPlanner` / `onDMScanTab` / `dmScanEmptyText` in `extension/dashboard/live.js`.
 - Tests: `tests/dm-rules.test.js` (11), `tests/dm-reply.test.js` (11),
-  `tests/dm-model.test.js` (9), plus a browser smoke test
-  (`browser-smoke/extension.cjs`) run green in the real unpacked extension.
+  `tests/dm-model.test.js` (9), `tests/dm-scan.test.js` (12),
+  `tests/extension-messages.test.js` (3 new DM protocol cases),
+  `tests/selectors.test.js`, plus browser smoke tests in
+  `browser-smoke/extension.cjs`.
 
 **Still open**
 
-1. Content script: scan `x.com/messages`, open a thread, read the newest
-   inbound message, type the template, send, verify; strict pace + stop.
-2. Dashboard live opt-in + confirmation + poll interval (min 5 min), wiring
+1. A browser smoke test that actually **clicks** the Scan open X tab button
+   (the current 14/14 suite proves no regression but does not click it).
+2. **Sending is not built**: open a thread, read the newest inbound message,
+   type the template, send, verify; strict pace + stop. `DM_REPLY` stays
+   fail-closed until the composer is live-probed.
+3. Dashboard live opt-in + confirmation + poll interval (min 5 min), wiring
    the real scanner into the same dry-run planner.
-3. Live check with a second account that can DM in; record evidence or mark
+4. Live check with a second account that can DM in; record evidence or mark
    live pending honestly.
-4. Mobile parity of the DM rules (later, Stage 14).
+5. Mobile parity of the DM rules (later, Stage 14).
 
 **Blocked by:** a second signed-in account for the live DM (or owner test),
 and the live-testing pause after the test account was suspended.
@@ -293,13 +311,42 @@ Cleanup workspace is still preview-only with disabled buttons.
 
 ---
 
-## 9. Wrapper → original resolution — M4 exit — NOT STARTED
+## 9. Wrapper → original resolution — M4 exit — PARTIAL (local done, live pending)
 
-`core/wrapper.js` exists; the adapters do not yet resolve quote/repost wrappers
-to the original status and store provenance.
+**Done (2026-12-22, verified locally — `docs/LIVE-CHECK-WRAPPER.md`)**
 
-**Steps:** call the resolver during harvest, store `originalId`/`wrapperOf`,
-show it in the Library, tests, live check on a quote post.
+- `core/wrapper.js`: `resolveWrapper({ ownId, embedHrefs })` (pure) turns the raw
+  status hrefs inside one harvested article into the original `{ id, author }`.
+  Conservative: exactly one distinct embedded status id that is not the wrapper
+  itself wins; zero or several keep the wrapper. Every href is parsed
+  (`parseStatusHref`), foreign hosts refused, malformed input returns null.
+- `core/harvest.js`: opt-in `wrappers: true` adds `socialContext` and
+  `embedHrefs` (deduped, capped at 8) to each observation and picks the own
+  permalink as the anchor wrapping `<time>`; default off keeps the legacy
+  observation shape.
+- `extension/src/content.js`: harvest pass now sends `wrappers: true` and
+  forwards `embedHrefs` (absolutized) and `socialContext` to the dashboard.
+- `extension/dashboard/library-model.js`: a quote/repost wrapper is stored **as
+  the original post** — `statusId`, `author`, `url` are the original's, so Plan,
+  Post Now, Schedule all, Send available to Plan and the post URL all use the
+  original automatically — with `wrapperOf: { id, author }` kept as display-only
+  provenance. Duplicates are checked against the resolved original, so a wrapper
+  of an already-stored post counts as a duplicate and is not stored twice. A
+  malformed `wrapperOf` degrades to null; older library records still read.
+  Search also matches the wrapper handle/id.
+- Library table: the Author cell shows `via wrapper @handle` (or
+  `via wrapper #id`) for resolved items.
+- Tests: `tests/wrapper.test.js` (+2 `resolveWrapper` tests, 17 total),
+  `tests/harvest.test.js` (+3 `wrappers` tests), `tests/library-model.test.js`
+  (+6 wrapper tests); total **945 tests, 0 failures**; browser smoke
+  **14/14** with a new wrapper test in `browser-smoke/extension.cjs`.
+
+**Remaining:** live check on a real quote/repost bookmark (DOM rule on current
+X markup and the exact `embedHrefs` collected) — **live pending** until a
+replacement test account exists (test account suspended). The syndication
+lookup (`originalFromSyndication`) is still not wired into harvest: resolution
+is DOM-only (one embedded status link), with no network call. Not built:
+fetched syndication fallback when the DOM shows no embedded link.
 
 ---
 
@@ -346,7 +393,7 @@ auto-update URL, live check on Firefox Android / Kiwi.
 
 - Evidence is the only completion mark: test output, live URL/id, or a
   recorded browser observation.
-- `npm run verify` green before every commit (baseline **918**).
+- `npm run verify` green before every commit (baseline **945**).
 - Never print credentials, cookies or tokens.
 - **Test captions must look like normal posts** — plain, boring, plausible
   content for the account, no jokes about automation, bans, bans-adjacent

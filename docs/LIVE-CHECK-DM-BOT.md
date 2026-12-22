@@ -14,12 +14,13 @@ starts a conversation, labels every reply as automated.
 | DM message protocol (`DM_SCAN` / `DM_REPLY` / `DM_STOP`, strict validation) | **VERIFIED (unit)** | `tests/extension-messages.test.js` 3 new cases |
 | `dm` selector group (unprobed, never required, never blocks other probes) | **VERIFIED (unit)** | `tests/selectors.test.js` |
 | **DM Bot** workspace in the built unpacked extension | **VERIFIED** in local headless Chromium (no X contact) | browser smoke test below |
-| Read-only **Scan open X tab** button → content-script `DM_SCAN` → planner | **CODE DONE — browser smoke pending** | content script + dashboard wiring built; the 13/13 smoke suite shows no regression but does not yet click the new button |
+| Read-only **Scan open X tab** button → content-script `DM_SCAN` → planner | **CODE DONE — browser smoke pending** | content script + dashboard wiring built; the 14/14 smoke suite (2026-12-22) shows no regression but does not yet click the new button — a dedicated click test is still on the list |
 | Live scan of `x.com/messages` and sending a reply | **LIVE PENDING — send buttons disabled** | Needs a second account that can DM in; live testing paused while the test account is suspended. `DM_REPLY` fails closed with `dm-send-not-verified`. |
 
-Full suite: **934 tests, 0 failures** (`npm run verify` green, manifest
-`0.18.2`, core bundle 33 modules). Browser smoke suite re-run 2026-12-22:
-**13/13 pass, 0 fail, 0 skipped**.
+Full suite: **945 tests, 0 failures** (`npm run verify` green, manifest
+`0.18.2`, core bundle 33 modules). Browser smoke suite re-run 2026-12-22 after
+wrapper resolution: **14/14 pass, 0 fail, 0 skipped** (the new wrapper test is
+the 14th; the DM test still passes).
 
 ## Built extension check (local Chromium, unpacked `extension/`)
 

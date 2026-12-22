@@ -141,6 +141,7 @@
       var result = core.harvest.collect(document, {
         selectors: set.set.groups.harvest,
         limit: 200,
+        wrappers: true,
       });
       lastArticles = result.stats ? result.stats.articles : 0;
       // Resolve relative hrefs to absolute URLs on the X page so the URL parser accepts them
@@ -151,12 +152,24 @@
         if (typeof href === 'string' && href.charAt(0) === '/') {
           try { href = location.origin + href; } catch (_) { href = null; }
         }
+        var embedHrefs = [];
+        if (typeof observation.embedHrefs !== 'undefined' && observation.embedHrefs !== null && observation.embedHrefs.length) {
+          for (var e = 0; e < observation.embedHrefs.length; e += 1) {
+            var embedHref = observation.embedHrefs[e];
+            if (typeof embedHref === 'string' && embedHref.charAt(0) === '/') {
+              try { embedHref = location.origin + embedHref; } catch (_) { embedHref = null; }
+            }
+            if (typeof embedHref === 'string' && embedHref.length > 0) embedHrefs.push(embedHref);
+          }
+        }
         absoluteObservations.push({
           href: href,
           text: observation.text,
           hasVideo: observation.hasVideo,
           hasPhoto: observation.hasPhoto,
           photoSrc: typeof observation.photoSrc === 'string' ? observation.photoSrc : null,
+          embedHrefs: embedHrefs,
+          socialContext: typeof observation.socialContext === 'string' ? observation.socialContext : null,
         });
       }
 

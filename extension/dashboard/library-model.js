@@ -3,16 +3,18 @@
     module.exports = factory(
       require('../../core/url.js'),
       require('../../core/availability.js'),
-      require('../../core/queue.js')
+      require('../../core/queue.js'),
+      require('../../core/wrapper.js')
     );
   } else {
     root.QueuebirdLibraryModel = factory(
       root.QueuebirdCore.url,
       root.QueuebirdCore.availability,
-      root.QueuebirdCore.queue
+      root.QueuebirdCore.queue,
+      root.QueuebirdCore.wrapper
     );
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (url, availability, queue) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (url, availability, queue, wrapper) {
   'use strict';
 
   /**
@@ -20,13 +22,20 @@
    *
    * Turns the raw observations from `core/harvest.js` into stored library
    * items, and renders the stored library for the Library workspace. URLs are
-   * parsed by `core/url.js`, availability by `core/availability.js` and
-   * duplicates by `core/queue.js`; this module only composes them.
+   * parsed by `core/url.js`, availability by `core/availability.js`, wrappers
+   * resolved by `core/wrapper.js` and duplicates by `core/queue.js`; this
+   * module only composes them.
    *
    * Storage value:
    *   { version: 1, handle, capturedAt, harvest: { found, duplicates,
    *     unresolved }, items: [{ statusId, author, url, text, media,
-   *     availability, used, thumb }] }
+   *     availability, used, thumb, wrapperOf }] }
+   *
+   * A quote or repost wrapper is stored AS the original post it embeds (so
+   * Plan, Post Now and Schedule all automatically link the original), with
+   * `wrapperOf: { id, author }` keeping the wrapper's own identity for
+   * display. `wrapperOf` is optional; a malformed one degrades to absent, and
+   * books written before the field existed still read.
    *
    * No clock, network or randomness: the caller passes `now`. Nothing here
    * writes, posts or follows.
@@ -96,6 +105,7 @@
     let state;
     let used;
     let thumb;
+    let wrapperOf;
     try {
       statusId = value.statusId;
       author = value.author;
@@ -105,6 +115,7 @@
       state = value.availability;
       used = value.used;
       thumb = value.thumb;
+      wrapperOf = value.wrapperOf;
     } catch (_) {
       return null;
     }
@@ -126,6 +137,9 @@
     ) {
       thumb = null;
     }
+    // Wrapper provenance is display-only: a malformed one degrades to absent
+    // the same way, so old books and damaged fields never block a read.
+    wrapperOf = normalizeWrapperOf(wrapperOf);
 
     return {
       statusId,
@@ -136,7 +150,25 @@
       availability: state,
       used,
       thumb,
+      wrapperOf,
     };
+  }
+
+  /** wrapperOf: { id, author } — the wrapper a stored item was resolved from. */
+  function normalizeWrapperOf(value) {
+    if (value === undefined || value === null) return null;
+    if (!isRecord(value)) return null;
+    let id;
+    let author;
+    try {
+      id = value.id;
+      author = value.author;
+    } catch (_) {
+      return null;
+    }
+    if (typeof id !== 'string' || !STATUS_ID.test(id)) return null;
+    if (author !== null && (typeof author !== 'string' || author.length > 15)) return null;
+    return { id, author };
   }
 
   /**
@@ -250,6 +282,61 @@
     return trimmed;
   }
 
+  /** Raw embedded status hrefs from a wrapper-aware observation, or []. */
+  function observationEmbedHrefs(value) {
+    let embedHrefs;
+    try {
+      embedHrefs = value.embedHrefs;
+    } catch (_) {
+      return [];
+    }
+    if (!Array.isArray(embedHrefs)) return [];
+    const clean = [];
+    for (const href of embedHrefs) {
+      if (typeof href !== 'string' || href.length === 0 || href.length > 300) continue;
+      clean.push(href);
+      if (clean.length >= 8) break;
+    }
+    return clean;
+  }
+
+  /**
+   * wrapperOutcome({ parsed, observation }) ->
+   *   { statusId, author, url, wrapperOf }
+   *
+   * A quote or repost is stored as the original post it embeds, so Plan, Post
+   * Now and Schedule all automatically link the original; the wrapper's own
+   * identity is kept as `wrapperOf` provenance for display. A native post (or
+   * an ambiguous embed) keeps its own identity and carries no provenance.
+   */
+  function wrapperOutcome(parsed, observation) {
+    const fallback = { statusId: parsed.id, author: parsed.author, url: parsed.canonical, wrapperOf: null };
+    if (!wrapper || typeof wrapper.resolveWrapper !== 'function') return fallback;
+    const embedHrefs = observationEmbedHrefs(observation);
+    if (embedHrefs.length === 0) return fallback;
+    let resolved;
+    try {
+      resolved = wrapper.resolveWrapper({ ownId: parsed.id, embedHrefs });
+    } catch (_) {
+      return fallback;
+    }
+    if (!resolved || resolved.id === parsed.id) return fallback;
+    const author = resolved.author || parsed.author;
+    let link;
+    try {
+      link = wrapper.statusUrl({ id: resolved.id, author });
+    } catch (_) {
+      return fallback;
+    }
+    if (link === null) return fallback;
+    return {
+      statusId: resolved.id,
+      author,
+      url: link,
+      wrapperOf: { id: parsed.id, author: parsed.author },
+    };
+  }
+
   /**
    * mergeHarvest({ record, observations, handle, now }) ->
    *   { ok, value, added, duplicates, unresolved, truncated, reason }
@@ -320,7 +407,12 @@
         unresolved += 1;
         continue;
       }
-      if (seen.has(parsed.id)) {
+      const media = observationMedia(observation);
+      const text = observationText(observation);
+      const outcome = wrapperOutcome(parsed, observation);
+      // Duplicate check is on the resolved original, so a quote wrapper whose
+      // original is already stored is skipped instead of stored twice.
+      if (seen.has(outcome.statusId)) {
         duplicates += 1;
         continue;
       }
@@ -328,27 +420,25 @@
         truncated = true;
         break;
       }
-
-      const media = observationMedia(observation);
-      const text = observationText(observation);
       const verdict = availability.classify({
         media: media !== null,
         text,
         provider: 'dom',
-        statusId: parsed.id,
+        statusId: outcome.statusId,
       });
 
       items.push({
-        statusId: parsed.id,
-        author: parsed.author,
-        url: parsed.canonical,
+        statusId: outcome.statusId,
+        author: outcome.author,
+        url: outcome.url,
         text,
         media,
         availability: verdict.state,
         used: false,
         thumb: observationThumb(observation),
+        wrapperOf: outcome.wrapperOf,
       });
-      seen.add(parsed.id);
+      seen.add(outcome.statusId);
       added += 1;
     }
 
@@ -541,6 +631,8 @@
         const haystack = [
           clean.statusId,
           clean.author === null ? '' : clean.author,
+          clean.wrapperOf === null ? '' : clean.wrapperOf.id,
+          clean.wrapperOf === null || clean.wrapperOf.author === null ? '' : clean.wrapperOf.author,
           clean.text,
         ]
           .join(' ')

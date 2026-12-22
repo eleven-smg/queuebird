@@ -209,6 +209,31 @@ function statusUrl(input) {
   return base;
 }
 
+/**
+ * resolveWrapper({ ownId, embedHrefs }) -> { id, author } | null
+ *
+ * Turns the raw hrefs harvest collected inside one article into the resolved
+ * original, using `pickOriginal`'s conservative rule: exactly one distinct
+ * embedded status id that is not the post's own wins; zero or several keep
+ * the wrapper. Every href is parsed here, so the caller can hand raw DOM
+ * strings straight through. Hostile input never throws.
+ */
+function resolveWrapper(input) {
+  if (!isRecord(input)) return null;
+  const ownId = normalizeId(input.ownId);
+  const embedHrefs = input.embedHrefs;
+  if (ownId === null || !Array.isArray(embedHrefs)) return null;
+
+  const candidates = [];
+  for (const href of embedHrefs) {
+    const parsed = parseStatusHref(href);
+    if (parsed === null) continue;
+    candidates.push({ id: parsed.id, author: parsed.author, trusted: false });
+  }
+  if (candidates.length === 0) return null;
+  return pickOriginal({ ownId, candidates });
+}
+
 module.exports = {
   syndicationToken,
   syndicationUrl,
@@ -216,5 +241,6 @@ module.exports = {
   pickOriginal,
   originalFromSyndication,
   statusUrl,
+  resolveWrapper,
   MAX_ID_LENGTH,
 };

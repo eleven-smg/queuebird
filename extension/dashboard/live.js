@@ -1259,6 +1259,17 @@
       var row = document.createElement('tr');
       var author = document.createElement('td');
       author.textContent = item.author ? '@' + item.author : 'unknown';
+      if (item.wrapperOf) {
+        // Display-only provenance: the stored item is the original post; this
+        // says which quote/repost wrapper it was saved through.
+        var via = document.createElement('span');
+        via.className = 'note';
+        via.setAttribute('data-library-wrapper-of', item.wrapperOf.id);
+        via.textContent =
+          ' · via wrapper ' +
+          (item.wrapperOf.author ? '@' + item.wrapperOf.author : '#' + item.wrapperOf.id);
+        author.appendChild(via);
+      }
       row.appendChild(author);
 
       var post = document.createElement('td');

@@ -2106,3 +2106,111 @@ test('the Analytics workspace builds a report from a pasted scan, applies a thre
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('a quote wrapper is stored and shown as the original post with its wrapper provenance', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-wrapper-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const book = {
+      profiles: {
+        alice: {
+          handle: 'alice',
+          displayName: 'Alice',
+          timezone: 'UTC',
+          createdAt: null,
+          warmupStage: 1,
+          limits: { posts: 6, replies: 0, follows: 0 },
+          status: 'active',
+        },
+      },
+      order: ['alice'],
+      selected: 'alice',
+    };
+    await worker.evaluate(async (value) => {
+      await chrome.storage.local.set({ 'qb:profiles': { value, revision: 1 } });
+    }, book);
+
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // The built dashboard's vendor core resolves the wrapper end to end.
+    const merged = await page.evaluate(() =>
+      QueuebirdLibraryModel.mergeHarvest({
+        record: null,
+        observations: [
+          {
+            href: 'https://x.com/alice/status/100',
+            text: 'quoted clip',
+            hasVideo: true,
+            hasPhoto: false,
+            photoSrc: null,
+            embedHrefs: ['https://x.com/creator/status/200'],
+            socialContext: 'From creator',
+          },
+        ],
+        handle: 'alice',
+        now: Date.UTC(2026, 11, 22, 9, 0, 0),
+      })
+    );
+    assert.equal(merged.ok, true);
+    assert.equal(merged.added, 1);
+    assert.equal(merged.value.items[0].statusId, '200');
+    assert.equal(merged.value.items[0].author, 'creator');
+    assert.equal(merged.value.items[0].url, 'https://x.com/creator/status/200');
+    assert.deepEqual(merged.value.items[0].wrapperOf, { id: '100', author: 'alice' });
+
+    // Seed that library, reload, and check the row shows the original plus provenance.
+    await worker.evaluate(async (library) => {
+      await chrome.storage.local.set({ 'qb:library:alice': { value: library, revision: 1 } });
+    }, merged.value);
+    await page.reload();
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.locator('a[href="#library"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-library-rows] tr').length === 1,
+      undefined,
+      { timeout: 10000 }
+    );
+    const rowText = await page.textContent('[data-library-rows]');
+    assert.match(rowText, /@creator/);
+    assert.match(rowText, /via wrapper @alice/);
+    assert.equal(await page.locator('[data-library-wrapper-of="100"]').count(), 1);
+    assert.equal(await page.locator('[data-library-toggle-used="200"]').count(), 1);
+
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
