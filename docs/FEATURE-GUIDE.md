@@ -1247,6 +1247,32 @@ inbound message per thread; never the same message twice (checked against the
 replied log); per-thread cooldown; per-hour cap; messages older than the age
 limit ignored; first enabled matching rule wins.
 
+### 9.3b Scan an open tab — **CODE DONE 2026-12-22; browser smoke pending**
+
+Instead of pasting JSON, open a conversation on `x.com/messages/<id>` and click
+**Scan open X tab (read-only)** in the Dry run card. Queuebird reads that open
+thread and feeds the same planner; nothing is sent or saved.
+
+**How it works:** the content script reads the conversation with the `dm`
+selector group, and a pure parser (`core/dm-scan.js`) keeps only messages it
+can honestly consume. It fails closed everywhere:
+
+- only an open conversation page is scanned (the inbox list is refused);
+- group chats and threads without a proven partner handle are skipped;
+- a message needs an id, text, an **absolute** time (from `<time datetime>`,
+  never a relative "2m") and a proven direction — anything missing is counted
+  and reported, never guessed;
+- at most 500 messages are kept; duplicates collapse.
+
+**Honest limits:** the `dm` selectors are **unprobed** — the DM page has never
+been live-probed (the test account is suspended), so they are best-known
+placeholders. If they do not match the real page, the scan says so
+(`dm-conversation-missing`) instead of acting. **Sending stays off**: the Live
+inbox buttons are disabled and `DM_REPLY` is refused with
+`dm-send-not-verified` until a live check verifies the composer. A dedicated
+browser smoke test for this button is still pending. See
+`LIVE-CHECK-DM-BOT.md`.
+
 ### 9.4 Replied log — **LOCAL, VERIFIED 2026-12-20**
 
 Every live reply would be recorded here by message id, newest first, so it is
