@@ -348,7 +348,7 @@
               <button class="button button-secondary" type="button" data-source-add-button>Add account</button>
             </div>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap" role="region" aria-label="Saved accounts">
             <table class="data-table">
               <caption>Saved accounts</caption>
               <thead>
@@ -1269,6 +1269,7 @@
         <details class="advanced">
           <summary>About this build</summary>
           <p class="note">The extension is unpacked. Dry-run is the default; live scheduling is a separate, per-run opt-in on the Publish workspace. The activity log and backup stay in this browser profile.</p>
+<p class="note">The Tampermonkey userscript (`src/x-bulk-scheduler.user.js`) is the legacy build. New features (sessions, General Queue, cleanup, captions, photos, communities, DM bot) are extension-only. The userscript remains functional for basic harvest and schedule, but the modern extension provides the full feature set.</p>
         </details>
       </section>
     </main>

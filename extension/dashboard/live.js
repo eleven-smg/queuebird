@@ -105,6 +105,26 @@
     if (node) node.textContent = value;
   }
 
+  // The extension manifest version, readable in the dashboard page itself so
+  // the Settings workspace can always show the true build version even before
+  // the worker answers a ping. Falls back to '-' when chrome is unavailable
+  // (non-extension contexts such as unit tests).
+  function manifestVersion() {
+    try {
+      if (
+        typeof chrome !== 'undefined' &&
+        chrome.runtime &&
+        typeof chrome.runtime.getManifest === 'function'
+      ) {
+        var version = chrome.runtime.getManifest().version;
+        return typeof version === 'string' && version ? version : '-';
+      }
+    } catch (error) {
+      void error;
+    }
+    return '-';
+  }
+
   function setNote(text) {
     var node = document.getElementById('profile-note');
     if (node) node.textContent = text;
@@ -4394,7 +4414,12 @@
       accounts: accountsState,
     });
 
-    setText('[data-settings="version"]', state.version);
+    setText(
+      '[data-settings="version"]',
+      state.version !== '-' && state.version !== 'unknown'
+        ? state.version
+        : manifestVersion()
+    );
     setText('[data-settings="channel"]', state.channel);
     setText('[data-settings="keys"]', String(state.keys));
     setText('[data-settings="dry-run"]', state.dryRun);
@@ -6711,6 +6736,18 @@
     if (apply) apply.addEventListener('click', onAnalyticsApply);
     var csvButton = document.querySelector('[data-analytics-csv]');
     if (csvButton) csvButton.addEventListener('click', onAnalyticsCsv);
+  }
+
+  function manifestVersion() {
+    // Try to get version from the manifest, fall back to 'unknown'
+    var version = 'unknown';
+    try {
+      var manifest = chrome.runtime.getManifest();
+      if (manifest && manifest.version) {
+        version = manifest.version;
+      }
+    } catch (_) {}
+    return version;
   }
 
   function bindAccounts() {

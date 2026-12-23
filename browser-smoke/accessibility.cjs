@@ -34,7 +34,18 @@ const skip = chromium === null
 
 const root = path.resolve(__dirname, '..');
 const dashboard = path.join(root, 'extension', 'dashboard', 'index.html');
-const hrefs = ['#accounts', '#sources', '#library', '#plan', '#publish', '#cleanup', '#settings'];
+const hrefs = [
+  '#accounts',
+  '#sources',
+  '#library',
+  '#plan',
+  '#publish',
+  '#communities',
+  '#dm',
+  '#analytics',
+  '#cleanup',
+  '#settings',
+];
 
 async function openDashboard(browser, width) {
   const context = await browser.newContext({ viewport: { width, height: 900 } });
@@ -55,22 +66,42 @@ test('axe-core finds no critical or serious WCAG A/AA violations', { skip: skip 
       const { context, page } = await openDashboard(browser, width);
       try {
         await page.addScriptTag({ path: axePath });
-        const violations = await page.evaluate(async () => {
-          const result = await window.axe.run(document, {
-            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
-          });
-          return result.violations.map((violation) => ({
-            id: violation.id,
-            impact: violation.impact,
-            help: violation.help,
-            nodes: violation.nodes.map((node) => node.target.join(' ')),
-          }));
-        });
 
-        const blocking = violations.filter(
-          (violation) => violation.impact === 'critical' || violation.impact === 'serious'
+        // Every workspace is audited while it is the visible one, so a hidden
+        // panel cannot hide a violation from the audit.
+        const targets = [{ label: 'landing', selector: null }].concat(
+          hrefs.map((href) => ({ label: href, selector: href }))
         );
-        assert.deepEqual(blocking, [], `${width}px: ${JSON.stringify(blocking)}`);
+        for (const target of targets) {
+          if (target.selector) {
+            await page.locator(`[data-workspace-link][href="${target.selector}"]`).click();
+            await page.waitForFunction(
+              (href) => document.querySelector(href).classList.contains('is-active'),
+              target.selector,
+              { timeout: 10000 }
+            );
+          }
+          const violations = await page.evaluate(async () => {
+            const result = await window.axe.run(document, {
+              runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
+            });
+            return result.violations.map((violation) => ({
+              id: violation.id,
+              impact: violation.impact,
+              help: violation.help,
+              nodes: violation.nodes.map((node) => node.target.join(' ')),
+            }));
+          });
+
+          const blocking = violations.filter(
+            (violation) => violation.impact === 'critical' || violation.impact === 'serious'
+          );
+          assert.deepEqual(
+            blocking,
+            [],
+            `${width}px ${target.label}: ${JSON.stringify(blocking)}`
+          );
+        }
       } finally {
         await context.close();
       }
@@ -105,7 +136,7 @@ test('the layout holds at 360 px and 1440 px without horizontal overflow', { ski
   }
 });
 
-test('the rail reaches all seven workspaces without scrolling the page', { skip }, async () => {
+test('the rail reaches all ten workspaces without scrolling the page', { skip }, async () => {
   const browser = await chromium.launch({ headless: true });
   try {
     for (const width of [360, 1440]) {
@@ -141,7 +172,7 @@ test('keyboard-only navigation reaches every workspace and does not trap focus',
   try {
     const seen = [];
     await page.locator('body').click({ position: { x: 1, y: 1 } });
-    for (let i = 0; i < 40; i += 1) {
+    for (let i = 0; i < 80; i += 1) {
       await page.keyboard.press('Tab');
       const focused = await page.evaluate(() => {
         const active = document.activeElement;
