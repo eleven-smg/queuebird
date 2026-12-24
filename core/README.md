@@ -528,7 +528,25 @@ buildPublishPreview({ text, link, at, handle, timezone, dryRun }) -> { ok, previ
 - Every function returns a new value and never mutates its input; hostile getters
   and malformed input fail closed.
 
-## Bundle
+## `core/migrations.js` - rebuild M7
+
+```js
+migrateRecord(key, value) -> { ok, value, migrated, family, from, to, reason }
+```
+
+- Read-time upgrades for the six profile-scoped record families:
+  `captions::<handle>`, `photos:<handle>`, `library:<handle>`,
+  `communities:<handle>`, `dm:<handle>` and `analytics:<handle>`.
+- A current `version: 1` record is returned unchanged. An unversioned legacy
+  record is upgraded by filling only its missing containers/defaults; item
+  contents are still validated by the owning model, and no provenance such as
+  `wrapperOf` is ever invented.
+- A known family with a wrong explicit version, a non-plain object, or a
+  missing/invalid required container fails closed (`ok: false`) and writes
+  nothing. Unknown keys pass through untouched.
+- `extension/src/router.js` calls this on READ. When a migration succeeds it
+  writes the upgraded value back with the revision it just read (best-effort
+  compare-and-swap), so the first read performs the in-place migration.
 
 ## `core/harvest.js` - issue #93
 

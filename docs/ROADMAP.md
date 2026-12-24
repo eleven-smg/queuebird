@@ -62,23 +62,23 @@ panel, never a native `prompt()`.
 
 Each phase ends with a tagged release candidate and a green CI run.
 
-### Status board (audited 2026-12-21)
+### Status board (audited 2026-12-24)
 
-Evidence is the only mark. `npm run verify` (check + 918 tests + build:check)
-is green on `main` with Stage 7 (2026-12-21). The detailed remaining list
+Evidence is the only mark. `npm run verify` (check + 978 tests + build:check)
+is green on `main` with release hardening local (2026-12-24). The detailed remaining list
 is in [`REMAINING-WORK.md`](REMAINING-WORK.md); progress notes are in
 [`PROGRESS-2026-12-20.md`](PROGRESS-2026-12-20.md).
 
 | # | Phase | Status | Evidence / gap |
 |---|---|---|---|
 | M0 | Foundation | **DONE** | CI required on `main`; `npm test` green; backlog mapped |
-| M1 | Core engine | **DONE** | 33 pure `core/` modules, unit-tested, zero DOM globals |
+| M1 | Core engine | **DONE** | 34 pure `core/` modules, unit-tested, zero DOM globals |
 | M2 | Accounts & warm-up | **DONE** | identity guard + `core/ratelimit` caps tested |
 | M3 | Dashboard | **DONE** | ten workspaces, no `prompt()` |
 | M4 | Sources & Library | **PARTIAL** | harvest + resume + saved-account walk + harvest cleanup boxes verified live (`LIVE-CHECK-HARVEST-RESULT.md`, `LIVE-CHECK-WALK.md`, `LIVE-CHECK-HARVEST-CLEANUP.md`); **parked photo pool + Mix Pics built locally and smoke-verified 2026-12-21** (`LIVE-CHECK-PHOTO-POOL.md`, live pending); **wrapper→original resolution built locally 2026-12-22** (`LIVE-CHECK-WRAPPER.md`, live pending) |
 | M5 | Plan & Publish | **MOSTLY DONE** | Schedule live proven on X 2026-12-04; **Post Now verified live 2026-12-18** (`LIVE-CHECK-POSTNOW-RESULT.md`); **Schedule all batch handoff built + verified live 2026-12-18** (`LIVE-CHECK-SCHEDULE-ALL.md`) |
 | M6 | Cleanup & Insights | **PARTIAL** | unlike/unbookmark **during harvest** built + verified live 2026-12-18; like/save from the open page verified live 2026-12-07; Cleanup workspace still preview-only; Analytics local workspace built + verified 2026-12-20 (pasted scan, best posts, heatmap, CSV), profile fetch live pending |
-| M7 | Release hardening | **PARTIAL** | packaging + preview channel CI green; auto-update, migration, legacy deprecation not built |
+| M7 | Release hardening | **DONE (local)** | version readout + manifest fallback, read-time storage migration for six profile-key families, a11y 5/5 across all workspaces at 360/1440, legacy build notice, stable/preview docs + checks, clean-clone verify recorded (`LIVE-CHECK-RELEASE-HARDENING.md`); actual Tampermonkey update prompt live pending |
 
 Remaining staged features (from `REMAINING-WORK.md`):
 

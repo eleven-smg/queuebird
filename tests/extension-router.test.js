@@ -212,3 +212,49 @@ test('a throwing adapter status is treated as not hydrated', () => {
     reason: 'not-hydrated',
   });
 });
+
+test('read upgrades a legacy record in place and reports the new revision', () => {
+  const { router, store, adapter } = buildRouter();
+  store.write('captions::alice', { pool: [{ text: 'plain caption', weight: 2 }] });
+  assert.equal(adapter.records.get('captions::alice').revision, 1);
+
+  const first = router.handle({ type: TYPES.READ, key: 'captions::alice' });
+  assert.equal(first.ok, true);
+  assert.equal(first.migrated, true);
+  assert.equal(first.revision, 2);
+  assert.deepEqual(first.value, {
+    version: 1,
+    pool: [{ text: 'plain caption', weight: 2 }],
+    ownMedia: [],
+  });
+  assert.equal(adapter.records.get('captions::alice').revision, 2);
+  assert.equal(adapter.records.get('captions::alice').value.version, 1);
+
+  const second = router.handle({ type: TYPES.READ, key: 'captions::alice' });
+  assert.equal(second.migrated, undefined);
+  assert.equal(second.revision, 2);
+});
+
+test('read leaves current and corrupt legacy records alone', () => {
+  const { router, store } = buildRouter();
+  const currentRecord = {
+    version: 1,
+    handle: 'alice',
+    capturedAt: null,
+    harvest: { found: 0, duplicates: 0, unresolved: 0 },
+    items: [],
+  };
+  store.write('library:alice', currentRecord);
+  const current = router.handle({ type: TYPES.READ, key: 'library:alice' });
+  assert.equal(current.ok, true);
+  assert.equal(current.migrated, undefined);
+  assert.equal(current.revision, 1);
+  assert.deepEqual(current.value, currentRecord);
+
+  store.write('captions::alice', { pool: 'not-an-array' });
+  const corrupt = router.handle({ type: TYPES.READ, key: 'captions::alice' });
+  assert.equal(corrupt.ok, true, 'read still reports the stored record');
+  assert.equal(corrupt.migrated, undefined);
+  assert.deepEqual(corrupt.value, { pool: 'not-an-array' });
+  assert.equal(corrupt.revision, 1);
+});

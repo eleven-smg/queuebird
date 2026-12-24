@@ -53,6 +53,16 @@
     if (record === undefined || record === null) {
       return { ok: true, state: communities.emptyState(handle), reason: 'empty' };
     }
+    if (!isRecord(record)) return { ok: false, state: null, reason: CORRUPT };
+    let version;
+    try {
+      version = record.version;
+    } catch (_) {
+      return { ok: false, state: null, reason: CORRUPT };
+    }
+    if (version !== undefined && version !== 1) {
+      return { ok: false, state: null, reason: CORRUPT };
+    }
     const parsed = communities.parseState(record);
     if (!parsed.ok) return { ok: false, state: null, reason: CORRUPT };
     return { ok: true, state: parsed.state, reason: 'ok' };

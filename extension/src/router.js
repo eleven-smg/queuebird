@@ -1,10 +1,16 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./messages.js'));
+    module.exports = factory(
+      require('./messages.js'),
+      require('../../core/migrations.js')
+    );
   } else {
-    root.QueuebirdRouter = factory(root.QueuebirdMessages);
+    root.QueuebirdRouter = factory(
+      root.QueuebirdMessages,
+      root.QueuebirdCore && root.QueuebirdCore.migrations
+    );
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (messages) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (messages, migrations) {
   'use strict';
 
   /**
@@ -104,12 +110,40 @@
 
       if (request.type === messages.TYPES.READ) {
         const result = store.read(request.key);
-        return {
-          ok: result.ok === true,
+        if (result.ok !== true) {
+          return {
+            ok: false,
+            value: result.value,
+            revision: result.revision,
+            reason: result.reason,
+          };
+        }
+        const response = {
+          ok: true,
           value: result.value,
           revision: result.revision,
           reason: result.reason,
         };
+        // Upgrade a legacy record shape on read. The upgraded value is
+        // written back at the revision just read; a concurrent writer wins
+        // and this read still returns the upgraded value.
+        if (migrations && typeof migrations.migrateRecord === 'function') {
+          const upgrade = migrations.migrateRecord(request.key, result.value);
+          if (upgrade && upgrade.ok === true && upgrade.migrated === true) {
+            response.value = upgrade.value;
+            response.migrated = true;
+            try {
+              const saved = store.write(request.key, upgrade.value, {
+                expectedRevision: result.revision,
+              });
+              if (saved && saved.ok === true) response.revision = saved.revision;
+            } catch (_) {
+              // The read still returns the migrated value; the next write
+              // stores the current shape.
+            }
+          }
+        }
+        return response;
       }
 
       if (request.type === messages.TYPES.WRITE) {

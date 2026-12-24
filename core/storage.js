@@ -26,7 +26,6 @@ const INVALID_OPTIONS = 'invalid-options';
 const INVALID_EXPECTED_REVISION = 'invalid-expected-revision';
 const INVALID_LEGACY = 'invalid-legacy';
 const ADAPTER_ERROR = 'adapter-error';
-const VERSION = 1;
 
 function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -183,9 +182,8 @@ function createStore(adapter) {
     }
 
     const revision = current + 1;
-    const envelope = { value, revision };
     try {
-      adapter.set(key, envelope);
+      adapter.set(key, { value, revision });
     } catch (_) {
       return { ok: false, revision: current, reason: ADAPTER_ERROR };
     }
@@ -279,88 +277,6 @@ function createStore(adapter) {
 
       if (read(key).ok) {
         skipped.push({ key, reason: 'existing' });
-        continue;
-      }
-
-      // If the legacy record has no version, it needs upgrading.
-      const legacyVersion = value && value.version !== undefined ? value.version : 0;
-
-      if (legacyVersion < VERSION) {
-        // Apply per-key migration based on key name.
-        // Inline migration: upgrade the value shape and promote to version 1.
-        let upgraded = value;
-        const lower = (key || '').toLowerCase();
-        if (lower === 'communities' || lower.startsWith('communities:')) {
-          if (upgraded && typeof upgraded === 'object' && upgraded.version === undefined) {
-            upgraded = {
-              version: 1,
-              handle: upgraded.handle || '',
-              collections: upgraded.collections !== undefined ? upgraded.collections : [],
-              sessions: upgraded.sessions !== undefined ? upgraded.sessions : {},
-            };
-          }
-        } else if (lower === 'dm' || lower.startsWith('dm:')) {
-          if (upgraded && typeof upgraded === 'object' && upgraded.version === undefined) {
-            upgraded = {
-              version: 1,
-              handle: upgraded.handle || '',
-              rules: upgraded.rules !== undefined ? upgraded.rules : [],
-              settings: upgraded.settings ||
-                { maxPerHour: 20, cooldownMin: 30, maxAgeHours: 24 },
-              log: upgraded.log || { version: 1, entries: [] },
-            };
-          }
-        } else if (lower === 'analytics' || lower.startsWith('analytics:')) {
-          if (upgraded && typeof upgraded === 'object' && upgraded.version === undefined) {
-            upgraded = {
-              version: 1,
-              handle: upgraded.handle || '',
-              threshold: upgraded.threshold !== undefined ? upgraded.threshold : 5000,
-              savedAt: upgraded.savedAt,
-              posts: upgraded.posts !== undefined ? upgraded.posts : [],
-            };
-          }
-        } else if (lower === 'captions' || lower.startsWith('captions:')) {
-          if (upgraded && typeof upgraded === 'object' && upgraded.version === undefined) {
-            upgraded = {
-              version: 1,
-              pool: upgraded.pool !== undefined ? upgraded.pool : [],
-              ownMedia: upgraded.ownMedia !== undefined ? upgraded.ownMedia : [],
-            };
-          }
-        } else if (lower === 'photos' || lower.startsWith('photos:')) {
-          if (upgraded && typeof upgraded === 'object' && upgraded.version === undefined) {
-            upgraded = {
-              version: 1,
-              photos: upgraded.photos !== undefined ? upgraded.photos : [],
-              ratio: upgraded.ratio !== undefined ? upgraded.ratio : 1,
-              cursor: upgraded.cursor !== undefined ? upgraded.cursor : 0,
-            };
-          }
-        } else if (lower === 'library' || lower.startsWith('library:')) {
-          if (upgraded && typeof upgraded === 'object') {
-            if (Array.isArray(upgraded.items)) {
-              upgraded = {
-                ...upgraded,
-                items: upgraded.items.map(function (item) {
-                  if (item && typeof item === 'object' && item.wrapperOf === undefined) {
-                    if (item.statusId && typeof item.author === 'string') {
-                      return { ...item, wrapperOf: item.statusId };
-                    }
-                  }
-                  return item;
-                }),
-              };
-            }
-          }
-        }
-        // Write the upgraded record with expectedRevision 0 (creates new key).
-        const result = write(key, upgraded, { expectedRevision: 0 });
-        if (result.ok) {
-          migrated.push(key);
-        } else {
-          skipped.push({ key, reason: result.reason });
-        }
         continue;
       }
 

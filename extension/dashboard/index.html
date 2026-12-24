@@ -123,7 +123,7 @@
 
         <details class="advanced" data-guardrails>
           <summary>Guardrails</summary>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table" aria-label="Rate-limit policy">
               <thead>
                 <tr>
@@ -349,7 +349,7 @@
               <button class="button button-secondary" type="button" data-source-add-button>Add account</button>
             </div>
           </div>
-          <div class="table-wrap" role="region" aria-label="Saved accounts">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <caption>Saved accounts</caption>
               <thead>
@@ -433,7 +433,7 @@
           </label>
         </div>
 
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0">
           <table class="data-table">
             <caption>Collected posts</caption>
             <thead>
@@ -476,7 +476,7 @@
             <button class="button button-secondary" type="button" data-photos-clear>Clear parked photos</button>
           </div>
           <p class="action-note" id="photos-note" role="status"></p>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <caption>Parked photo posts</caption>
               <thead>
@@ -547,7 +547,7 @@
             <li><span>Skipped</span><strong data-plan="skipped">-</strong></li>
             <li><span>Conflicts</span><strong data-plan="conflicts">-</strong></li>
           </ul>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <caption>Preview slots</caption>
               <thead>
@@ -781,7 +781,7 @@
           <div class="button-row">
             <button class="button button-secondary" type="button" data-community-add>Add community</button>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <caption>Saved communities</caption>
               <thead>
@@ -834,7 +834,7 @@
               <input type="number" data-community-per value="3" min="1" max="10" step="1">
             </label>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <caption>Community plan rows</caption>
               <thead>
@@ -924,7 +924,7 @@
           <div class="button-row">
             <button class="button button-secondary" type="button" data-dm-rule-cancel hidden>Cancel edit</button>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <caption>Saved rules, checked top to bottom</caption>
               <thead>
@@ -982,7 +982,7 @@
             <button class="button button-secondary" type="button" data-dm-dryrun>Run dry run</button>
             <button class="button button-secondary" type="button" data-dm-scan-tab>Scan open X tab (read-only)</button>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <caption>Replies a dry run would send</caption>
               <thead>
@@ -1019,7 +1019,7 @@
             <span class="badge badge-unknown" data-dm-log-badge>empty</span>
           </div>
           <p class="action-note">Every live reply is recorded here by message id so it is never answered twice. Dry runs never write here.</p>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <caption>Replies recorded for this profile</caption>
               <thead>
@@ -1089,7 +1089,7 @@
             <h3 id="analytics-best-heading">Best posts</h3>
             <span class="badge badge-unknown" data-analytics-best-badge>not run</span>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <caption>Posts with at least the threshold likes, highest engagement first</caption>
               <thead>
@@ -1116,13 +1116,13 @@
             <span class="badge badge-unknown" data-analytics-zone>UTC</span>
           </div>
           <p class="action-note">Average engagement per post by day and hour in the profile's timezone. Darker cells have a higher average; a cell with no posts is blank. Hover a cell for its numbers.</p>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table" aria-label="Engagement by day and hour">
               <thead data-analytics-heatmap-head></thead>
               <tbody data-analytics-heatmap></tbody>
             </table>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <caption>Top time slots by average engagement</caption>
               <thead>
@@ -1270,7 +1270,7 @@
         <details class="advanced">
           <summary>About this build</summary>
           <p class="note">The extension is unpacked. Dry-run is the default; live scheduling is a separate, per-run opt-in on the Publish workspace. The activity log and backup stay in this browser profile.</p>
-<p class="note">The Tampermonkey userscript (`src/x-bulk-scheduler.user.js`) is the legacy build. New features (sessions, General Queue, cleanup, captions, photos, communities, DM bot) are extension-only. The userscript remains functional for basic harvest and schedule, but the modern extension provides the full feature set.</p>
+          <p class="note" data-legacy-notice><strong>Legacy build notice:</strong> the Tampermonkey userscript (src/x-bulk-scheduler.user.js) is the legacy build. The newer tools — sessions, Schedule all, Post Now, caption extras, photo pool, the Communities planner, DM Bot and Analytics — are extension-only. The userscript still builds for basic harvest and publishing and is not removed.</p>
         </details>
       </section>
     </main>

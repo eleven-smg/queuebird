@@ -1,6 +1,6 @@
 # Queuebird feature guide
 
-**Applies to:** extension `v0.18.2` · updated 2026-12-23
+**Applies to:** extension `v0.18.2` · updated 2026-12-24
 **Written for:** the owner, with no coding knowledge assumed.
 
 This guide covers **every control in the extension dashboard**: what it is, what
@@ -1627,7 +1627,12 @@ report.
 **What it is:** six readouts: **Version**, **Channel**, **Storage keys**,
 **Dry run**, **Active profile**, **Timezone**.
 
-**What it does:** reports state. **Dry run** reads `on (locked)`.
+**What it does:** reports state. **Dry run** reads `on (locked)`. **Version** reads
+the version the worker reports from the installed manifest (`0.18.2` in this
+build); if the worker has not answered yet, the dashboard itself falls back to
+`chrome.runtime.getManifest().version`, so the row shows the real build version
+rather than `unknown` (`-` only when the page is opened outside the extension).
+The built-extension smoke test asserts the row equals the manifest version.
 
 **How to use it:** read it before reporting a problem.
 
@@ -1669,12 +1674,44 @@ paste a backup and click **Restore backup**.
 
 **What it does:** confirms the extension is unpacked, dry-run is the default,
 live scheduling is a per-run opt-in, and the log and backup stay in this browser
-profile.
+profile. It also carries the **legacy build notice**: the Tampermonkey userscript
+(`src/x-bulk-scheduler.user.js`) is the legacy build; sessions, Schedule all,
+Post Now, caption extras, photo pool, the Communities planner, DM Bot and
+Analytics are extension-only. The userscript still builds for basic harvest and
+publishing and is not removed.
 
-**How to use it:** read it when you are unsure whether something is live.
+**How to use it:** read it when you are unsure whether something is live or
+which build has the newer tools.
 
 **If you skip it:** you may expect the full product instead of the partial
-rebuild.
+rebuild, or look for the new tools in the legacy userscript.
+
+### 12.6 Stored-record upgrades — **LOCAL, VERIFIED 2026-12-24**
+
+**What it is:** a small read-time upgrade for older stored records that do not
+carry a `version` field yet.
+
+**What it does:** when the extension reads one of the six profile-scoped record
+families — caption pool (`captions::<handle>`), parked photos (`photos:<handle>`),
+Library (`library:<handle>`), Communities (`communities:<handle>`), DM Bot
+(`dm:<handle>`) or Analytics (`analytics:<handle>`) — an unversioned legacy
+record is filled out to `version: 1`, with only its missing containers/defaults
+added (for example `ownMedia: []` or an empty harvest counter). Current
+`version: 1` records are left untouched. A non-plain record, a wrong explicit
+version or an invalid required container fails the upgrade check and is not
+rewritten; unknown keys are never touched. `wrapperOf` provenance is never
+invented for old Library items.
+
+The upgraded value is written back with the revision that was read
+(best-effort). If another tab wrote first, the read still returns the upgraded
+value and the next save uses the current revision. This is covered by
+`tests/migrations.test.js` and `tests/extension-router.test.js`.
+
+**How to use it:** automatic on read; there is no button. Existing library,
+photo, caption, community, DM and analytics data keep working after upgrade.
+
+**If you skip it:** nothing to do; older unversioned records in those six keys
+would not normalise until read.
 
 ---
 
@@ -1704,6 +1741,7 @@ rebuild.
 | Communities live posting | — | Disabled until verified (X refuses join for the test account) |
 | Cleanup preview | Yes | No |
 | Cleanup execution | — | Disabled (the real one is in Sources, during harvest) |
+| Read-time legacy record upgrades (captions, photos, library, communities, DM, analytics) | Yes — on read, write-back at the revision read | No |
 | Diagnostics, backup, restore | Yes | No |
 
 The extension asks for `storage` plus host access to `x.com` and `twitter.com`.

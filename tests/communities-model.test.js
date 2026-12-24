@@ -88,3 +88,8 @@ test('all twelve sessions mapped has no next session', () => {
   for (let n = 1; n <= 12; n += 1) sessions[String(n)] = 'Tech';
   assert.equal(model.nextSession({ collections: [], sessions }), null);
 });
+
+test('readState refuses an explicit version other than 1', () => {
+  assert.equal(model.readState({ version: 2, collections: [] }, 'me').reason, model.CORRUPT);
+  assert.equal(model.readState({ version: 1, collections: [] }, 'me').ok, true);
+});

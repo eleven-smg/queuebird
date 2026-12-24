@@ -1131,6 +1131,9 @@ test('the Settings workspace shows live facts and downloads value-free diagnosti
       { timeout: 10000 }
     );
     assert.equal(await page.textContent('[data-settings="channel"]'), 'unpacked extension');
+    const legacyNotice = await page.locator('[data-legacy-notice]').textContent();
+    assert.match(legacyNotice, /Legacy build notice:/);
+    assert.match(legacyNotice, /extension-only/);
     assert.equal(await page.textContent('[data-settings="dry-run"]'), 'on (locked)');
     assert.equal(await page.textContent('[data-settings="profile"]'), '@alice');
     assert.equal(await page.textContent('[data-settings="timezone"]'), 'Africa/Lagos');

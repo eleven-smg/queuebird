@@ -168,3 +168,8 @@ test('readState and helpers survive hostile values', () => {
   assert.deepEqual(model.summarize(null), { rules: 0, enabled: 0, logged: 0 });
   assert.equal(model.dryRun(null, [], NOW, '').plan.length, 0);
 });
+
+test('readState refuses an explicit version other than 1', () => {
+  assert.equal(model.readState({ version: 2, rules: [] }, 'me').reason, model.CORRUPT);
+  assert.equal(model.readState({ version: 1, rules: [] }, 'me').ok, true);
+});

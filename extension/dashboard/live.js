@@ -6738,18 +6738,6 @@
     if (csvButton) csvButton.addEventListener('click', onAnalyticsCsv);
   }
 
-  function manifestVersion() {
-    // Try to get version from the manifest, fall back to 'unknown'
-    var version = 'unknown';
-    try {
-      var manifest = chrome.runtime.getManifest();
-      if (manifest && manifest.version) {
-        version = manifest.version;
-      }
-    } catch (_) {}
-    return version;
-  }
-
   function bindAccounts() {
     var addForm = document.querySelector('[data-profile-add]');
     if (addForm) addForm.addEventListener('submit', onAdd);

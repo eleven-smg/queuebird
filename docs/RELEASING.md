@@ -74,6 +74,32 @@ of a release. Installed copies rely on them.
   `https://raw.githubusercontent.com/eleven-smg/queuebird/vX.Y.Z/src/x-bulk-scheduler.user.js`.
   Use it to reproduce exactly what a release contained.
 
+The generated userscript header carries the same `@version` as `package.json`
+and `extension/manifest.json`, and both `@updateURL` and `@downloadURL` point at
+the stable raw file on `main` above. `tests/release-hardening.test.js` checks
+those invariants, and the `Preview channel` workflow mirrors `main` to
+`preview`. An actual Tampermonkey update-check prompt has not been exercised in
+a local test; record it as a live check when a userscript manager is available.
+
+## Extension preview channel (unpacked)
+
+Desktop builds are loaded unpacked, so Chrome does not need a store listing and
+does not auto-update them.
+
+- **Preview (unpacked):** clone or download the `preview` branch, then open
+  `chrome://extensions`, enable Developer mode, click **Load unpacked** and pick
+  `queuebird-preview/extension`:
+  `git clone --branch preview --single-branch https://github.com/eleven-smg/queuebird.git queuebird-preview`.
+  The `Preview channel` workflow mirrors `main` to `preview` on every push, so
+  pull or re-clone that branch and click **Reload** on `chrome://extensions` to
+  move to the newest build.
+- **Stable:** download `queuebird-extension-<version>.zip` from the matching
+  GitHub Release (the Release workflow builds it from the tagged commit), unzip
+  it, and load that folder unpacked the same way.
+
+Both channels stay extension-only for the new workspaces; the userscript
+remains the legacy build and uses the raw-file update URLs above.
+
 The panel header shows the version the manager actually installed, read from
 `GM_info.script.version`. If that is empty, the script is running outside a
 userscript manager.

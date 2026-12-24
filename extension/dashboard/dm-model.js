@@ -100,10 +100,15 @@
       return { ok: true, state: emptyState(handle), reason: 'empty' };
     }
     if (!isRecord(record)) return { ok: false, state: null, reason: CORRUPT };
+    let version;
     let rawRules;
     try {
+      version = record.version;
       rawRules = record.rules;
     } catch (_) {
+      return { ok: false, state: null, reason: CORRUPT };
+    }
+    if (version !== undefined && version !== 1) {
       return { ok: false, state: null, reason: CORRUPT };
     }
     const parsedRules = dmRules.parseRules(rawRules === undefined || rawRules === null ? [] : rawRules);

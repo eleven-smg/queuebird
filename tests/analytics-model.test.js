@@ -217,3 +217,8 @@ test('buildReport: malformed posts are refused, not guessed', () => {
   assert.equal(model.buildReport({ posts: [post({ id: 'x' })] }, {}).reason, 'invalid-post');
   assert.equal(model.buildReport(null, {}).ok, true);
 });
+
+test('readState refuses an explicit version other than 1', () => {
+  assert.equal(model.readState({ version: 2, posts: [] }, 'me').reason, model.CORRUPT);
+  assert.equal(model.readState({ version: 1, posts: [] }, 'me').ok, true);
+});

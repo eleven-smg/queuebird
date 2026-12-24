@@ -83,14 +83,19 @@
       return { ok: true, state: emptyState(handle), reason: 'empty' };
     }
     if (!isRecord(record)) return { ok: false, state: null, reason: CORRUPT };
+    let version;
     let posts;
     let threshold;
     let savedAt;
     try {
+      version = record.version;
       posts = record.posts === undefined || record.posts === null ? [] : record.posts;
       threshold = record.threshold;
       savedAt = record.savedAt;
     } catch (_) {
+      return { ok: false, state: null, reason: CORRUPT };
+    }
+    if (version !== undefined && version !== 1) {
       return { ok: false, state: null, reason: CORRUPT };
     }
     const parsedPosts = analytics.parsePosts(posts);
