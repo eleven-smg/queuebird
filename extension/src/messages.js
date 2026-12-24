@@ -22,6 +22,7 @@
     OPEN: 'queuebird:open',
     HARVEST: 'queuebird:harvest',
     HARVEST_CLEANUP: 'queuebird:harvest-cleanup',
+    CLEANUP_SCAN: 'queuebird:cleanup-scan',
     PUBLISH: 'queuebird:publish',
     LIKE: 'queuebird:like',
     LIKE_STOP: 'queuebird:like-stop',
@@ -156,11 +157,41 @@
       if (dryRun !== undefined && typeof dryRun !== 'boolean') {
         return { ok: false, reason: REASONS.INVALID_VALUE };
       }
+      // Optional human pace override (defaults to the rail's own 1500 ms plus
+      // spread). Bounded so a malformed message can never make the rail
+      // click faster than a person could react.
+      const paceMs = message.paceMs;
+      if (paceMs !== undefined) {
+        if (!Number.isSafeInteger(paceMs) || paceMs < 300 || paceMs > 10000) {
+          return { ok: false, reason: REASONS.INVALID_VALUE };
+        }
+      }
       const cleanup = { ok: true, type, statusIds };
       if (unlike !== undefined) cleanup.unlike = unlike;
       if (unbookmark !== undefined) cleanup.unbookmark = unbookmark;
       if (dryRun !== undefined) cleanup.dryRun = dryRun;
+      if (paceMs !== undefined) cleanup.paceMs = paceMs;
       return cleanup;
+    }
+
+    // Cleanup workspace scan: read-only. Reads the open Likes, Bookmarks or
+    // profile tab through the verified harvest reader and returns rows with
+    // status ids and (when present) the post timestamp. It never clicks.
+    if (type === TYPES.CLEANUP_SCAN) {
+      const limit = message.limit;
+      if (limit !== undefined && limit !== null) {
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
+          return { ok: false, reason: REASONS.INVALID_VALUE };
+        }
+      }
+      const scroll = message.scroll;
+      if (scroll !== undefined && typeof scroll !== 'boolean') {
+        return { ok: false, reason: REASONS.INVALID_VALUE };
+      }
+      const validated = { ok: true, type };
+      if (limit !== undefined) validated.limit = limit;
+      if (scroll !== undefined) validated.scroll = scroll;
+      return validated;
     }
 
     if (type === TYPES.PUBLISH) {

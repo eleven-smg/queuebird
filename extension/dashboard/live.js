@@ -1002,6 +1002,695 @@
     clearCleanupPreview('Preview cleared.');
   }
 
+  // -------------------------------------------------------------------------
+  // Cleanup tab scan, save-proof table, live batch execution and resume
+  // (rebuild Stage B). The paste preview above stays untouched.
+  // -------------------------------------------------------------------------
+
+  var cleanupScan = null; // { handle, state } from the last tab scan (unsaved preview)
+  var cleanupRun = null; // { handle, surface, kind, items, ledger, savedAt } active saved run
+  var cleanupRunLoaded = false; // true once storage was checked for this page
+  var cleanupExecuting = false;
+
+  function cleanupGuard() {
+    return activeProfile().then(function (profile) {
+      if (!profile) return { ok: false, reason: 'no-profile', profile: null };
+      var guard = accounts.identityGate({ active: profile }, detectedIdentity());
+      if (!guard.ok) return { ok: false, reason: guard.reason, profile: profile };
+      return { ok: true, reason: 'ok', profile: profile };
+    });
+  }
+
+  function cleanupRuleValue() {
+    var checked = document.querySelector('input[name="cleanup-rule"]:checked');
+    var value = checked ? checked.value : 'all';
+    var allowed = ['all', 'firstN', 'pastWeek', 'linkDeadEmbed', 'liveMedia'];
+    return allowed.indexOf(value) >= 0 ? value : 'all';
+  }
+
+  function cleanupInt(selector, fallback, min, max) {
+    var node = document.querySelector(selector);
+    var value = node ? Number(node.value) : fallback;
+    if (!Number.isSafeInteger(value) || value < min || value > max) return fallback;
+    return value;
+  }
+
+  function cleanupLedgerCounts(ledger) {
+    var counts = { pending: 0, done: 0, failed: 0, skipped: 0 };
+    if (!ledger || !Array.isArray(ledger.order) || !ledger.entries) return counts;
+    ledger.order.forEach(function (id) {
+      var entry = ledger.entries[id];
+      if (entry && Object.prototype.hasOwnProperty.call(counts, entry.status)) {
+        counts[entry.status] += 1;
+      }
+    });
+    return counts;
+  }
+
+  /**
+   * Save-proof pools for the active profile: Library ids with availability,
+   * the parked photo pool ids, and the General Queue (empty until Stage C).
+   */
+  function readCleanupPools(profile) {
+    var libraryPromise = readLibrary(profile).then(
+      function (lib) {
+        var parsed =
+          lib && lib.record && lib.record.ok === true && libraryModel
+            ? libraryModel.parseLibrary(lib.record.value)
+            : null;
+        return parsed && Array.isArray(parsed.items) ? parsed.items : [];
+      },
+      function () {
+        return [];
+      }
+    );
+    var poolPromise = readPoolState(profile).then(
+      function (pool) {
+        if (!pool || !pool.ok || !pool.state || !Array.isArray(pool.state.photos)) return [];
+        return pool.state.photos
+          .map(function (photo) {
+            return photo.statusId;
+          })
+          .filter(function (id) {
+            return typeof id === 'string';
+          });
+      },
+      function () {
+        return [];
+      }
+    );
+    return Promise.all([libraryPromise, poolPromise]).then(function (values) {
+      return { library: values[0], generalQueue: [], harvested: values[1] };
+    });
+  }
+
+  /** Read-only scan of the open Likes / Bookmarks tab. */
+  function askCleanupScan(tab, options) {
+    return new Promise(function (resolve) {
+      try {
+        chrome.tabs.sendMessage(
+          tab.id,
+          {
+            type: messages.TYPES.CLEANUP_SCAN,
+            limit: options.limit,
+            scroll: options.scroll,
+          },
+          function (response) {
+            void chrome.runtime.lastError;
+            resolve(response && typeof response === 'object' ? response : null);
+          }
+        );
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  }
+
+  function renderCleanupRows(state) {
+    var body = document.querySelector('[data-cleanup-rows]');
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+
+    function placeholder(text) {
+      var row = document.createElement('tr');
+      var cell = document.createElement('td');
+      cell.colSpan = 5;
+      cell.textContent = text;
+      row.appendChild(cell);
+      body.appendChild(row);
+    }
+
+    if (!state || !Array.isArray(state.candidates) || state.candidates.length === 0) {
+      placeholder(
+        state
+          ? 'No post passed the selected rule.'
+          : 'Scan the open Likes or Bookmarks tab to build the candidate list.'
+      );
+      return;
+    }
+
+    var shown = state.candidates.slice(0, 100);
+    shown.forEach(function (candidate) {
+      var row = document.createElement('tr');
+
+      var post = document.createElement('td');
+      var text = candidate.text && candidate.text.length > 0 ? candidate.text : '';
+      post.textContent =
+        candidate.id + (text.length > 0 ? ' — ' + text.slice(0, 80) : '');
+      row.appendChild(post);
+
+      var action = document.createElement('td');
+      action.textContent = candidate.kind;
+      row.appendChild(action);
+
+      var proof = document.createElement('td');
+      proof.textContent = candidate.verified
+        ? 'verified (' + candidate.method + ')'
+        : 'unverified (blocked)';
+      row.appendChild(proof);
+
+      var availability = document.createElement('td');
+      availability.textContent =
+        typeof candidate.availability === 'string' ? candidate.availability : 'unknown';
+      row.appendChild(availability);
+
+      var rule = document.createElement('td');
+      rule.textContent = candidate.rule;
+      row.appendChild(rule);
+
+      body.appendChild(row);
+    });
+    if (state.candidates.length > shown.length) {
+      placeholder(
+        'Showing the first ' + shown.length + ' of ' + state.candidates.length + ' candidates.'
+      );
+    }
+  }
+
+  function cleanupPendingBatch() {
+    if (!cleanupModel) return 0;
+    var ledger = cleanupRun
+      ? cleanupRun.ledger
+      : cleanupScan
+        ? cleanupScan.state.ledger
+        : null;
+    if (!ledger) return 0;
+    var batch = cleanupModel.nextBatch(ledger);
+    return batch.ok ? batch.ids.length : 0;
+  }
+
+  function refreshCleanupControls() {
+    var execute = document.querySelector('[data-cleanup-execute]');
+    var stop = document.querySelector('[data-cleanup-stop]');
+    var clear = document.querySelector('[data-cleanup-run-clear]');
+    var resume = document.querySelector('[data-cleanup-resume]');
+    var liveInput = document.querySelector('[data-cleanup-live]');
+    var confirmInput = document.querySelector('[data-cleanup-confirm]');
+    var handle = cleanupRun ? cleanupRun.handle : cleanupScan ? cleanupScan.handle : null;
+    var live = liveInput ? liveInput.checked === true : false;
+    var confirmed = false;
+    if (handle && confirmInput) {
+      confirmed =
+        confirmInput.value.trim() === 'cleanup @' + String(handle).toLowerCase();
+    }
+    if (execute) {
+      execute.disabled =
+        cleanupExecuting || !live || !confirmed || cleanupPendingBatch() === 0;
+    }
+    if (stop) stop.disabled = !cleanupExecuting;
+    if (clear) clear.disabled = cleanupExecuting || !cleanupRun;
+    if (resume) resume.disabled = cleanupExecuting;
+  }
+
+  function setCleanupRunCard() {
+    var badge = document.querySelector('[data-cleanup-run-badge]');
+    var detail = document.querySelector('[data-cleanup-run-detail]');
+    if (!badge || !detail) return;
+    if (!cleanupRun) {
+      if (!cleanupRunLoaded) {
+        badge.textContent = 'not loaded';
+        badge.className = 'badge badge-preview';
+        detail.textContent =
+          'Click Resume next batch to load the saved run for the active profile.';
+      } else {
+        badge.textContent = 'none';
+        badge.className = 'badge badge-preview';
+        detail.textContent = 'No saved cleanup run for this profile.';
+      }
+      refreshCleanupControls();
+      return;
+    }
+    var counts = cleanupLedgerCounts(cleanupRun.ledger);
+    var batch = cleanupModel ? cleanupModel.nextBatch(cleanupRun.ledger) : { ok: false, ids: [] };
+    var left = batch.ok ? batch.ids.length : 0;
+    badge.textContent = left > 0 ? 'saved' : 'complete';
+    badge.className = 'badge ' + (left > 0 ? 'badge-preview' : 'badge-available');
+    var when = 'unknown';
+    if (typeof cleanupRun.savedAt === 'number' && cleanupRun.savedAt >= 0) {
+      when = new Date(cleanupRun.savedAt).toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+    }
+    detail.textContent =
+      'Surface ' +
+      cleanupRun.surface +
+      ' (' +
+      (cleanupRun.kind || '') +
+      '): ' +
+      left +
+      ' in the next batch, ' +
+      counts.pending +
+      ' pending, ' +
+      counts.failed +
+      ' failed, ' +
+      counts.done +
+      ' done, ' +
+      counts.skipped +
+      ' skipped. Saved ' +
+      when +
+      '.';
+    refreshCleanupControls();
+  }
+
+  function persistCleanupRun(profile, value) {
+    var key = cleanupModel.runKey(profile.handle);
+    if (!key) return Promise.resolve(false);
+    return send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+      var missing = !record || record.reason === 'missing';
+      if (!record || (record.ok !== true && !missing)) return false;
+      return send({
+        type: messages.TYPES.WRITE,
+        key: key,
+        value: value,
+        expectedRevision: record.ok === true ? record.revision : 0,
+      }).then(function (written) {
+        return !!(written && written.ok === true);
+      });
+    });
+  }
+
+  function onCleanupScan() {
+    if (!cleanupModel || cleanupExecuting) return;
+    cleanupGuard().then(function (guard) {
+      if (!guard.ok) {
+        blockCleanupPreview(guard.reason);
+        return;
+      }
+      var profile = guard.profile;
+      var rule = cleanupRuleValue();
+      var count = cleanupInt('[data-cleanup-count]', 25, 1, 200);
+      var windowDays = cleanupInt('[data-cleanup-window]', 7, 1, 365);
+      var limit = cleanupInt('[data-cleanup-scan-limit]', 50, 1, 200);
+      var scrollInput = document.querySelector('[data-cleanup-scan-scroll]');
+      var scroll = scrollInput ? scrollInput.checked !== false : true;
+      setCleanupNote('Reading the open Likes or Bookmarks tab...');
+
+      findXTab().then(function (tab) {
+        if (!tab) {
+          cleanupBadge('blocked', 'badge-unavailable');
+          setCleanupNote('Open an X Likes or Bookmarks tab first, then scan again.');
+          return;
+        }
+        return askCleanupScan(tab, { limit: limit, scroll: scroll }).then(function (response) {
+          if (!response) {
+            cleanupBadge('blocked', 'badge-unavailable');
+            setCleanupNote('The X tab did not answer the scan. Reload it and try again.');
+            return;
+          }
+          if (response.ok !== true) {
+            cleanupBadge('blocked', 'badge-unavailable');
+            var reasons = {
+              'surface-unsupported':
+                'Open your Likes or Bookmarks tab in X first; the scan only reads those two pages.',
+              'selectors-unavailable': 'The page selectors could not be loaded.',
+              'core-unavailable': 'The scan core is unavailable in the open tab. Reload the extension.',
+              'harvest-failed': 'The page could not be read.',
+              'cleanup-scan-failed': 'The scan failed.',
+            };
+            var base = reasons[response.reason] || 'Scan refused: ' + response.reason + '.';
+            if (reasons[response.reason] && typeof response.detail === 'string') {
+              base += ' (' + response.detail + ')';
+            }
+            setCleanupNote(base);
+            return;
+          }
+
+          return readCleanupPools(profile).then(function (pools) {
+            var now = Date.now();
+            var state = cleanupModel.buildScanState({
+              rows: response.items,
+              surface: response.surface,
+              rule: rule,
+              count: count,
+              windowDays: windowDays,
+              now: now,
+              library: pools.library,
+              generalQueue: pools.generalQueue,
+              harvested: pools.harvested,
+            });
+            if (!state.ok) {
+              cleanupBadge('invalid', 'badge-unavailable');
+              setCleanupStat('mode', '-');
+              setCleanupStat('actions', '-');
+              setCleanupStat('blocked', '-');
+              setCleanupStat('next', '-');
+              publishText('[data-cleanup-detail]', 'No preview was built.');
+              setCleanupNote('Scan refused: ' + state.reason + '.');
+              return;
+            }
+
+            cleanupScan = { handle: profile.handle, state: state, scannedAt: now };
+            cleanupRun = null;
+            cleanupRunLoaded = false;
+            renderCleanupRows(state);
+            cleanupBadge('dry run', 'badge-preview');
+            setCleanupStat('mode', 'dry-run');
+            setCleanupStat('actions', String(state.counts.actionable));
+            setCleanupStat('blocked', String(state.counts.blocked));
+            setCleanupStat(
+              'next',
+              state.next ? state.next.id + ' (' + state.next.kind + ')' : 'none'
+            );
+            publishText(
+              '[data-cleanup-detail]',
+              'Scanned ' +
+                state.counts.scanned +
+                ' post(s) on ' +
+                state.surface +
+                ': ' +
+                state.counts.candidates +
+                ' candidate(s), ' +
+                state.counts.actionable +
+                ' actionable, ' +
+                state.counts.blocked +
+                ' blocked (unverified save), ' +
+                state.counts.skipped +
+                ' skipped by the rule.'
+            );
+            setCleanupNote(
+              'Scan complete: ' +
+                state.counts.actionable +
+                ' actionable, ' +
+                state.counts.blocked +
+                ' blocked. Nothing was removed.'
+            );
+            setCleanupRunCard();
+            refreshCleanupControls();
+          });
+        });
+      });
+    });
+  }
+
+  function cleanupExecuteReason(reason) {
+    var known = {
+      'already-running': 'A cleanup is already running in the X tab. Wait for it to finish.',
+      'core-unavailable': 'The cleanup core is unavailable in the open tab. Reload the extension.',
+      'unsupported-surface': 'Open the matching Likes or Bookmarks tab first.',
+      'no-request': 'Nothing to run.',
+      'cleanup-failed': 'The cleanup run failed in the X tab.',
+    };
+    return known[reason] || 'The cleanup run was refused (' + reason + ').';
+  }
+
+  function onCleanupExecute() {
+    if (!cleanupModel || cleanupExecuting) return;
+    if (!cleanupRun && !cleanupScan) {
+      setCleanupNote('Scan the open tab or load a saved run first.');
+      return;
+    }
+    var liveInput = document.querySelector('[data-cleanup-live]');
+    var confirmInput = document.querySelector('[data-cleanup-confirm]');
+    if (!liveInput || liveInput.checked !== true) {
+      setCleanupNote('Tick "Live: remove verified posts" first. Nothing was removed.');
+      return;
+    }
+
+    cleanupGuard().then(function (guard) {
+      if (!guard.ok) {
+        blockCleanupPreview(guard.reason);
+        return;
+      }
+      var profile = guard.profile;
+      var handle = cleanupRun ? cleanupRun.handle : cleanupScan.handle;
+      if (String(profile.handle).toLowerCase() !== String(handle).toLowerCase()) {
+        setCleanupNote(
+          'The scanned run belongs to another profile. Scan again for @' + profile.handle + '.'
+        );
+        return;
+      }
+      var typed = confirmInput ? confirmInput.value.trim() : '';
+      if (typed !== 'cleanup @' + String(handle).toLowerCase()) {
+        setCleanupNote(
+          'Type exactly cleanup @' + String(handle).toLowerCase() + ' to confirm. Nothing was removed.'
+        );
+        return;
+      }
+
+      var run = cleanupRun;
+      if (!run) {
+        var state = cleanupScan.state;
+        var record = cleanupModel.runRecordValue({
+          handle: handle,
+          surface: state.surface,
+          items: state.candidates.map(function (candidate) {
+            return { id: candidate.id, kind: candidate.kind, proof: candidate.proof };
+          }),
+          ledger: state.ledger,
+          savedAt: Date.now(),
+        });
+        if (!record.ok) {
+          setCleanupNote('The run could not be prepared: ' + record.reason + '.');
+          return;
+        }
+        run = {
+          handle: handle,
+          surface: state.surface,
+          kind: state.kind,
+          items: record.value.items,
+          ledger: record.value.ledger,
+          savedAt: record.value.savedAt,
+        };
+      }
+
+      var batch = cleanupModel.nextBatch(run.ledger);
+      if (!batch.ok) {
+        setCleanupNote('The saved run is not valid: ' + batch.reason + '.');
+        return;
+      }
+      if (batch.ids.length === 0) {
+        setCleanupNote('Nothing is left in this cleanup run.');
+        refreshCleanupControls();
+        return;
+      }
+
+      var kind = run.kind || (run.surface === 'bookmarks' ? 'unbookmark' : 'unlike');
+      findXTab().then(function (tab) {
+        if (!tab) {
+          setCleanupNote('Open an X Likes or Bookmarks tab first.');
+          return;
+        }
+        cleanupExecuting = true;
+        refreshCleanupControls();
+        setCleanupNote(
+          'Running ' +
+            batch.ids.length +
+            ' post(s) on the X tab; about 1.8 s between posts. Stop halts after the current post.'
+        );
+        return new Promise(function (resolve) {
+          try {
+            chrome.tabs.sendMessage(
+              tab.id,
+              {
+                type: messages.TYPES.HARVEST_CLEANUP,
+                statusIds: batch.ids,
+                unlike: kind === 'unlike',
+                unbookmark: kind === 'unbookmark',
+                dryRun: false,
+                paceMs: cleanupModel.PACE_MS,
+              },
+              function (response) {
+                void chrome.runtime.lastError;
+                resolve(response && typeof response === 'object' ? response : null);
+              }
+            );
+          } catch (_) {
+            resolve(null);
+          }
+        }).then(function (response) {
+          cleanupExecuting = false;
+          if (!response) {
+            setCleanupNote(
+              'The X tab did not answer. The saved run was left unchanged; reload the tab and resume.'
+            );
+            refreshCleanupControls();
+            return;
+          }
+          if (response.ok !== true) {
+            setCleanupNote(cleanupExecuteReason(response.reason));
+            refreshCleanupControls();
+            return;
+          }
+          var results = Array.isArray(response.results) ? response.results : [];
+          if (results.length === 0) {
+            // The rail planned nothing: usually the open tab is the other
+            // surface (Likes vs Bookmarks). Nothing changed, so keep the run.
+            setCleanupNote(
+              cleanupExecuteReason(response.reason || 'unsupported-surface') +
+                ' Nothing was removed.'
+            );
+            refreshCleanupControls();
+            return;
+          }
+
+          var recorded = cleanupModel.recordRunResults(run.ledger, results, Date.now());
+          if (!recorded.ok) {
+            setCleanupNote(
+              'The result could not be saved to the run ledger (' +
+                recorded.reason +
+                '). The stored run was left unchanged.'
+            );
+            refreshCleanupControls();
+            return;
+          }
+          var nextRun = {
+            handle: run.handle,
+            surface: run.surface,
+            kind: kind,
+            items: run.items,
+            ledger: recorded.ledger,
+            savedAt: Date.now(),
+          };
+          var recordValue = cleanupModel.runRecordValue({
+            handle: nextRun.handle,
+            surface: nextRun.surface,
+            items: nextRun.items,
+            ledger: nextRun.ledger,
+            savedAt: nextRun.savedAt,
+          });
+          if (!recordValue.ok) {
+            setCleanupNote('The updated run could not be built (' + recordValue.reason + ').');
+            refreshCleanupControls();
+            return;
+          }
+          return persistCleanupRun(profile, recordValue.value).then(function (saved) {
+            cleanupRun = nextRun;
+            cleanupScan = null;
+            cleanupRunLoaded = true;
+            setCleanupRunCard();
+            var sentence = cleanupNote(response);
+            if (sentence.length === 0) sentence = 'Cleanup finished.';
+            var left = cleanupModel.nextBatch(nextRun.ledger);
+            var leftCount = left.ok ? left.ids.length : 0;
+            if (!saved) {
+              sentence += ' The saved run could not be written; progress is kept on this page only.';
+            }
+            sentence +=
+              leftCount > 0
+                ? ' ' + leftCount + ' post(s) left in the saved run.'
+                : ' The run has no posts left.';
+            setCleanupNote(sentence);
+            refreshCleanupControls();
+          });
+        });
+      });
+    });
+  }
+
+  function onCleanupStop() {
+    findXTab().then(function (tab) {
+      if (!tab) {
+        setCleanupNote('No X tab to stop.');
+        return;
+      }
+      try {
+        chrome.tabs.sendMessage(tab.id, { type: messages.TYPES.LIKE_STOP }, function () {
+          void chrome.runtime.lastError;
+          setCleanupNote(
+            'Stop requested; the run halts after the current post and saves what was done.'
+          );
+        });
+      } catch (_) {
+        setCleanupNote('Stop could not be sent.');
+      }
+    });
+  }
+
+  function onCleanupResume() {
+    if (!cleanupModel || cleanupExecuting) return;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setCleanupNote('Choose a profile first.');
+        return;
+      }
+      var key = cleanupModel.runKey(profile.handle);
+      if (!key) {
+        setCleanupNote('The profile handle is not valid.');
+        return;
+      }
+      return send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+        var missing = !record || record.reason === 'missing';
+        var value = record && record.ok === true ? record.value : null;
+        var read = cleanupModel.readRunRecord(missing ? null : value, profile.handle);
+        cleanupRunLoaded = true;
+        if (!read.ok) {
+          cleanupRun = null;
+          setCleanupRunCard();
+          refreshCleanupControls();
+          if (read.reason === 'missing') {
+            setCleanupNote('No saved cleanup run for @' + profile.handle + '.');
+          } else {
+            setCleanupNote(
+              'The saved cleanup run could not be read (' + read.reason + '); it was left untouched.'
+            );
+          }
+          return;
+        }
+        if (read.ledger.order.length === 0) {
+          cleanupRun = null;
+          setCleanupRunCard();
+          refreshCleanupControls();
+          setCleanupNote('No saved cleanup run for @' + profile.handle + '.');
+          return;
+        }
+        cleanupScan = null;
+        cleanupRun = {
+          handle: profile.handle,
+          surface: read.record.surface,
+          kind: read.record.surface === 'bookmarks' ? 'unbookmark' : 'unlike',
+          items: read.record.items,
+          ledger: read.ledger,
+          savedAt: read.record.savedAt,
+        };
+        setCleanupRunCard();
+        refreshCleanupControls();
+        var batch = cleanupModel.nextBatch(read.ledger);
+        var left = batch.ok ? batch.ids.length : 0;
+        if (left === 0) {
+          setCleanupNote('The saved cleanup run has no posts left.');
+        } else {
+          setCleanupNote(
+            'Saved cleanup run loaded: ' +
+              left +
+              ' post(s) in the next batch. Tick the live box, type cleanup @' +
+              String(profile.handle).toLowerCase() +
+              ', then Execute next batch.'
+          );
+        }
+      });
+    });
+  }
+
+  function onCleanupRunClear() {
+    if (!cleanupModel || cleanupExecuting) return;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setCleanupNote('Choose a profile first.');
+        return;
+      }
+      var empty = cleanupModel.runRecordValue({
+        handle: profile.handle,
+        surface: cleanupRun ? cleanupRun.surface : 'likes',
+        items: [],
+        ledger: { order: [], entries: {} },
+        savedAt: Date.now(),
+      });
+      if (!empty.ok) {
+        setCleanupNote('The saved run could not be cleared (' + empty.reason + ').');
+        return;
+      }
+      return persistCleanupRun(profile, empty.value).then(function (saved) {
+        if (!saved) {
+          setCleanupNote('The saved run could not be cleared; it was left untouched.');
+          return;
+        }
+        cleanupRun = null;
+        cleanupRunLoaded = true;
+        setCleanupRunCard();
+        refreshCleanupControls();
+        setCleanupNote('Saved cleanup run cleared.');
+      });
+    });
+  }
+
   function bindCleanup() {
     var form = document.querySelector('[data-cleanup-form]');
     if (form) {
@@ -1016,6 +1705,29 @@
 
     var clearButton = document.querySelector('[data-cleanup-clear]');
     if (clearButton) clearButton.addEventListener('click', onCleanupClear);
+
+    var scanButton = document.querySelector('[data-cleanup-scan]');
+    if (scanButton) scanButton.addEventListener('click', onCleanupScan);
+
+    var stopButton = document.querySelector('[data-cleanup-stop]');
+    if (stopButton) stopButton.addEventListener('click', onCleanupStop);
+
+    var executeButton = document.querySelector('[data-cleanup-execute]');
+    if (executeButton) executeButton.addEventListener('click', onCleanupExecute);
+
+    var resumeButton = document.querySelector('[data-cleanup-resume]');
+    if (resumeButton) resumeButton.addEventListener('click', onCleanupResume);
+
+    var runClearButton = document.querySelector('[data-cleanup-run-clear]');
+    if (runClearButton) runClearButton.addEventListener('click', onCleanupRunClear);
+
+    var liveInput = document.querySelector('[data-cleanup-live]');
+    if (liveInput) liveInput.addEventListener('change', refreshCleanupControls);
+
+    var confirmInput = document.querySelector('[data-cleanup-confirm]');
+    if (confirmInput) confirmInput.addEventListener('input', refreshCleanupControls);
+
+    refreshCleanupControls();
   }
 
   function setHarvestNote(text) {

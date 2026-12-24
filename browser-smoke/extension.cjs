@@ -2410,3 +2410,191 @@ test('the caption pool files captions per media, queues caption-only posts and r
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('the Cleanup workspace scans an open Likes tab, applies a rule and gates Execute', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-cleanup-scan-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const book = {
+      profiles: {
+        alice: {
+          handle: 'alice',
+          displayName: 'Alice',
+          timezone: 'UTC',
+          createdAt: null,
+          warmupStage: 1,
+          limits: { posts: 6, replies: 0, follows: 0 },
+          status: 'active',
+        },
+      },
+      order: ['alice'],
+      selected: 'alice',
+    };
+    const library = {
+      version: 1,
+      handle: 'alice',
+      capturedAt: Date.UTC(2026, 11, 1, 9, 0, 0),
+      harvest: { found: 2, duplicates: 0, unresolved: 0 },
+      items: [
+        {
+          statusId: '1001',
+          author: 'alice',
+          url: 'https://x.com/alice/status/1001',
+          text: 'first liked post',
+          media: null,
+          availability: 'available',
+          used: false,
+        },
+        {
+          statusId: '1002',
+          author: 'bob',
+          url: 'https://x.com/bob/status/1002',
+          text: 'second liked post',
+          media: 'photo',
+          availability: 'unavailable',
+          used: false,
+        },
+      ],
+    };
+    await worker.evaluate(
+      async ({ book, library }) => {
+        await chrome.storage.local.set({
+          'qb:profiles': { value: book, revision: 1 },
+          'qb:library:alice': { value: library, revision: 1 },
+        });
+      },
+      { book, library }
+    );
+
+    // A local stand-in for an open Likes tab: no real X traffic. The content
+    // script is injected by the extension because the URL matches x.com.
+    const likesHtml = [
+      '<!doctype html><html><head><title>Likes</title></head><body><main>',
+      '<article data-testid="tweet">',
+      '<a href="/alice/status/1001"><time datetime="2026-11-01T00:00:00.000Z">Nov 1</time></a>',
+      '<div lang="en" dir="auto">first liked post</div>',
+      '</article>',
+      '<article data-testid="tweet">',
+      '<a href="/bob/status/1002"><time datetime="2026-11-02T00:00:00.000Z">Nov 2</time></a>',
+      '<div lang="en" dir="auto">second liked post</div>',
+      '</article>',
+      '<article data-testid="tweet">',
+      '<a href="/carol/status/1003"><time datetime="2026-11-03T00:00:00.000Z">Nov 3</time></a>',
+      '<div lang="en" dir="auto">third liked post</div>',
+      '</article>',
+      '</main></body></html>',
+    ].join('');
+    await context.route('https://x.com/i/history/likes', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: likesHtml })
+    );
+
+    const xpage = await context.newPage();
+    await xpage.goto('https://x.com/i/history/likes');
+    await xpage.waitForSelector('#queuebird-launcher', { timeout: 10000 });
+
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // Confirm the acting account, then open Cleanup.
+    await page.locator('a[href="#accounts"]').first().click();
+    await page.fill('[data-publish-identity]', 'alice');
+    await page.locator('a[href="#cleanup"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#cleanup').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // No saved run yet; resume reports that instead of inventing progress.
+    await page.click('[data-cleanup-resume]');
+    await page.waitForFunction(
+      () => /No saved cleanup run for @alice/.test(document.getElementById('cleanup-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // Open the rules panel, then skip the scroll loop on a static fixture.
+    await page.locator('#cleanup details.advanced').evaluate((el) => {
+      el.open = true;
+    });
+    await page.uncheck('[data-cleanup-scan-scroll]');
+    assert.equal(await page.locator('[data-cleanup-execute]').isDisabled(), true);
+
+    await page.click('[data-cleanup-scan]');
+    await page.waitForFunction(
+      () => document.querySelector('[data-cleanup-badge]').textContent === 'dry run',
+      undefined,
+      { timeout: 15000 }
+    );
+    assert.equal(await page.textContent('[data-cleanup="actions"]'), '2');
+    assert.equal(await page.textContent('[data-cleanup="blocked"]'), '1');
+    assert.equal(await page.textContent('[data-cleanup="next"]'), '1001 (unlike)');
+    assert.match(await page.textContent('#cleanup-note'), /Scan complete: 2 actionable, 1 blocked/);
+    const rows = await page.locator('[data-cleanup-rows] tr').allTextContents();
+    assert.equal(rows.length, 3);
+    assert.match(rows[0], /1001.*verified \(library\)/);
+    assert.match(rows[1], /1002.*verified \(library\)/);
+    assert.match(rows[2], /1003.*unverified \(blocked\)/);
+    assert.match(await page.textContent('[data-cleanup-detail]'), /Scanned 3 post\(s\) on likes/);
+
+    // Execute stays disabled until the live box is ticked and the exact typed
+    // confirmation is entered; it is never clicked in this smoke (no real X).
+    await page.check('[data-cleanup-live]');
+    assert.equal(await page.locator('[data-cleanup-execute]').isDisabled(), true);
+    await page.fill('[data-cleanup-confirm]', 'cleanup @bob');
+    assert.equal(await page.locator('[data-cleanup-execute]').isDisabled(), true);
+    await page.fill('[data-cleanup-confirm]', 'cleanup @alice');
+    assert.equal(await page.locator('[data-cleanup-execute]').isDisabled(), false);
+    await page.uncheck('[data-cleanup-live]');
+    assert.equal(await page.locator('[data-cleanup-execute]').isDisabled(), true);
+
+    // The dead-link rule only keeps the post the Library marks unavailable;
+    // the two unknown/available posts are never treated as confirmed dead.
+    await page.check('input[name="cleanup-rule"][value="linkDeadEmbed"]', { force: true });
+    await page.click('[data-cleanup-scan]');
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-cleanup="actions"]').textContent === '1' &&
+        document.querySelector('[data-cleanup-badge]').textContent === 'dry run',
+      undefined,
+      { timeout: 15000 }
+    );
+    assert.equal(await page.textContent('[data-cleanup="blocked"]'), '0');
+    assert.match(await page.textContent('#cleanup-note'), /Scan complete: 1 actionable, 0 blocked/);
+    const deadRows = await page.locator('[data-cleanup-rows] tr').allTextContents();
+    assert.equal(deadRows.length, 1);
+    assert.match(deadRows[0], /1002/);
+
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});

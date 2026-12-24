@@ -144,6 +144,35 @@ function ownHrefOf(article, selector, hrefs) {
 }
 
 /**
+ * Best-effort epoch milliseconds for an article's own timestamp. X renders the
+ * post time inside a `<time datetime="...">` element. A missing, malformed or
+ * unparseable value degrades to null: the caller fails closed on an unknown
+ * age (the cleanup `pastWeek` rule skips undated items). This parses a fixed
+ * string; it never reads the current clock.
+ */
+function timestampOf(article) {
+  let node;
+  try {
+    node = article.querySelector('time');
+  } catch (_) {
+    return null;
+  }
+  if (!node) return null;
+  let value;
+  try {
+    value = typeof node.getAttribute === 'function' ? node.getAttribute('datetime') : null;
+  } catch (_) {
+    return null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  if (text.length === 0 || text.length > 64) return null;
+  const parsed = Date.parse(text);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return parsed;
+}
+
+/**
  * Best-effort image URL for a rendered photo. A missing or malformed URL is
  * cosmetic, so it degrades to null instead of failing the observation.
  */
@@ -177,10 +206,13 @@ function photoSrcOf(article, selector) {
  * With `wrappers: true` each observation also carries `socialContext` (the
  * attribution line's text, or null) and `embedHrefs` (every other status href
  * in the article, capped at `MAX_EMBED_HREFS`), the raw evidence the caller
- * resolves to the original post with `core/wrapper.js`. Default off, so the
- * legacy observation shape is unchanged. An article without a status link is
- * counted as `unresolved` and skipped. `stats.truncated` is true when more
- * articles were present than the limit allowed.
+ * resolves to the original post with `core/wrapper.js`. With `timestamps: true`
+ * each observation also carries `at`: the article's own `<time datetime>`
+ * parsed to epoch milliseconds, or null when absent or unparseable. Both
+ * default off, so the legacy observation shape is unchanged. An article
+ * without a status link is counted as `unresolved` and skipped.
+ * `stats.truncated` is true when more articles were present than the limit
+ * allowed.
  */
 function collect(root, options) {
   let queryAll;
@@ -219,6 +251,7 @@ function collect(root, options) {
     };
   }
   const wrappers = input.wrappers === true;
+  const timestamps = input.timestamps === true;
 
   let articles;
   try {
@@ -306,6 +339,10 @@ function collect(root, options) {
       }
       const context = textOf(contextNode);
       observation.socialContext = context.length > 0 ? context : null;
+    }
+
+    if (timestamps) {
+      observation.at = timestampOf(article);
     }
 
     observations.push(observation);

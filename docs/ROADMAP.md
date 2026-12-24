@@ -50,7 +50,7 @@ We split the **code** into modules and the **UI** into workspaces, not the
 | Communities | Build community plan | Collections, session map, live posting (blocked) |
 | DM Bot | Save a reply rule | Limits, dry run, replied log, live inbox (disabled until verified) |
 | Analytics | Build report | Profile fetch (disabled until verified), best posts, heatmap, CSV |
-| Cleanup | Scan | Unlike, unbookmark, delete rules, retention |
+| Cleanup | Scan tab | Rules, live confirmation, saved run, paste preview |
 | Settings | Toggle dry-run | Timezone, import/export, diagnostics, logs |
 
 One primary action per screen. Destructive actions always behind a confirmation
@@ -64,20 +64,20 @@ Each phase ends with a tagged release candidate and a green CI run.
 
 ### Status board (audited 2026-12-24)
 
-Evidence is the only mark. `npm run verify` (check + 978 tests + build:check)
-is green on `main` with release hardening local (2026-12-24). The detailed remaining list
-is in [`REMAINING-WORK.md`](REMAINING-WORK.md); progress notes are in
-[`PROGRESS-2026-12-20.md`](PROGRESS-2026-12-20.md).
+Evidence is the only mark. `npm run verify` (check + 1011 tests + build:check)
+is green on `main` with Cleanup workspace execution built locally (2026-12-24).
+The detailed remaining list is in [`REMAINING-WORK.md`](REMAINING-WORK.md);
+progress notes are in [`PROGRESS-2026-12-20.md`](PROGRESS-2026-12-20.md).
 
 | # | Phase | Status | Evidence / gap |
 |---|---|---|---|
 | M0 | Foundation | **DONE** | CI required on `main`; `npm test` green; backlog mapped |
-| M1 | Core engine | **DONE** | 34 pure `core/` modules, unit-tested, zero DOM globals |
+| M1 | Core engine | **DONE** | 36 pure `core/` modules, unit-tested, zero DOM globals |
 | M2 | Accounts & warm-up | **DONE** | identity guard + `core/ratelimit` caps tested |
 | M3 | Dashboard | **DONE** | ten workspaces, no `prompt()` |
 | M4 | Sources & Library | **PARTIAL** | harvest + resume + saved-account walk + harvest cleanup boxes verified live (`LIVE-CHECK-HARVEST-RESULT.md`, `LIVE-CHECK-WALK.md`, `LIVE-CHECK-HARVEST-CLEANUP.md`); **parked photo pool + Mix Pics built locally and smoke-verified 2026-12-21** (`LIVE-CHECK-PHOTO-POOL.md`, live pending); **wrapper→original resolution built locally 2026-12-22** (`LIVE-CHECK-WRAPPER.md`, live pending) |
 | M5 | Plan & Publish | **MOSTLY DONE** | Schedule live proven on X 2026-12-04; **Post Now verified live 2026-12-18** (`LIVE-CHECK-POSTNOW-RESULT.md`); **Schedule all batch handoff built + verified live 2026-12-18** (`LIVE-CHECK-SCHEDULE-ALL.md`) |
-| M6 | Cleanup & Insights | **PARTIAL** | unlike/unbookmark **during harvest** built + verified live 2026-12-18; like/save from the open page verified live 2026-12-07; Cleanup workspace still preview-only; Analytics local workspace built + verified 2026-12-20 (pasted scan, best posts, heatmap, CSV), profile fetch live pending |
+| M6 | Cleanup & Insights | **PARTIAL** | unlike/unbookmark **during harvest** built + verified live 2026-12-18; like/save from the open page verified live 2026-12-07; **Cleanup workspace execution built + verified locally 2026-12-24** (`LIVE-CHECK-CLEANUP.md`: read-only open Likes/Bookmarks scan, 5 retention rules, save-proof, paced ≤25 unlike/unbookmark batches via the harvest rail, Stop, saved run + resume/clear; delete not built — `delete-not-verified`; real-X scan/execution live pending); Analytics local workspace built + verified 2026-12-20 (pasted scan, best posts, heatmap, CSV), profile fetch live pending |
 | M7 | Release hardening | **DONE (local)** | version readout + manifest fallback, read-time storage migration for six profile-key families, a11y 5/5 across all workspaces at 360/1440, legacy build notice, stable/preview docs + checks, clean-clone verify recorded (`LIVE-CHECK-RELEASE-HARDENING.md`); actual Tampermonkey update prompt live pending |
 
 Remaining staged features (from `REMAINING-WORK.md`):
@@ -86,7 +86,7 @@ Remaining staged features (from `REMAINING-WORK.md`):
 | --- | --- | --- | --- |
 | 6 | Caption extras (per-media captions, caption-only, own-media rotation) | **PARTIAL — local done, live pending** | `core/caption-pool.js`: `media` groups + `mediaKey` pins + `items`-aware `buildPlan` (non-repeating draws, reshuffle, `captionOnly` → `link: false`) + `rotateOwnMedia`; new `extension/dashboard/caption-model.js` (text parsing, storage record, slot builders); Plan workspace: **Caption-only posts**, **Take links from own media rotation**, **Own media rotation** panel (save/reset/`N of M used`); Post Now + Schedule all draw media-aware captions; 961 unit tests green, browser smoke 15/15; live check pending (test account suspended) — `docs/LIVE-CHECK-CAPTION-EXTRAS.md`; **no upload** (own media schedules the saved link) |
 | 7 | Photo pool + Mix Pics | **PARTIAL — local done, live pending** | `core/photo-pool.js` (pure) + `extension/dashboard/photo-pool-model.js` + Library **Parked photos** panel (Mix Pics toggle, ratio 1–10, Clear, Mark used/unused, Remove) + Send to Plan / Post Now / Schedule all integration; 918 unit tests green + parked-photo browser smoke test passes (2026-12-21, `docs/LIVE-CHECK-PHOTO-POOL.md`); live checklist in that file: real harvest with Collect photos ON, real scheduled photo post, real Post Now photo post; native photo-file attachment not built (posts the status link with `/photo/1`) |
-| 8 | Cleanup workspace execution | **PARTIAL** | harvest-time cleanup live-proven; standalone workspace preview-only |
+| 8 | Cleanup workspace execution | **PARTIAL — local done, live pending; delete not built** | `core/cleanup-rules.js` (5 rules: `all`, `firstN`, `pastWeek`, `linkDeadEmbed`, `liveMedia`) + `core/save-proof.js` (Library → General Queue → parked photo pool) + `core/harvest.js` opt-in `timestamps: true`; extension `CLEANUP_SCAN` read-only open-tab scan (Likes `/i/history/likes` or Bookmarks `/i/history` only; profile scan not built) + `HARVEST_CLEANUP` optional `paceMs` (workspace 1800) and per-id `results`; Cleanup workspace **Scan tab**, rules panel, candidate table, live box + typed `cleanup @handle`, **Execute next batch** (≤25, 3-strike rail stop, Stop), saved run at `cleanup:<handle>` with **Resume next batch** / **Clear saved run**; paste preview path unchanged; delete stays closed (`delete-not-verified`); 1011 unit tests green, browser smoke 16/16; real-X scan/execution live pending (test account suspended) — `docs/LIVE-CHECK-CLEANUP.md` |
 | 9 | Wrapper → original resolution | **PARTIAL — local done, live pending** | `core/wrapper.js` `resolveWrapper()` (pure, exactly one distinct non-own embedded status id wins; zero/several keep the wrapper) + `core/harvest.js` `wrappers: true` (`embedHrefs`, `socialContext`) + `extension/src/content.js` forwards them + `extension/dashboard/library-model.js` stores the original post (`statusId`, `author`, `url`) with `wrapperOf: { id, author }` provenance and dedupes by the resolved original + Library row shows `via wrapper @handle` and searches by wrapper; 945 unit tests green, browser smoke 14/14 including a new wrapper test; live check on a real quote/repost post pending (test account suspended) — `docs/LIVE-CHECK-WRAPPER.md` |
 | 10 | Communities scheduling | **PARTIAL — live blocked** | collections, session map, spread planner built and verified in the built dashboard 2026-12-19 (`LIVE-CHECK-COMMUNITIES.md`); live probe 2026-12-19: X refuses Join for the test account ("account state is not valid"), composer refused to non-members, `/compose/post` has no community selector (`LIVE-CHECK-COMMUNITIES-PROBE.md`); live posting buttons disabled until a member account is available |
 | 11 | Analytics | **PARTIAL — local done, live fetch pending** | `core/analytics.js` + `extension/dashboard/analytics-model.js` + **Analytics** workspace (pasted scan, best posts with threshold, day×hour heatmap in the profile timezone, CSV export) built and verified in the built dashboard 2026-12-20 (`docs/LIVE-CHECK-ANALYTICS.md`); fetching from the profile is disabled until verified live |
@@ -129,7 +129,9 @@ Preview calendar, composer and picker reliability, live observability.
 ### M6 — Cleanup & Insights
 Safe unlike/unbookmark/delete, retention, post history, account analytics.
 **Exit:** cleanup refuses unsaved items; interrupted cleanup resumes; every
-destructive action is audited.
+destructive action is audited. *(Local: refuses unproven saves, resume works
+from the saved run ledger, per-post audit in `cleanup:<handle>`; delete not
+built; real-X cleanup live pending.)*
 
 ### M7 — Release hardening
 Accessibility, packaging, versioned releases, auto-update, migration.

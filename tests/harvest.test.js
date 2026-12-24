@@ -283,3 +283,46 @@ test('wrappers: true caps embedded hrefs and skips malformed anchors', () => {
   assert.equal(result.observations[0].embedHrefs[0], '/other/status/500');
   assert.equal(result.observations[0].embedHrefs[7], '/other/status/507');
 });
+
+test('timestamps: true adds the post time as epoch ms and defaults off', () => {
+  const dated = article({
+    [SEL.statusLink]: link('/me/status/100'),
+    [SEL.tweetText]: text('hello'),
+    [SEL.videoPlayer]: null,
+    [SEL.tweetPhoto]: null,
+    time: {
+      getAttribute: (name) => (name === 'datetime' ? '2026-11-20T12:00:00.000Z' : null),
+    },
+  });
+  const undated = videoArticle('/me/status/101', 'no time');
+  const bad = article({
+    [SEL.statusLink]: link('/me/123/status/102'),
+    [SEL.tweetText]: text('bad time'),
+    [SEL.videoPlayer]: null,
+    [SEL.tweetPhoto]: null,
+    time: { getAttribute: () => 'not-a-date' },
+  });
+  const hostile = article({
+    [SEL.statusLink]: link('/me/status/103'),
+    [SEL.tweetText]: text('hostile time'),
+    [SEL.videoPlayer]: null,
+    [SEL.tweetPhoto]: null,
+    time: {
+      getAttribute: () => {
+        throw new Error('boom');
+      },
+    },
+  });
+
+  // Default off: the observation shape is unchanged.
+  const off = collect(root([dated]), { selectors: SEL });
+  assert.equal(off.ok, true);
+  assert.equal('at' in off.observations[0], false);
+
+  const on = collect(root([dated, undated, bad, hostile]), { selectors: SEL, timestamps: true });
+  assert.equal(on.ok, true);
+  assert.equal(on.observations[0].at, Date.parse('2026-11-20T12:00:00.000Z'));
+  assert.equal(on.observations[1].at, null);
+  assert.equal(on.observations[2].at, null);
+  assert.equal(on.observations[3].at, null);
+});

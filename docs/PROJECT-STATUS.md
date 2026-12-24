@@ -1,6 +1,6 @@
 # Project status
 
-**Snapshot:** 2026-12-24 · `main` after release hardening local (M7) · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
+**Snapshot:** 2026-12-24 · `main` after Cleanup workspace execution local (Stage 8) · repository `eleven-smg/queuebird` (renamed from `x-bulk-scheduler`)
 
 This document is the maintainer view. It is deliberately short. The test matrix
 and the legacy issue queue remain as history, not as the current plan.
@@ -11,9 +11,9 @@ and the legacy issue queue remain as history, not as the current plan.
 
 | Area | State | Evidence |
 |---|---|---|
-| Product shape | Pure `core/` (34 modules) + userscript adapter + MV3 extension; the extension is the primary target, the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
+| Product shape | Pure `core/` (36 modules) + userscript adapter + MV3 extension; the extension is the primary target, the shipped userscript still runs the legacy panel | `core/`, `adapters/`, `extension/`, `src/x-bulk-scheduler.user.js` |
 | Build | Deterministic `dist/queuebird-core.js` and extension bundle; CI fails on drift | `npm run build`, `npm run build:check` |
-| Unit tests | 978 Node tests passing + 51 in-panel self-tests | `npm test` |
+| Unit tests | 1011 Node tests passing + 51 in-panel self-tests | `npm test` |
 | Test command | Works on Node 20+; `node --test tests/` is broken on Node 24, use bare `node --test` | `npm run verify` |
 | CI | `verify` required on `main`, about 10 s | `.github/workflows/ci.yml` |
 | Release | Tag-triggered release workflow, changelog and a panel version readout; `v0.14.0` through `v0.18.2` published | #89 |
@@ -40,7 +40,7 @@ Grouped by capability, not by button:
 That is a real product. It is not a "bulk scheduler" any more.
 
 The rewrite keeps that behaviour but moves it out of the one file. `core/` now
-holds 34 tested modules; the userscript
+holds 36 tested modules; the userscript
 and MV3 extension are adapters over it. The shipped
 `src/x-bulk-scheduler.user.js` is now generated with the core bundle and the
 userscript adapter modules at the same path, and its composer insert uses
@@ -61,11 +61,12 @@ This distinction caused most of the existing backlog.
 | "Timezone is WAT" | Planning converts in the profile IANA zone. The live picker showed `GMT+1` and the selected instant read back correctly once (2026-12-01). |
 | "Multi-account safe" | Key scoping exists in source; the dashboard adds and switches stored profiles, and publish and cleanup previews are blocked until the detected handle matches the active profile. Real X account switching is untested. |
 | "Accessible" | No manual audit. The generated shell passes automated axe (no critical/serious WCAG A/AA), keyboard-only and 360/1440 px checks; the shipped panel is still not keyboard-complete. |
-| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 978 Node tests; only `core/selectors.js` and the composer/picker contract have been checked against live X (read-only probes and one deleted scheduled post on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, builds a plan preview, previews rate-limit decisions, blocks publish and cleanup on unconfirmed identity, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. `browser-smoke/publish-fixture.cjs` drives the guarded live path dashboard -> worker -> content script on a DOM fixture: one insertion, picker day/time/chip verification, one submit, a second-attempt lock, draft preservation, identity refusal and a dry run that leaves the composer alone. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. The extension harvest now scrolls and resumes from the Library, but that path is unit-tested only; its live check is still pending. |
+| "Tested" | The legacy panel has two unit tests against an unintegrated model. The extracted `core/` has 1011 Node tests; only `core/selectors.js` and the composer/picker contract have been checked against live X (read-only probes and one deleted scheduled post on 2026-12-01). The unpacked extension shell has been loaded in headless Chromium (optional Playwright suites), which prove it mounts, reaches its worker, renders a seeded profile book, saves/exports a warm-up plan, builds a publish preview, previews a pasted cleanup scan, scans a local fixture Likes tab and gates Execute, builds a plan preview, previews rate-limit decisions, blocks publish and cleanup on unconfirmed identity, shows and clears a local activity log, downloads value-free diagnostics, exports and restores a private backup, and renders a seeded library and sends its ids to Plan. `browser-smoke/publish-fixture.cjs` drives the guarded live path dashboard -> worker -> content script on a DOM fixture: one insertion, picker day/time/chip verification, one submit, a second-attempt lock, draft preservation, identity refusal and a dry run that leaves the composer alone. The Firefox variant is loaded as a temporary add-on in Firefox 161 by `browser-smoke/firefox-runtime.cjs`, which proves the launcher, worker, storage round-trips and a harvest on a DOM fixture. Neither proves a harvest or publish against live X. The extension harvest now scrolls and resumes from the Library, but that path is unit-tested only; its live check is still pending. |
 | "Parked photos / Mix Pics work" | Built and verified locally 2026-12-21 (`docs/LIVE-CHECK-PHOTO-POOL.md`): `core/photo-pool.js` (32nd core module, 17 tests) + `extension/dashboard/photo-pool-model.js` (10 tests) + the Sources **Collect photos (parked pool)** opt-in + the Library **Parked photos** panel, with Mix Pics folding photos into Send to Plan / Post Now / Schedule all; 918 unit tests, 0 failures (`npm run verify` green) and the new parked-pool smoke test passing in the built dashboard. Not verified on live X — live checks wait for a replacement account — and native image-file attachment is not built (photos post as `/photo/1` text links). |
 | "Wrapper → original resolution works" | Built and verified locally 2026-12-22 (`docs/LIVE-CHECK-WRAPPER.md`): `core/wrapper.js` `resolveWrapper()` + `core/harvest.js` `wrappers: true` (`embedHrefs`, `socialContext`) + `extension/src/content.js` forwarding + `extension/dashboard/library-model.js` storing the original post with `wrapperOf` provenance and deduping by the original; the Library row shows `via wrapper @handle` and search finds the wrapper. 945 unit tests, 0 failures; browser smoke 14/14 including the new wrapper test. Not verified on live X (DOM-only rule — no syndication fetch wired) — live checks wait for a replacement account. |
 | "Caption extras work" | Built and verified locally 2026-12-23 (`docs/LIVE-CHECK-CAPTION-EXTRAS.md`): `core/caption-pool.js` media groups + clip pins + `items`-aware plan (non-repeating draws, reshuffle, caption-only → `link: false`) + `rotateOwnMedia`; new `extension/dashboard/caption-model.js`; Plan workspace caption-only input, own-media checkbox and Own media rotation panel; Post Now and Schedule all draw media-aware captions. 961 unit tests at that stage, 0 failures; browser smoke 15/15. Not verified on live X — and **no upload**: own media schedules the saved link, and Schedule all has no caption-only slots. |
 | "Release hardening works (M7 local)" | Built and verified locally 2026-12-24 (`docs/LIVE-CHECK-RELEASE-HARDENING.md`): `core/migrations.js` read-time upgrade for six profile-key families wired into router READ (with compare-and-swap write-back); Settings version readout reads the manifest (`0.18.2`) and falls back to `chrome.runtime.getManifest().version`; legacy build notice in Settings About; userscript `@updateURL`/`@downloadURL` stable raw main URL and Preview workflow mirror documented in `RELEASING.md`; accessibility smoke 5/5 across all ten workspaces at 360/1440 (axe critical/serious 0, `.table-wrap` focusable). 978 unit tests, 0 failures; built-extension smoke 15/15; clean-clone verify recorded in the live-check doc. Actual Tampermonkey update prompt is **live pending**. |
+| "Cleanup workspace execution works (Stage 8 local)" | Built and verified locally 2026-12-24 (`docs/LIVE-CHECK-CLEANUP.md`): `core/cleanup-rules.js` (5 rules: `all`, `firstN`, `pastWeek`, `linkDeadEmbed`, `liveMedia`) + `core/save-proof.js` (Library → General Queue → parked photo pool) + `core/harvest.js` opt-in `timestamps: true`; extension `CLEANUP_SCAN` read-only open-tab scan (Likes or Bookmarks only) + `HARVEST_CLEANUP` optional `paceMs` and per-id `results`; Cleanup workspace **Scan tab**, rules panel, candidate table, live tick + typed `cleanup @handle` gate, **Execute next batch** (≤25, 1800 ms pace, rail 3-strike stop, **Stop**), saved run at `cleanup:<handle>` with **Resume next batch** / **Clear saved run**; unchanged paste preview path. 1011 unit tests, 0 failures; browser smoke 16/16 (the new smoke never clicks Execute). **Real-X scan, unlike/unbookmark execution, Stop and resume are live pending** (test account suspended); **delete is not built** (`prepareDeleteRun` gate only, returns `delete-not-verified`); profile-page scan is not built. |
 
 **Rule going forward:** an item is only "done" with a reproducible command or a
 recorded manual check, linked from the issue. Documentation alone never closes
@@ -138,7 +139,9 @@ Consequences:
    code plus the generated core bundle.
 5. Done: the dashboard shell and Accounts workspace (#93, #94), the warm-up
    plan editor (#95), the publish preview (#96) and the guarded live path
-   (#191, fixture and packaged E2E), the cleanup preview (#97), the Plan
+   (#191, fixture and packaged E2E), the cleanup preview (#97) — now extended
+   with the Stage 8 open-tab scan, rules, save-proof, paced batches and saved
+   run (local, 2026-12-24) — the Plan
    workspace preview with optional spread, Settings diagnostics,
    backup/restore and the local activity log (#93), the read-only Sources
    harvest and Library table in the extension (#93) and the release workflow

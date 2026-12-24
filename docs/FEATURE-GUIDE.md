@@ -60,7 +60,7 @@ build** it can:
   scheduled through **Schedule all** use the photo link (a link to the photo
   post, not an image upload; local, verified 2026-12-21; live on X is pending —
   see 5.7);
-- preview a cleanup scan without removing anything;
+- **scan the open Likes or Bookmarks tab** in Cleanup, filter with five retention rules, see which posts have a proven save, and run paced unlike/unbookmark batches with Stop and resume (built and verified locally; live on X pending — see section 11);
 - export diagnostics, a profile book, and a private backup.
 
 It cannot yet do the things that made the original product a *bulk* scheduler:
@@ -1546,15 +1546,191 @@ and shown as an error; it is never overwritten.
 
 ## 11. Cleanup
 
-Cleanup is a **preview only** workspace in this build. Nothing here is unliked,
-unbookmarked or deleted — the working unlike/unbookmark lives in **Sources**
-during harvest (see 4.1).
+Cleanup has two parts: the **tab scan** (reads the open Likes or Bookmarks tab,
+applies one retention rule, proves saves, and can run paced unlike/unbookmark
+batches with Stop and resume) and the original **paste preview** (dry run only).
+**All real-X behaviour in this section is live pending** — the tab scan was
+verified only against a local fixture page and Execute was never clicked on real
+X because the test account is suspended. See
+[`LIVE-CHECK-CLEANUP.md`](LIVE-CHECK-CLEANUP.md).
 
-### 11.1 Scan result — **PREVIEW**
+Nothing here deletes a post. Delete is **NOT BUILT** (see 11.7).
 
-**What it is:** the pasted scan the cleanup preview reads.
+### 11.1 Scan tab — **READ-ONLY** (local verified; live pending)
 
-**What it does:** expects one item per line:
+**What it is:** the primary button at the top of Cleanup.
+
+**What it does:** reads the open X tab and nothing else — it never clicks.
+Only two pages are accepted: your **Likes** tab (`x.com/i/history/likes`) and
+your **Bookmarks** tab (`x.com/i/history`). Any other page is refused with
+`surface-unsupported`. Before reading, it checks there is an active profile and
+that the handle detected in the dashboard matches it; otherwise it blocks the
+scan and shows the reason.
+
+It uses the same harvest reader as Sources and collects up to the **Scan depth**
+(see 11.3): post id, text snippet, whether a video or photo is rendered, and
+the post time when the page shows one. Duplicate posts are dropped. When
+**Scroll the tab while scanning** is ticked (the default) it scrolls until it
+sees the same posts twice in a row or reaches 40 scrolls.
+
+It then checks each row against your saved pools:
+- **Library** (your saved Library posts, including their availability);
+- **General Queue** (empty in this build until Stage C);
+- **Harvested** (ids in the parked photo pool).
+
+A row saved in any of those is **verified** (the first matching pool is named:
+`library`, `general-queue` or `harvested`). Anything else is **blocked** with
+reason `unverified-save` and never enters the run. The selected rule (11.3)
+only decides which scanned rows become candidates; it never authorises a
+removal by itself.
+
+**What you see:** the badge changes to `dry run`, the summary shows **Mode**
+`dry-run`, **Actionable**, **Blocked** and **Next item**, the sentence under it
+counts scanned / candidates / actionable / blocked / skipped, and the table
+(11.4) lists the candidates. The note reads
+`Scan complete: N actionable, M blocked. Nothing was removed.`
+
+**If it fails:** no profile or wrong handle → the reason from the identity
+guard; no X tab → "Open an X Likes or Bookmarks tab first"; unsupported page →
+"Open your Likes or Bookmarks tab in X first"; other refusals show the reason
+and the badge `blocked` (or `invalid` if the rules could not build a state).
+
+**If you skip it:** the candidate table and Execute stay empty until you scan
+or load a saved run (11.5).
+
+### 11.2 Stop — **LIVE PENDING**
+
+**What it is:** the Stop button beside **Scan tab**.
+
+**What it does:** only enabled while a batch is running. It sends the existing
+stop signal to the X tab; the run halts after the current post, keeps the
+results already obtained and saves the run so the rest stays pending.
+
+**If you skip it:** a long batch keeps going until it finishes or hits the
+three-failure stop in the rail.
+
+### 11.3 Rules and live execution panel
+
+Collapsed under **Rules and live execution**.
+
+#### Retention rule — five options
+
+**What it is:** radio buttons that choose which scanned rows become
+candidates. They filter the scanned rows only; they never unlock execution.
+
+| Rule | What it keeps |
+|---|---|
+| **All collected** (`all`, default) | every scanned row |
+| **First N** (`firstN`) | the first N rows in page order; N = **First N count** (1–200, default 25) — the rest are skipped `beyond-limit` |
+| **Older than the window** (`pastWeek`) | rows whose post time is older than **Older than (days)** (1–365, default 7); rows with no visible post time are skipped `no-date`, and newer rows are skipped `too-recent` |
+| **Confirmed dead** (`linkDeadEmbed`) | only rows the Library marks `unavailable`; `available`, `unknown` and rows not in the Library are skipped `not-confirmed-dead` |
+| **Live media only** (`liveMedia`) | rows with a rendered video or photo that are not Library-marked `unavailable`; text-only rows are skipped `no-media`, dead ones `confirmed-dead` |
+
+**If a rule is misconfigured** (e.g. an empty or invalid count) the scan is
+refused and the badge shows `invalid`; nothing is actioned. The paste preview
+does **not** use these rules.
+
+#### Scan depth (posts) — 1 to 200, default 50
+
+**What it does:** how many posts the read-only scan collects from the open tab.
+Out-of-range or non-whole values fall back to 50.
+
+#### Scroll the tab while scanning — default on
+
+**What it is:** ticks the scan's slow scroll loop (about 1.2 s per pass). Untick
+it to read only what is already rendered on the page.
+
+#### Live: remove verified posts — off by default
+
+**What it is:** the execution arming tick-box.
+
+**What it does:** nothing by itself; it must be ticked together with the typed
+confirmation below and the presence of a pending batch, or **Execute next
+batch** stays disabled.
+
+#### Type cleanup @handle — confirmation box
+
+**What it is:** the typed confirmation. It must exactly read
+`cleanup @<your active handle in lowercase>` (for example
+`cleanup @alice`). Anything else keeps Execute disabled and shows a note.
+
+#### Execute next batch — **LIVE PENDING**
+
+**What it is:** the execution button (disabled until the live box, the exact
+confirmation and a pending batch all line up).
+
+**What it does (built, not yet exercised on real X):**
+1. Re-checks the active profile and identity guard, and that the scanned or
+   loaded run belongs to that handle.
+2. On the first Execute after a scan, builds the saved run from the
+   **actionable** (save-proven) candidates only; blocked rows never enter it.
+3. Takes the next batch in ledger order: pending posts plus failed posts with
+   fewer than 2 attempts, at most **25 per batch**.
+4. Sends the existing, previously live-verified harvest cleanup rail to the X
+   tab with the batch ids, `unlike` for a Likes scan or `unbookmark` for a
+   Bookmarks scan, live mode on, and **1800 ms** between posts (the rail also
+   stops after three failed readbacks).
+5. Maps the rail's per-post answers into the ledger: `done` → done;
+   `already` → skipped (already removed); `missing` → failed (`not-found`);
+   `failed` → failed (`unverified`). A failed post can be retried once (2
+   attempts total); skipped and done posts are never retried.
+6. Saves the updated run under `cleanup:<handle>` (see 11.5) and shows the
+   result note plus how many posts are left.
+
+**When it refuses:** a missing X tab, a tab that is not the matching Likes or
+Bookmarks surface (nothing is changed and the run is kept), a rail that is
+already running, an unknown or already-settled post id (the whole result is
+rejected and the stored run is left untouched), or a failed save (progress is
+kept on the page only and the note says so).
+
+**If you skip the live box or mistype the confirmation:** nothing runs.
+
+### 11.4 Candidate table
+
+**What it is:** the table under the rules panel.
+
+**What it shows:** one row per candidate from the last scan — **Post** (id plus
+the first 80 characters of its text), **Action** (`unlike` on Likes,
+`unbookmark` on Bookmarks), **Save proof** (`verified (library)` /
+`verified (general-queue)` / `verified (harvested)`, or `unverified (blocked)`),
+**Availability** (`available`, `unavailable` or `unknown`) and **Rule**. Up to
+100 rows are drawn; if there are more, a final row says
+`Showing the first 100 of N candidates.` Before any scan it shows the
+placeholder.
+
+**If you skip it:** you cannot see which posts are save-proven or blocked.
+
+### 11.5 Saved cleanup run card — resume and clear
+
+**What it is:** the card that shows the per-profile run stored at
+`cleanup:<handle>` (version 1: surface, canonical candidate list, per-post
+ledger, save time). It is the per-post audit record: each entry keeps status,
+attempts, time and error.
+
+**What the badge means:** `not loaded` (storage not checked yet), `none`
+(no saved run for this profile), `saved` (posts still pending or retryable in
+the next batch) or `complete` (every entry settled or out of retries). The
+detail sentence counts the next batch, pending, failed, done and skipped, and
+shows when the run was saved (UTC).
+
+**Resume next batch:** loads the saved run for the active profile, checks it
+strictly (surface, handle, canonical order, kinds and attempts must match the
+ledger), and fills the candidate table and pending count. It does **not**
+execute by itself — an invalid, tampered, missing or other-handle record is
+refused with its reason and left untouched. If the saved run is corrupt or has
+no posts left, the note says so.
+
+**Clear saved run:** only enabled when a run is loaded and nothing is running.
+Writing it replaces the record with an empty run so Resume reports no saved
+run.
+
+**If you skip it:** an interrupted run is lost once the page is closed.
+
+### 11.6 Paste path — Scan result, Preview affected items, Clear preview — **PREVIEW**
+
+Unchanged from the earlier build; it never removes anything.
+
+**Scan result:** expects one item per line:
 
 ```
 id,kind,proof-date
@@ -1563,46 +1739,34 @@ id,kind,proof-date
 `kind` is `unlike`, `unbookmark` or `delete`. Leave the proof date empty when
 the save is unverified; that item is **blocked**, never actioned.
 
-**How to use it:** Cleanup → paste the lines → **Preview affected items**.
+**Preview affected items:** splits the paste into actionable and blocked items
+and shows **Mode**, **Actionable**, **Blocked** and **Next item** in the
+**Cleanup preview** card (badge states: `not built`, `blocked`, `dry run`,
+`invalid`). It names the line on a malformed row. **Clear preview** resets the
+card to `not built`.
 
-**If you skip it:** the preview has nothing to classify.
+**If you skip it:** you can ignore this path entirely and use the tab scan.
 
-### 11.2 Preview affected items / Clear preview — **PREVIEW**
+### 11.7 Delete — **NOT BUILT**
 
-**What it is:** the classifier.
+There is no delete button in Cleanup and delete items never enter the scan
+plan. The model-level gate (`prepareDeleteRun`) requires the exact typed
+confirmation `cleanup @handle` and every item to be `unavailable` (never
+`unknown` or `available`); even when all of that passes it returns
+`executable: false`, `runnable: false`, reason `delete-not-verified`, because no
+delete menu selector has been verified on a live account. No delete action is
+attempted anywhere in this build.
 
-**What it does:** splits the paste into actionable and blocked items and shows
-**Mode**, **Actionable**, **Blocked** and **Next item**. It names the line on a
-malformed row.
+### 11.8 What is local-verified vs live pending
 
-**How to use it:** read the blocked list first; those are the saves the tool
-cannot prove.
-
-**If you skip it:** you cannot see what would be at risk.
-
-### 11.3 Rules — **NOT WIRED**
-
-**What it is:** five retention choices — **All collected**, **First 25**,
-**Past week**, **Confirmed dead**, **Live media only** — plus a **Retention
-window (days)** field.
-
-**What it does:** nothing yet. They are not connected to the preview.
-
-**How to use it:** you cannot, in this build.
-
-**If you rely on them:** you will think a rule is applied when it is not.
-
-### 11.4 Unlike / Unbookmark — **DISABLED here; live during harvest**
-
-**What it is:** the execution buttons.
-
-**What it does:** nothing **in this workspace**. Per your correction, the normal
-unbookmark/unlike happens **during harvest** (see 4.1), not here, so these
-buttons stay unwired on purpose. Unknown items are never removed automatically.
-
-**How to use it:** use the **Sources** checkboxes instead — *Unlike after
-harvest* on the Likes page, *Unbookmark after harvest* on the Bookmarks page.
-Cleanup here remains Stage 8 of the rebuild plan.
+- **Local verified (2026-12-24):** the five rules and save-proof verifier
+  (unit tests); the scan against a local fixture Likes page in the built
+  extension; candidate table, rule switching, save-proof from the Library and
+  the Execute gating (live box + exact confirmation) in the browser smoke;
+  saved-run read/write/validate/resume/clear and result mapping in unit tests.
+- **Live pending (no real X contact):** scanning a real Likes or Bookmarks
+  page; actual unlike/unbookmark execution, pacing, Stop and resume on real X;
+  and the live DOM contract for delete. The smoke test never clicks Execute.
 
 ---
 
@@ -1808,8 +1972,12 @@ It does not store credentials, and it does not run while the browser is closed.
   write the shared queue record.
 - **Outcome list** is static, not a history.
 - **Guardrails** is a decision preview; it does not enforce caps automatically.
-- **Cleanup workspace** is preview only; unlike/unbookmark run **during
-  harvest** in Sources instead (opt-in, post-save).
+- **Cleanup limits**: the tab scan only reads the open Likes
+  or Bookmarks tab (profile-page scanning is not built); save-proof is Library /
+  General Queue (empty until Stage C) / parked photo pool only; delete is not
+  built; the paste preview path is still dry-run only, and its rules panel does
+  not apply to it. Unlike/unbookmark also still run **during harvest** in
+  Sources (opt-in, post-save).
 - **Warm-up totals** are cumulative, not reset per day.
 - **Backup scope** is profiles, warm-up plans and the log; the Library is not
   included.
@@ -1845,7 +2013,7 @@ This is the short version. The full staging, risks and live checks are in
 | Own-media rotation | **Local built + verified 2026-12-23** (6.6): unused-first rotation, used-before-posting, reshuffle when spent, reset; **schedules the link, never uploads a file** | 6 (local done, live pending) |
 | Photo pool + Mix Pics | **Local built + verified in the built dashboard 2026-12-21** (browser smoke test + 918 unit tests, 0 failures): opt-in **Collect photos (parked pool)** in Sources (skips photo-only posts and counts them when off), per-profile parked pool (max 500, separate `photos:<handle>` record), **Parked photos** panel, **Mix Pics** on/off, ratio 1–10 with rotation, two-step clear, Library/pool used-flag sync, `/photo/1` links in **Post Now** and **Schedule all**; **LIVE PENDING** (test account suspended); **no native image-file attachment** | 7 (local done, live pending) |
 | Wrapper / quote / repost → original link | **Local built + verified 2026-12-22** (`LIVE-CHECK-WRAPPER.md`): harvest reads the article's embedded status links (`wrappers: true`), `core/wrapper.js` `resolveWrapper()` picks the single distinct non-own embedded status id, the Library stores the original post (`statusId`, `author`, `url`) with `wrapperOf` provenance, dedupes by the original, shows `via wrapper @handle` and searches by wrapper; 945 unit tests, 0 failures, browser smoke 14/14; **DOM-only, no syndication fetch**; **LIVE PENDING** (test account suspended) | 9 (local done, live pending) |
-| Cleanup/delete execution | Preview only, buttons disabled | 8 |
+| Cleanup/delete execution | **Local built + verified 2026-12-24** (`LIVE-CHECK-CLEANUP.md`): open-tab Likes/Bookmarks scan (read-only, harvest reader), five retention rules (`all`, `firstN`, `pastWeek`, `linkDeadEmbed`, `liveMedia`), save-proof (Library → General Queue → parked photo pool), paced unlike/unbookmark batches of ≤25 via the live-proven harvest cleanup rail, Stop, saved run with resume/clear; delete stays closed (`delete-not-verified`); 1011 unit tests, 0 failures; browser smoke 16/16; **LIVE PENDING** for real X scan/execution and delete | 8 (local done, live pending; delete not built) |
 | Like/save/unbookmark from current position, no cap, stop | **Built + verified live 2026-12-07** (`LIVE-CHECK-LIKE-RESULT.md`): like, save, unlike/unbookmark from the open page (incl. Home), Next-N and Stop | 9 (done) |
 | Community posting and scheduling | Collections + sessions + spread planner built and verified in the dashboard 2026-12-19; **live posting blocked** (X refused join for the test account, `LIVE-CHECK-COMMUNITIES-PROBE.md`) | 10 (planner done, live blocked) |
 | Analytics | **Local built + verified in the dashboard 2026-12-20** (`LIVE-CHECK-ANALYTICS.md`): pasted-scan report, best posts with threshold, day×hour heatmap in the profile timezone, CSV export; fetching from the profile is live pending | 11 (partial) |

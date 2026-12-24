@@ -1,8 +1,9 @@
 # Remaining work — audited 2026-12-24
 
 This is the complete list of what is **not finished**, taken from the shipped
-build (`main` with wrapper resolution, DMs local code, caption extras, release
-hardening local, manifest `0.18.2`, 978 tests) and the staged plan in
+build (`main` with Cleanup workspace execution local, wrapper resolution, DMs
+local code, caption extras, release hardening local, manifest `0.18.2`, 1011
+tests) and the staged plan in
 `REBUILD-PLAN.md`. Each item says what is missing, the steps to finish it, how
 it will be proven, and what blocks it.
 
@@ -304,7 +305,7 @@ Schedule all). The three extras are now built locally.
   posts.
 - Tests: `tests/caption-pool.test.js` (15), `tests/caption-model.test.js` (8);
   **961 tests at that stage, 0 failures**; browser smoke **15/15** with the new
-  caption test in `browser-smoke/extension.cjs` (current baseline 978).
+  caption test in `browser-smoke/extension.cjs` (current baseline 1011).
 
 **Not built (recorded so it is not silently dropped)**
 
@@ -340,21 +341,71 @@ Schedule all). The three extras are now built locally.
 
 ---
 
-## 8. Cleanup workspace execution — Stage 8 — PARTIAL
+## 8. Cleanup workspace execution — Stage 8 — PARTIAL (local done, live pending; delete not built)
 
-Harvest-time unlike/unbookmark is built and live-proven. The standalone
-Cleanup workspace is still preview-only with disabled buttons.
+Harvest-time unlike/unbookmark is built and live-proven. The standalone Cleanup
+workspace now also has the local half built and verified (2026-12-24,
+`docs/LIVE-CHECK-CLEANUP.md`): read-only scan of the open Likes or Bookmarks
+tab, five retention rules, save-proof, paced ≤25 unlike/unbookmark batches over
+the live-proven harvest rail, Stop, and a saved resumable run.
 
-**Steps**
+**Built locally**
 
-1. Scan likes/bookmarks from the open tab (reuse the verified harvest reader).
-2. Apply the 5 rules (older than N days, unliked by owner, unavailable,
-   duplicate, tag) to build a candidate list.
-3. Save-proof: refuse anything not in the Library.
-4. Live unlike/unbookmark with the verified rails (pace, 3-strike stop, stop
-   button); delete stays behind a typed confirmation.
-5. Resume an interrupted cleanup.
-6. Tests + live check.
+1. **Scan from the open tab** — `CLEANUP_SCAN` message + `cleanupScan()` in
+   `extension/src/content.js`: reuses the harvest reader with
+   `timestamps: true`, strictly allows only `/i/history/likes` (Likes) and
+   `/i/history` (Bookmarks), other surfaces refused `surface-unsupported`;
+   scroll loop stops at 2 stable passes or 40 scrolls; optional `limit` 1–200
+   (default 50) and `scroll` (default on). **Profile-page scan from
+   `REBUILD-PLAN` Stage 8 is not built** (the open Likes/Bookmarks tab is the
+   read scope).
+2. **Rules** — `core/cleanup-rules.js` (pure): `all`, `firstN` (1–200, default
+   25), `pastWeek` (1–365 days, default 7; undated skipped `no-date`; needs
+   explicit `now`), `linkDeadEmbed` (only Library `unavailable`; everything
+   else `not-confirmed-dead`), `liveMedia` (rendered video/photo and not
+   confirmed dead). The rules only filter candidates; malformed/duplicate rows
+   fail the whole call.
+3. **Save-proof** — `core/save-proof.js` (pure): checks Library, then General
+   Queue (empty array until Stage C), then parked photo pool (`harvested`);
+   anything else is blocked `unverified-save`; requires explicit `at`.
+   `extension/dashboard/cleanup-model.js` maps scanned rows + pools into
+   candidates / actionable / blocked / plan / ledger.
+4. **Execution** — Cleanup workspace **Rules and live execution** panel: live
+   tick-box (off) + typed confirmation `cleanup @handle` + pending batch gate
+   **Execute next batch**; at most 25 posts per batch, 1800 ms pace via the
+   additive `paceMs` on `HARVEST_CLEANUP`; result mapping
+   `done→done`, `already→skipped`, `missing→failed(not-found)`,
+   `failed→failed(unverified)`; failed posts retried once (2 attempts max);
+   the rail's existing 3-strike stop applies; **Stop** sends `LIKE_STOP`.
+5. **Saved run / resume** — `cleanup:<handle>` version 1 record
+   `{version, handle, surface, items, ledger, savedAt}` validated by replaying
+   `core/cleanup.js`; **Resume next batch** loads it (does not execute by
+   itself), **Clear saved run** writes an empty run. Unchanged paste preview
+   stays dry-run only.
+
+**Still missing / live pending**
+
+- Real-X scan and unlike/unbookmark execution, Stop and resume on the
+  replacement test account (live pending — `@winniegoonx` suspended).
+- **Delete is not built.** No delete selectors exist in `core/selectors.js`;
+  `prepareDeleteRun` is model-level gating only (typed `cleanup @handle` and
+  every item `unavailable`, never `unknown`; even then returns
+  `executable: false`, `reason: 'delete-not-verified'`). No delete button in
+  the UI.
+- Profile-page scan (own profile `/media` or `/posts`) from the original
+  Stage 8 text is not built.
+- Rules from the original text `unliked by owner`, `duplicate`, `tag` are not
+  built (the five shipped rules are the ones in `core/cleanup-rules.js`).
+- The per-post audit lives in the saved run ledger, not in Settings → Recent
+  activity; no `core/log.js` wiring.
+
+**Steps to finish:** live scan + cleanup batch check on the replacement account
+(fixture parity first), then verify a real delete menu contract before adding
+delete selectors and execution gating, then wire the real-X check.
+
+**Blocked by:** replacement X test account (live half only). **Risk:** the
+delete selectors are unverified; DOM contract for the cleanup buttons is the
+existing live-proven harvest rail.
 
 ---
 
@@ -472,7 +523,9 @@ auto-update URL, live check on Firefox Android / Kiwi.
 - ✅ Fixed 2026-12-19: `FEATURE-GUIDE.md` status table (now §13) refreshed and
   new §8 Communities added; ROADMAP status board updated.
 - Still to do: regenerate the tour with screenshots of the new workspaces.
-  Every new workspace needs a guide section + tour step.
+  Every new workspace needs a guide section + tour step. (Cleanup §11 guide
+  section rewritten 2026-12-24 for the tab scan/rules/saved run; the tour
+  screenshots still predate it.)
 
 ---
 
@@ -480,7 +533,7 @@ auto-update URL, live check on Firefox Android / Kiwi.
 
 - Evidence is the only completion mark: test output, live URL/id, or a
   recorded browser observation.
-- `npm run verify` green before every commit (baseline **978**).
+- `npm run verify` green before every commit (baseline **1011**).
 - Never print credentials, cookies or tokens.
 - **Test captions must look like normal posts** — plain, boring, plausible
   content for the account, no jokes about automation, bans, bans-adjacent

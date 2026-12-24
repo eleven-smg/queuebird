@@ -528,6 +528,45 @@ buildPublishPreview({ text, link, at, handle, timezone, dryRun }) -> { ok, previ
 - Every function returns a new value and never mutates its input; hostile getters
   and malformed input fail closed.
 
+## `core/cleanup-rules.js` - rebuild Stage 8
+
+```js
+applyRules(items, { rule, count, windowDays, now }) ->
+  { ok, candidates, skipped, reason, index }
+```
+
+- Five retention rules over scan rows `{ id, at?, hasVideo?, hasPhoto?,
+  availability? }`: `all`, `firstN` (first `count`, default 25, 1-200),
+  `pastWeek` (older than `windowDays`, default 7, 1-365), `linkDeadEmbed`
+  (only `availability === 'unavailable'`) and `liveMedia` (media rendered and
+  not confirmed dead).
+- Fail-closed details: `pastWeek` requires a valid caller-supplied `now` and
+  skips undated items as `no-date`; `linkDeadEmbed` skips `unknown`/missing
+  availability as `not-confirmed-dead`; an item without media skips
+  `liveMedia` as `no-media`.
+- Every input item lands in exactly one of `candidates` or `skipped`
+  (`beyond-limit`, `no-date`, `too-recent`, `not-confirmed-dead`, `no-media`,
+  `confirmed-dead`). A malformed item or duplicate id fails the whole call.
+- The module never reads the clock and never decides the action kind.
+
+## `core/save-proof.js` - rebuild Stage 8
+
+```js
+verifySave(id, pools, { at }) -> { verified: true, method, at }
+                              | { verified: false, reason }
+verifyBatch(ids, pools, { at }) -> { ok, proofs, reason }
+```
+
+- Pools are `{ library, generalQueue, harvested }`, each an array of status
+  ids. The first pool containing the id proves the save; `method` is `library`,
+  `general-queue` or `harvested`.
+- Fail closed: a malformed or non-array pool fails the call (`invalid-pools`);
+  missing pools are empty (they prove nothing); non-string pool entries are
+  ignored; an id that matches nothing is `unverified`.
+- `at` (epoch milliseconds, caller-supplied) is required; the module never
+  reads the clock. The returned proof is exactly the shape `core/cleanup.js`
+  accepts as a verified save proof.
+
 ## `core/migrations.js` - rebuild M7
 
 ```js
@@ -560,9 +599,14 @@ collect(root, { selectors, limit }) -> { ok, observations, stats, reason }
 - `selectors` is the `harvest` group from `core/selectors.js`; the caller passes
   it in so there is exactly one selector registry and no second copy of X's DOM
   strings. A missing or empty selector is refused with `invalid-selectors`.
-- Each observation is `{ href, text, hasVideo, hasPhoto }` in page order. `href`
-  is the raw `href` attribute; parsing into a status id is left to `core/url.js`.
-  `text` is trimmed and capped at 2000 characters.
+- Each observation is `{ href, text, hasVideo, hasPhoto }` in page order
+  (`photoSrc` is always present; `embedHrefs` and `socialContext` only with
+  `wrappers: true`). `href` is the raw `href` attribute; parsing into a status
+  id is left to `core/url.js`. `text` is trimmed and capped at 2000
+  characters. With `timestamps: true` each observation also carries `at`: the
+  article's own `<time datetime>` parsed to epoch milliseconds, or `null`
+  when absent or unparseable. Both options default off, so the legacy shape
+  is unchanged.
 - `limit` defaults to 50 and is capped at 200. More rendered articles than the
   limit sets `stats.truncated`. An article with no status link is counted in
   `stats.unresolved` and skipped; a throwing lookup is counted in `stats.errors`

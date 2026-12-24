@@ -358,6 +358,47 @@ test('harvest cleanup requests are strictly validated because they click', () =>
   }
 });
 
+test('harvest cleanup accepts an optional bounded paceMs', () => {
+  assert.deepEqual(
+    normalizeRequest({ type: TYPES.HARVEST_CLEANUP, statusIds: ['111'], paceMs: 1800 }),
+    { ok: true, type: TYPES.HARVEST_CLEANUP, statusIds: ['111'], paceMs: 1800 }
+  );
+  for (const paceMs of [299, 10001, 1.5, '1800', NaN, -1, null]) {
+    assert.equal(
+      normalizeRequest({ type: TYPES.HARVEST_CLEANUP, statusIds: ['111'], paceMs }).reason,
+      REASONS.INVALID_VALUE,
+      String(paceMs)
+    );
+  }
+});
+
+test('cleanup scan requests are read-only and bounded', () => {
+  assert.deepEqual(normalizeRequest({ type: TYPES.CLEANUP_SCAN }), {
+    ok: true,
+    type: TYPES.CLEANUP_SCAN,
+  });
+  assert.deepEqual(normalizeRequest({ type: TYPES.CLEANUP_SCAN, limit: 200, scroll: false }), {
+    ok: true,
+    type: TYPES.CLEANUP_SCAN,
+    limit: 200,
+    scroll: false,
+  });
+  for (const limit of [0, 201, 1.5, '50', NaN]) {
+    assert.equal(
+      normalizeRequest({ type: TYPES.CLEANUP_SCAN, limit }).reason,
+      REASONS.INVALID_VALUE,
+      String(limit)
+    );
+  }
+  for (const scroll of ['yes', 1, null]) {
+    assert.equal(
+      normalizeRequest({ type: TYPES.CLEANUP_SCAN, scroll }).reason,
+      REASONS.INVALID_VALUE,
+      String(scroll)
+    );
+  }
+});
+
 test('harvest requests carry the cleanup opt-in flags', () => {
   assert.deepEqual(
     normalizeRequest({ type: TYPES.HARVEST, unlike: true, unbookmark: false, dryRun: true }),

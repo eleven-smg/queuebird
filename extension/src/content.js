@@ -440,6 +440,207 @@
   var CLEANUP_PACE_SPREAD = 900;
   var CLEANUP_MAX_IDS = 200;
   var CLEANUP_FAILURE_LIMIT = 3;
+  var cleanupInFlight = false;
+
+  function emptyCleanupSummary(reason) {
+    return {
+      ok: false,
+      reason: reason,
+      planned: 0,
+      done: 0,
+      already: 0,
+      missing: 0,
+      failed: 0,
+      stopped: false,
+      results: [],
+    };
+  }
+
+  /**
+   * Read-only Cleanup workspace scan (rebuild Stage B).
+   *
+   * Allowed only on the owner's own Likes and Bookmarks tabs; every other page
+   * is refused before anything is read. Uses the verified harvest reader with
+   * timestamps so the rule engine can decide post age. It never clicks and
+   * never stores anything.
+   */
+  function cleanupScan(options) {
+    var input = options && typeof options === 'object' ? options : {};
+    if (!core || !core.harvest || !core.selectors || !core.url) {
+      return Promise.resolve({
+        ok: false,
+        reason: 'core-unavailable',
+        surface: null,
+        items: [],
+        stats: null,
+      });
+    }
+    if (!core.surface || typeof core.surface.classify !== 'function') {
+      return Promise.resolve({
+        ok: false,
+        reason: 'surface-unsupported',
+        detail: 'guard-unavailable',
+        surface: null,
+        items: [],
+        stats: null,
+      });
+    }
+    var found = core.surface.classify(location.pathname);
+    if (!found.ok || (found.surface !== 'likes' && found.surface !== 'bookmarks')) {
+      return Promise.resolve({
+        ok: false,
+        reason: 'surface-unsupported',
+        detail: found.ok ? found.surface : found.reason,
+        surface: found.ok ? found.surface : null,
+        items: [],
+        stats: null,
+      });
+    }
+    var set = core.selectors.createSelectorSet();
+    if (!set.ok) {
+      return Promise.resolve({
+        ok: false,
+        reason: 'selectors-unavailable',
+        surface: found.surface,
+        items: [],
+        stats: null,
+      });
+    }
+
+    var limit = input.limit === undefined || input.limit === null ? 50 : input.limit;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) limit = 50;
+    var scroll = input.scroll !== false;
+
+    var items = [];
+    var seen = {};
+    var unresolved = 0;
+    var duplicates = 0;
+    var scrolls = 0;
+    var stable = 0;
+    var lastArticles = 0;
+    var stoppedAtTarget = false;
+
+    function pass() {
+      var result = core.harvest.collect(document, {
+        selectors: set.set.groups.harvest,
+        limit: 200,
+        wrappers: true,
+        timestamps: true,
+      });
+      if (!result || result.ok !== true) return false;
+      lastArticles = result.stats ? result.stats.articles : 0;
+      var passSeen = {};
+      for (var index = 0; index < result.observations.length; index += 1) {
+        if (items.length >= limit) break;
+        var observation = result.observations[index];
+        var href = observation && observation.href;
+        if (typeof href === 'string' && href.charAt(0) === '/') {
+          try {
+            href = location.origin + href;
+          } catch (_) {
+            href = null;
+          }
+        }
+        var statusId = null;
+        if (typeof href === 'string' && href.length > 0) {
+          var parsed = core.url.parseStatusUrl(href);
+          if (parsed && parsed.ok === true) statusId = parsed.id;
+        }
+        if (statusId === null) {
+          unresolved += 1;
+          continue;
+        }
+        if (passSeen[statusId]) {
+          duplicates += 1;
+          continue;
+        }
+        passSeen[statusId] = true;
+        // The same card stays in the DOM after scrolling; count it once.
+        if (seen[statusId]) continue;
+        seen[statusId] = true;
+        items.push({
+          id: statusId,
+          text: typeof observation.text === 'string' ? observation.text : '',
+          hasVideo: observation.hasVideo === true,
+          hasPhoto: observation.hasPhoto === true,
+          at:
+            Number.isSafeInteger(observation.at) && observation.at >= 0
+              ? observation.at
+              : null,
+        });
+      }
+      return true;
+    }
+
+    function finish() {
+      return {
+        ok: true,
+        reason: 'ok',
+        surface: found.surface,
+        items: items,
+        stats: {
+          articles: lastArticles,
+          collected: items.length,
+          duplicates: duplicates,
+          unresolved: unresolved,
+          truncated: stoppedAtTarget && scroll,
+          scrolls: scrolls,
+        },
+      };
+    }
+
+    function loop() {
+      if (!pass()) {
+        return Promise.resolve({
+          ok: false,
+          reason: 'harvest-failed',
+          surface: found.surface,
+          items: [],
+          stats: null,
+        });
+      }
+      if (items.length >= limit) {
+        stoppedAtTarget = true;
+        return Promise.resolve(finish());
+      }
+      if (!scroll) return Promise.resolve(finish());
+
+      var beforeHeight = documentHeight();
+      var beforeCount = items.length;
+      try {
+        window.scrollTo(0, beforeHeight);
+      } catch (_) {
+        return Promise.resolve(finish());
+      }
+      scrolls += 1;
+
+      return sleep(1200).then(function () {
+        var afterHeight = documentHeight();
+        if (items.length === beforeCount && afterHeight <= beforeHeight) {
+          stable += 1;
+        } else {
+          stable = 0;
+        }
+        if (stable >= 2 || scrolls >= 40) return finish();
+        return loop();
+      });
+    }
+
+    return loop().then(
+      function (value) {
+        return value;
+      },
+      function () {
+        return {
+          ok: false,
+          reason: 'cleanup-scan-failed',
+          surface: found.surface,
+          items: [],
+          stats: null,
+        };
+      }
+    );
+  }
 
   function locateButton(statusId, kind, tries) {
     var attempt = 0;
@@ -511,23 +712,21 @@
   }
 
   function cleanupRun(request) {
+    if (cleanupInFlight) {
+      return Promise.resolve(emptyCleanupSummary('already-running'));
+    }
     if (!core || !core['harvest-action'] || !core.surface) {
-      return Promise.resolve({
-        ok: false,
-        reason: 'core-unavailable',
-        planned: 0,
-        done: 0,
-        already: 0,
-        missing: 0,
-        failed: 0,
-        stopped: false,
-      });
+      return Promise.resolve(emptyCleanupSummary('core-unavailable'));
     }
     var input = request && typeof request === 'object' ? request : {};
     var statusIds = Array.isArray(input.statusIds) ? input.statusIds.slice(0, CLEANUP_MAX_IDS) : [];
     var unlike = input.unlike === true;
     var unbookmark = input.unbookmark === true;
     var dryRun = input.dryRun === true;
+    var paceMs =
+      Number.isSafeInteger(input.paceMs) && input.paceMs >= 300 && input.paceMs <= 10000
+        ? input.paceMs
+        : CLEANUP_PACE_MS;
 
     var surface = core.surface.classify(location.pathname);
     var plan = core['harvest-action'].planActions({
@@ -540,16 +739,7 @@
       statusIds: statusIds,
     });
     if (!plan.ok) {
-      return Promise.resolve({
-        ok: false,
-        reason: plan.reason,
-        planned: 0,
-        done: 0,
-        already: 0,
-        missing: 0,
-        failed: 0,
-        stopped: false,
-      });
+      return Promise.resolve(emptyCleanupSummary(plan.reason));
     }
 
     var summary = {
@@ -562,6 +752,10 @@
       failed: 0,
       stopped: false,
       surface: surface.ok === true ? surface.surface : null,
+      // One entry per attempted id in plan order: { statusId, outcome } with
+      // outcome 'done' | 'already' | 'missing' | 'failed'. Ids never reached
+      // because of a stop keep no entry and stay pending in the ledger.
+      results: [],
     };
     if (plan.actions.length === 0) return Promise.resolve(summary);
     if (dryRun) {
@@ -569,6 +763,8 @@
       return Promise.resolve(summary);
     }
 
+    cleanupInFlight = true;
+    likeStopRequested = false;
     // The harvest left the page scrolled to the end of the collected range.
     // Walk it again from the top so the posts are on screen in the same order
     // they were collected.
@@ -596,27 +792,33 @@
         return locateButton(action.statusId, action.kind, 3).then(function (button) {
           if (!button) {
             summary.missing += 1;
+            summary.results.push({ statusId: action.statusId, outcome: 'missing' });
             return;
           }
           return performRemoval(button, action.statusId, action.kind).then(function (outcome) {
             if (outcome === 'done') {
               summary.done += 1;
+              summary.results.push({ statusId: action.statusId, outcome: 'done' });
               failures = 0;
             } else if (outcome === 'already') {
               summary.already += 1;
+              summary.results.push({ statusId: action.statusId, outcome: 'already' });
             } else if (outcome === 'gone') {
               summary.missing += 1;
+              summary.results.push({ statusId: action.statusId, outcome: 'missing' });
             } else {
               summary.failed += 1;
+              summary.results.push({ statusId: action.statusId, outcome: 'failed' });
               failures += 1;
             }
-            return sleep(CLEANUP_PACE_MS + Math.floor(Math.random() * CLEANUP_PACE_SPREAD));
+            return sleep(paceMs + Math.floor(Math.random() * CLEANUP_PACE_SPREAD));
           });
         });
       });
     });
 
     return chain.then(function () {
+      cleanupInFlight = false;
       if (summary.reason === 'ok' && summary.done + summary.already === summary.planned) {
         summary.reason = 'ok';
       }
@@ -1760,7 +1962,36 @@
           sendResponse(result);
         },
         function () {
-          sendResponse({ ok: false, reason: 'cleanup-failed', planned: 0, done: 0 });
+          sendResponse({
+            ok: false,
+            reason: 'cleanup-failed',
+            planned: 0,
+            done: 0,
+            results: [],
+          });
+        }
+      );
+      return true;
+    }
+
+    if (message.type === messages.TYPES.CLEANUP_SCAN) {
+      var scanRequest = messages.normalizeRequest(message);
+      if (!scanRequest.ok) {
+        sendResponse({ ok: false, reason: scanRequest.reason, surface: null, items: [], stats: null });
+        return false;
+      }
+      cleanupScan(scanRequest).then(
+        function (result) {
+          sendResponse(result);
+        },
+        function () {
+          sendResponse({
+            ok: false,
+            reason: 'cleanup-scan-failed',
+            surface: null,
+            items: [],
+            stats: null,
+          });
         }
       );
       return true;
