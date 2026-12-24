@@ -439,9 +439,10 @@ fetched syndication fallback when the DOM shows no embedded link.
    critical/serious WCAG A/AA violations = 0, no horizontal page overflow,
    keyboard-only rail navigation reaches all ten workspaces. `.table-wrap`
    scroll regions are keyboard-focusable (`tabindex="0"`).
-6. **Clean-clone verification.** `npm ci && npm run verify` on a fresh clone of
-   `origin/main` — evidence recorded in `docs/LIVE-CHECK-RELEASE-HARDENING.md`
-   and `docs/PROGRESS-2026-12-20.md` after the fix commit was pushed.
+6. **Clean-clone verification.** Fresh clone of `origin/main` at `d2378a9`:
+   `npm run verify` = 978/978 with zero installed packages (`npm ci` is not
+   applicable — the repo carries no lockfile by design; zero runtime deps).
+   Evidence in `docs/LIVE-CHECK-RELEASE-HARDENING.md`.
 
 **Still open**
 
