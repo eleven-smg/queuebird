@@ -18,10 +18,16 @@
     return typeof value === 'object' && value !== null && !Array.isArray(value);
   }
 
+  /**
+   * The shared General Queue (`general::shared`) is the only queue this build
+   * persists, so the status strip's Queued count reads its items. The record is
+   * `{ version, items, savedAt }`; anything else counts as empty. Queue items
+   * carry no scheduled time, so the Next-slot read below stays "not planned".
+   */
   function queueItems(entries) {
-    const record = entries.queue;
-    if (!isRecord(record)) return [];
-    return Array.isArray(record.value) ? record.value : [];
+    const record = entries['general::shared'];
+    if (!isRecord(record) || !isRecord(record.value)) return [];
+    return Array.isArray(record.value.items) ? record.value.items : [];
   }
 
   function nextSlot(items) {

@@ -2598,3 +2598,373 @@ test('the Cleanup workspace scans an open Likes tab, applies a rule and gates Ex
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('the General Queue adds, pulls across profiles, exports, imports, clears and feeds Cleanup save-proof', { skip }, async (t) => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-general-queue-'));
+  let context = null;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      acceptDownloads: true,
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+  } catch (error) {
+    t.skip(`cannot launch Chromium with extensions: ${error.message}`);
+    return;
+  }
+
+  try {
+    let worker = context.serviceWorkers()[0];
+    if (!worker) {
+      worker = await context.waitForEvent('serviceworker', { timeout: 20000 }).catch(() => null);
+    }
+    if (!worker) {
+      t.skip('the extension service worker did not register in this browser build');
+      return;
+    }
+
+    const id = new URL(worker.url()).host;
+    const profile = (handle, displayName) => ({
+      handle,
+      displayName,
+      timezone: 'UTC',
+      createdAt: null,
+      warmupStage: 1,
+      limits: { posts: 6, replies: 0, follows: 0 },
+      status: 'active',
+    });
+    const book = {
+      profiles: { alice: profile('alice', 'Alice'), bob: profile('bob', 'Bob') },
+      order: ['alice', 'bob'],
+      selected: 'alice',
+    };
+    const item = (statusId, author, text, media, availability, used) => ({
+      statusId,
+      author,
+      url: `https://x.com/${author || 'i'}/status/${statusId}`,
+      text,
+      media,
+      availability,
+      used,
+    });
+    const aliceLibrary = {
+      version: 1,
+      handle: 'alice',
+      capturedAt: Date.UTC(2026, 11, 1, 9, 0, 0),
+      harvest: { found: 3, duplicates: 0, unresolved: 0 },
+      items: [
+        item('1001', 'alice', 'first post', 'video', 'available', false),
+        item('1002', 'bob', 'second post', 'photo', 'unknown', false),
+        item('1003', 'alice', 'third post', 'photo', 'available', true),
+      ],
+    };
+    const bobLibrary = {
+      version: 1,
+      handle: 'bob',
+      capturedAt: Date.UTC(2026, 11, 2, 9, 0, 0),
+      harvest: { found: 1, duplicates: 0, unresolved: 0 },
+      items: [item('1001', 'alice', 'first post', 'video', 'available', false)],
+    };
+
+    await worker.evaluate(
+      async ({ book, aliceLibrary, bobLibrary }) => {
+        await chrome.storage.local.set({
+          'qb:profiles': { value: book, revision: 1 },
+          'qb:library:alice': { value: aliceLibrary, revision: 1 },
+          'qb:library:bob': { value: bobLibrary, revision: 1 },
+        });
+      },
+      { book, aliceLibrary, bobLibrary }
+    );
+
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await page.goto(`chrome-extension://${id}/dashboard/index.html`);
+    await page.waitForFunction(
+      () => document.body.getAttribute('data-queuebird-connected') === 'yes',
+      undefined,
+      { timeout: 10000 }
+    );
+
+    await page.locator('a[href="#library"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#library').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // No shared record yet: the panel says so honestly and offers no pull.
+    assert.equal(await page.textContent('[data-gq-badge]'), 'empty');
+    assert.equal(await page.textContent('[data-gq="total"]'), '0');
+    assert.equal(await page.textContent('[data-gq="limit"]'), '2000');
+    assert.equal(await page.locator('[data-gq-add]').isDisabled(), false);
+    assert.equal(await page.locator('[data-gq-pull]').isDisabled(), true);
+    assert.match(await page.textContent('[data-gq-rows]'), /The General queue is empty/);
+    assert.match(
+      await page.textContent('[data-gq-stagger]'),
+      /Scheduling order: @alice from \+0d, @bob from \+7d\./
+    );
+
+    // Add the two unused Library ids under the niche tag.
+    await page.selectOption('[data-gq-tag]', 'niche');
+    await page.click('[data-gq-add]');
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-gq="total"]').textContent === '2' &&
+        document.querySelector('[data-gq-badge]').textContent === 'shared',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(
+      await page.textContent('#general-queue-note'),
+      /Added 2 post\(s\) to the General queue under "niche"\./
+    );
+    assert.equal(await page.textContent('[data-gq="all"]'), '0');
+    assert.equal(await page.textContent('[data-gq="niche"]'), '2');
+    assert.equal(await page.textContent('[data-gq="longform"]'), '0');
+    assert.equal(await page.locator('[data-gq-rows] tr').count(), 2);
+    const addedRows = await page.locator('[data-gq-rows] tr').allTextContents();
+    assert.match(addedRows[0], /1001.*niche.*@alice/);
+    assert.match(addedRows[1], /1002.*niche.*@alice/);
+
+    let stored = await worker.evaluate(async () => {
+      const record = await chrome.storage.local.get('qb:general::shared');
+      return record['qb:general::shared'];
+    });
+    assert.equal(stored.value.version, 1);
+    assert.deepEqual(
+      stored.value.items.map((entry) => [entry.statusId, entry.tag, entry.source]),
+      [
+        ['1001', 'niche', 'alice'],
+        ['1002', 'niche', 'alice'],
+      ]
+    );
+
+    // Adding again finds both already queued and changes nothing.
+    await page.click('[data-gq-add]');
+    await page.waitForFunction(
+      () =>
+        /Added 0 post\(s\) to the General queue under "niche"\. 2 already queued\./.test(
+          document.getElementById('general-queue-note').textContent
+        ),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-gq="total"]'), '2');
+    assert.equal(await page.locator('[data-gq-rows] tr').count(), 2);
+
+    // Export downloads a JSON copy of the shared queue.
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 10000 }),
+      page.click('[data-gq-export]'),
+    ]);
+    assert.equal(download.suggestedFilename(), 'queuebird-general-queue.json');
+    const exportedText = fs.readFileSync(await download.path(), 'utf8');
+    const exported = JSON.parse(exportedText);
+    assert.equal(exported.version, 1);
+    assert.deepEqual(
+      exported.items.map((entry) => [entry.statusId, entry.tag, entry.source]),
+      [
+        ['1001', 'niche', 'alice'],
+        ['1002', 'niche', 'alice'],
+      ]
+    );
+    await page.waitForFunction(
+      () =>
+        /Exported 2 queue entry\(ies\) to queuebird-general-queue\.json\./.test(
+          document.getElementById('general-queue-note').textContent
+        ),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // Bob already holds 1001, so pulling with any tag offers only 1002.
+    await page.locator('a[href="#accounts"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#accounts').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.selectOption('[data-profile-select]', 'bob');
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-status="account"] dd').textContent === '@bob' &&
+        document.querySelector('[data-library="collected"]').textContent === '1',
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.locator('a[href="#library"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#library').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-gq="total"]'), '2');
+    await page.click('[data-gq-pull]');
+    await page.waitForFunction(
+      () => document.querySelector('#plan').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.inputValue('[data-plan-items]'), '1002');
+    assert.match(
+      await page.textContent('#general-queue-note'),
+      /Pulled 1 id\(s\) into Plan for @bob \(1 already held, 0 other tag\(s\) skipped\)\. Nothing was scheduled\./
+    );
+
+    // Pulling copied the id; the shared queue still holds both entries.
+    stored = await worker.evaluate(async () => {
+      const record = await chrome.storage.local.get('qb:general::shared');
+      return record['qb:general::shared'];
+    });
+    assert.equal(stored.value.items.length, 2);
+
+    // Back to alice: clear the shared queue with a two-step confirm.
+    await page.locator('a[href="#accounts"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#accounts').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.selectOption('[data-profile-select]', 'alice');
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-status="account"] dd').textContent === '@alice' &&
+        document.querySelector('[data-library="collected"]').textContent === '3',
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.locator('a[href="#library"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#library').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.click('[data-gq-clear]');
+    assert.equal(await page.textContent('[data-gq-clear]'), 'Confirm clear');
+    await page.click('[data-gq-clear]');
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-gq="total"]').textContent === '0' &&
+        document.querySelector('[data-gq-badge]').textContent === 'empty',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(
+      await page.textContent('#general-queue-note'),
+      /The shared General queue was cleared for every profile\./
+    );
+    stored = await worker.evaluate(async () => {
+      const record = await chrome.storage.local.get('qb:general::shared');
+      return record['qb:general::shared'];
+    });
+    assert.equal(stored.value.items.length, 0);
+
+    // Import and merge restores the exported entries; a second import is all duplicates.
+    await page.locator('[data-gq-import]').evaluate((el) => {
+      el.closest('details').open = true;
+    });
+    await page.fill('[data-gq-import]', exportedText);
+    await page.click('[data-gq-import-form] button[type="submit"]');
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-gq="total"]').textContent === '2' &&
+        document.querySelector('[data-gq-badge]').textContent === 'shared',
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.match(
+      await page.textContent('#general-queue-note'),
+      /Imported 2 new entry\(ies\); 0 already present\./
+    );
+    assert.equal(await page.inputValue('[data-gq-import]'), '');
+
+    await page.fill('[data-gq-import]', exportedText);
+    await page.click('[data-gq-import-form] button[type="submit"]');
+    await page.waitForFunction(
+      () =>
+        /Imported 0 new entry\(ies\); 2 already present\./.test(
+          document.getElementById('general-queue-note').textContent
+        ),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.textContent('[data-gq="total"]'), '2');
+    stored = await worker.evaluate(async () => {
+      const record = await chrome.storage.local.get('qb:general::shared');
+      return record['qb:general::shared'];
+    });
+    assert.deepEqual(
+      stored.value.items.map((entry) => entry.statusId),
+      ['1001', '1002']
+    );
+
+    // Clear alice's Library: the Cleanup scan now proves saves from the General
+    // Queue alone (tag is irrelevant to proof; membership is what counts).
+    await page.click('[data-library-clear]');
+    assert.equal(await page.textContent('[data-library-clear]'), 'Confirm clear');
+    await page.click('[data-library-clear]');
+    await page.waitForFunction(
+      () => /Library cleared/.test(document.getElementById('library-note').textContent),
+      undefined,
+      { timeout: 10000 }
+    );
+
+    // A local stand-in for an open Likes tab (no real X traffic).
+    const likesHtml = [
+      '<!doctype html><html><head><title>Likes</title></head><body><main>',
+      '<article data-testid="tweet">',
+      '<a href="/alice/status/1001"><time datetime="2026-11-01T00:00:00.000Z">Nov 1</time></a>',
+      '<div lang="en" dir="auto">first post</div>',
+      '</article>',
+      '<article data-testid="tweet">',
+      '<a href="/bob/status/1002"><time datetime="2026-11-02T00:00:00.000Z">Nov 2</time></a>',
+      '<div lang="en" dir="auto">second post</div>',
+      '</article>',
+      '<article data-testid="tweet">',
+      '<a href="/carol/status/1003"><time datetime="2026-11-03T00:00:00.000Z">Nov 3</time></a>',
+      '<div lang="en" dir="auto">third post</div>',
+      '</article>',
+      '</main></body></html>',
+    ].join('');
+    await context.route('https://x.com/i/history/likes', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: likesHtml })
+    );
+    const xpage = await context.newPage();
+    await xpage.goto('https://x.com/i/history/likes');
+    await xpage.waitForSelector('#queuebird-launcher', { timeout: 10000 });
+
+    await page.locator('a[href="#accounts"]').first().click();
+    await page.fill('[data-publish-identity]', 'alice');
+    await page.locator('a[href="#cleanup"]').first().click();
+    await page.waitForFunction(
+      () => document.querySelector('#cleanup').classList.contains('is-active'),
+      undefined,
+      { timeout: 10000 }
+    );
+    await page.locator('#cleanup details.advanced').evaluate((el) => {
+      el.open = true;
+    });
+    await page.uncheck('[data-cleanup-scan-scroll]');
+    await page.click('[data-cleanup-scan]');
+    await page.waitForFunction(
+      () => document.querySelector('[data-cleanup-badge]').textContent === 'dry run',
+      undefined,
+      { timeout: 15000 }
+    );
+    assert.equal(await page.textContent('[data-cleanup="actions"]'), '2');
+    assert.equal(await page.textContent('[data-cleanup="blocked"]'), '1');
+    const cleanupRows = await page.locator('[data-cleanup-rows] tr').allTextContents();
+    assert.equal(cleanupRows.length, 3);
+    assert.match(cleanupRows[0], /1001.*verified \(general-queue\)/);
+    assert.match(cleanupRows[1], /1002.*verified \(general-queue\)/);
+    assert.match(cleanupRows[2], /1003.*unverified \(blocked\)/);
+    assert.equal(await page.locator('[data-cleanup-execute]').isDisabled(), true);
+
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});

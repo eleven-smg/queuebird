@@ -42,17 +42,17 @@ test('an empty hydrated store reports zero', () => {
   });
 });
 
-test('the queue count and earliest slot come from the queue record', () => {
+test('the Queued count comes from the shared General Queue record', () => {
   const state = buildDashboardState({
     ping: { ok: true, hydrated: true },
     entries: {
       plan: { value: { days: 2 }, revision: 3 },
-      queue: {
-        value: [
-          { id: '1', scheduledAt: '2026-12-02T18:30' },
-          { id: '2', scheduledAt: '2026-12-01T09:00' },
-          { id: '3' },
-        ],
+      'general::shared': {
+        value: {
+          version: 1,
+          items: [{ statusId: '1', tag: 'all' }, { statusId: '2', tag: 'niche' }, { statusId: '3' }],
+          savedAt: null,
+        },
         revision: 4,
       },
     },
@@ -60,32 +60,42 @@ test('the queue count and earliest slot come from the queue record', () => {
 
   assert.equal(state.keyCount, 2);
   assert.equal(state.queued, 3);
-  assert.equal(state.nextSlot, '2026-12-01T09:00');
+  // General Queue items carry no scheduled time, so the slot stays unplanned.
+  assert.equal(state.nextSlot, 'not planned');
   assert.equal(state.label, '2 stored keys');
 });
 
-test('a malformed or non-array queue value counts as empty', () => {
-  for (const value of [null, 'items', { length: 2 }, 7]) {
+test('a malformed or missing queue record counts as empty', () => {
+  for (const value of [null, 'items', { version: 1, items: 'nope' }, 7, { items: [] }]) {
     const state = buildDashboardState({
       ping: { ok: true, hydrated: true },
-      entries: { queue: { value, revision: 1 } },
+      entries: { 'general::shared': { value, revision: 1 } },
     });
-    assert.equal(state.queued, 0);
+    assert.equal(state.queued, 0, JSON.stringify(value));
     assert.equal(state.nextSlot, 'not planned');
   }
+  // No record at all is also empty.
+  const missing = buildDashboardState({ ping: { ok: true, hydrated: true }, entries: {} });
+  assert.equal(missing.queued, 0);
 });
 
-test('non-string and empty slot times are ignored', () => {
+test('next slot picks the earliest scheduled time when an item carries one', () => {
+  // The current General Queue does not store scheduled times, so this exercises
+  // the generic next-slot read: bad times are ignored and the earliest wins.
   const state = buildDashboardState({
     ping: { ok: true, hydrated: true },
     entries: {
-      queue: {
-        value: [
-          { scheduledAt: 5 },
-          { scheduledAt: '' },
-          { scheduledAt: '2026-12-03T10:00' },
-          null,
-        ],
+      'general::shared': {
+        value: {
+          version: 1,
+          items: [
+            { scheduledAt: 5 },
+            { scheduledAt: '' },
+            { scheduledAt: '2026-12-03T10:00' },
+            null,
+          ],
+          savedAt: null,
+        },
         revision: 1,
       },
     },

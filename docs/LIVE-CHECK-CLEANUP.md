@@ -17,7 +17,7 @@ clicked in any automated test.**
 |---|---|---|
 | Read-only open-tab scan (Likes/Bookmarks only) | **VERIFIED** local | `CLEANUP_SCAN` message (`extension/src/messages.js`) + `cleanupScan()` in `extension/src/content.js`: allow-lists `/i/history/likes` and `/i/history` via `core.surface.classify`, never clicks; harvest reader with opt-in `timestamps: true`; optional `limit` 1–200, `scroll` (default on, stops after 2 stable passes or 40 scrolls). `tests/extension-messages.test.js` (+2) and `tests/harvest.test.js` (+1); browser smoke test 16 of 16 in `browser-smoke/extension.cjs` |
 | Five retention rules | **VERIFIED** local | `core/cleanup-rules.js` (new core module): `all`, `firstN` (1–200, default 25), `pastWeek` (1–365 days, default 7; undated → `no-date`; needs explicit `now`), `linkDeadEmbed` (only Library `unavailable`), `liveMedia`. `tests/cleanup-rules.test.js` (10 tests); smoke switches to `linkDeadEmbed` and sees exactly the Library-marked-dead post |
-| Save-proof (Library → General Queue → parked photo pool) | **VERIFIED** local | `core/save-proof.js` (new core module): first matching pool names the method `library`/`general-queue`/`harvested`; anything else blocked `unverified-save`; explicit `at` required; General Queue pool is an **empty array until Stage C**. `tests/save-proof.test.js` (9 tests) + `tests/dashboard-cleanup.test.js` (+11); smoke proves from the Library (`verified (library)`) and blocks the unknown post |
+| Save-proof (Library → General Queue → parked photo pool) | **VERIFIED** local | `core/save-proof.js` (new core module): first matching pool names the method `library`/`general-queue`/`harvested`; anything else blocked `unverified-save`; explicit `at` required; at the time of this check the General Queue pool was an empty array until Stage C (since 2026-12-25 it is fed from `general::shared` — see `LIVE-CHECK-GENERAL-QUEUE.md`). `tests/save-proof.test.js` (9 tests) + `tests/dashboard-cleanup.test.js` (+11); smoke proves from the Library (`verified (library)`) and blocks the unknown post; smoke 17 of `LIVE-CHECK-GENERAL-QUEUE.md` proves from the General Queue (`verified (general-queue)`) |
 | Live execution gating | **VERIFIED** local | Execute stays disabled until the live box is ticked **and** the confirmation box reads exactly `cleanup @<handle in lowercase>` **and** a pending batch exists. Smoke checks all three gates (wrong handle, missing tick, untick) and never clicks Execute |
 | Paced batches of ≤25 via the live-proven rail | **VERIFIED static; real X LIVE PENDING** | `HARVEST_CLEANUP` gained optional `paceMs` (300–10000; workspace passes 1800) and per-id `results`; content.js `cleanupRun` gained an `already-running` guard and clears it in its final `then`. The unlike/unbookmark clicking itself is the same rail that was live-verified 2026-12-18 (`LIVE-CHECK-HARVEST-CLEANUP.md`); `tests/extension-messages.test.js` bounds-checks `paceMs` |
 | Stop | **VERIFIED static; real X LIVE PENDING** | Stop button enabled only while executing; sends the existing `LIKE_STOP`, which the rail checks between posts; halts after the current post and the run is saved |
@@ -102,8 +102,10 @@ node --test browser-smoke/extension.cjs
 
 ## Known limits
 
-- The General Queue save-proof pool is an empty array until Stage C, so only
-  Library and parked-photo-pool saves prove anything today.
+- At the time of this check the General Queue save-proof pool was an empty
+  array until Stage C; **Stage 5 (2026-12-25) now feeds it from
+  `general::shared`**, so General Queue saves prove as `general-queue`
+  (`LIVE-CHECK-GENERAL-QUEUE.md`).
 - Profile-page scanning (`/media` or `/posts`) from the original Stage 8 text
   is not built; the read scope is the open Likes or Bookmarks tab only.
 - The per-post audit lives in the saved run ledger, not in Settings → Recent

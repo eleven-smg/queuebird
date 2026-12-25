@@ -567,6 +567,39 @@ verifyBatch(ids, pools, { at }) -> { ok, proofs, reason }
   reads the clock. The returned proof is exactly the shape `core/cleanup.js`
   accepts as a verified save proof.
 
+## `core/general-queue.js` - rebuild Stage 5
+
+```js
+addItems(queue, { ids, tag, at, source }) ->
+  { ok, queue, added, duplicates, overflow, reason, index }
+pullItems(queue, { tag, excludeIds }) ->
+  { ok, items, excluded, filtered, reason, index }
+exportQueue(queue) -> { ok, value, reason }
+importMerge(local, incoming, { at }) ->
+  { ok, queue, merged, duplicates, overflow, reason, index }
+staggerOffsets(handles, stepDays) -> { ok, offsets, reason, index }
+parseQueue(value) -> queue | null
+```
+
+- One browser-wide shared queue record: `{ version: 1, items: [{ statusId,
+  tag, addedAt, source }], savedAt }`, stored at `general::shared`. Pure: no
+  DOM, storage, network, clock or randomness; the caller passes `at`.
+- Tags are `all`, `niche`, `longform`. `pullItems` accepts the wildcard `any`
+  (not a storable tag) or one tag, plus `excludeIds` (ids the receiving account
+  already holds), counting `excluded` / `filtered` without mutating the queue.
+  Pulling copies; it never removes, so a post can be planned on several
+  accounts.
+- Hard cap `MAX_ITEMS = 2000`: adding or importing past it counts `overflow`
+  and never exceeds. Duplicate ids (existing or repeated inside one call) are
+  counted and skipped. Strict parsing: a malformed record is refused whole;
+  duplicate statusIds inside one record are corrupt.
+- `exportQueue` returns a JSON-ready deep copy. `importMerge` keeps existing
+  local ids (local wins), counts duplicates/overflow and sets `savedAt` when
+  `at` is given. Inputs are never mutated; outputs are frozen.
+- `staggerOffsets(handles, stepDays = 7)` is read-only guidance: the account at
+  position `i` starts `i * stepDays` days after the first (step 1-365, default
+  7). It never writes or changes a schedule.
+
 ## `core/migrations.js` - rebuild M7
 
 ```js

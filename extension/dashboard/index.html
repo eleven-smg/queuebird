@@ -496,6 +496,73 @@
           </div>
         </article>
 
+        <article class="preview-card" aria-labelledby="general-queue-heading">
+          <div class="preview-head">
+            <h3 id="general-queue-heading">General queue</h3>
+            <span class="badge badge-unknown" data-gq-badge>shared</span>
+          </div>
+          <p class="action-note">A browser-wide pool shared by every profile. Add unused Library posts under a tag, then pull them into another account's Plan; posts the pulling account already holds are skipped. Pulling copies and never removes, so the same post can be planned on several accounts. Nothing here posts or schedules anything.</p>
+          <ul class="stat-list" aria-label="General queue summary">
+            <li><span>Queued</span><strong data-gq="total">-</strong></li>
+            <li><span>all</span><strong data-gq="all">-</strong></li>
+            <li><span>niche</span><strong data-gq="niche">-</strong></li>
+            <li><span>longform</span><strong data-gq="longform">-</strong></li>
+            <li><span>Limit</span><strong data-gq="limit">2000</strong></li>
+          </ul>
+          <div class="control-grid">
+            <label class="field">Tag to add
+              <select data-gq-tag>
+                <option value="all">all</option>
+                <option value="niche">niche</option>
+                <option value="longform">longform</option>
+              </select>
+            </label>
+            <label class="field">Pull with tag
+              <select data-gq-filter>
+                <option value="any">Any tag</option>
+                <option value="all">all</option>
+                <option value="niche">niche</option>
+                <option value="longform">longform</option>
+              </select>
+            </label>
+          </div>
+          <div class="button-row">
+            <button class="button button-secondary" type="button" data-gq-add>Add available to General Queue</button>
+            <button class="button button-secondary" type="button" data-gq-pull>Pull from General Queue</button>
+            <button class="button button-secondary" type="button" data-gq-export>Export queue</button>
+            <button class="button button-secondary" type="button" data-gq-clear>Clear queue</button>
+          </div>
+          <p class="action-note" data-gq-stagger></p>
+          <details class="advanced">
+            <summary>Import queue JSON</summary>
+            <form class="publish-form" data-gq-import-form>
+              <label class="field">Paste an exported queue
+                <textarea data-gq-import rows="4" placeholder="paste a Queuebird general-queue export" autocomplete="off"></textarea>
+              </label>
+              <div class="button-row">
+                <button class="button button-secondary" type="submit">Import and merge</button>
+              </div>
+            </form>
+          </details>
+          <p class="action-note" id="general-queue-note" role="status"></p>
+          <div class="table-wrap" tabindex="0">
+            <table class="data-table">
+              <caption>General queue entries</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Post</th>
+                  <th scope="col">Tag</th>
+                  <th scope="col">Added by</th>
+                  <th scope="col">Added</th>
+                </tr>
+              </thead>
+              <tbody data-gq-rows>
+                <tr><td colspan="4">The General queue is empty. Add posts from the Library above.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
         <details class="advanced">
           <summary>Availability rules</summary>
           <p class="note">A rendered photo or video proves the post is available. A text-only post stays unknown; wording such as "deleted" is never proof. Unavailable items are skipped when sending to Plan.</p>
@@ -1345,6 +1412,7 @@
   <script src="communities-model.js"></script>
   <script src="dm-model.js"></script>
   <script src="analytics-model.js"></script>
+  <script src="general-queue-model.js"></script>
   <script src="live.js"></script>
 </body>
 </html>

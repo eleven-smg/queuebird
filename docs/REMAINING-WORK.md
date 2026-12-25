@@ -1,15 +1,15 @@
-# Remaining work — audited 2026-12-24
+# Remaining work — audited 2026-12-25
 
 This is the complete list of what is **not finished**, taken from the shipped
-build (`main` with Cleanup workspace execution local, wrapper resolution, DMs
-local code, caption extras, release hardening local, manifest `0.18.2`, 1011
-tests) and the staged plan in
+build (`main` with the shared General Queue local, Cleanup workspace execution
+local, wrapper resolution, DMs local code, caption extras, release hardening
+local, manifest `0.18.2`, 1036 tests) and the staged plan in
 `REBUILD-PLAN.md`. Each item says what is missing, the steps to finish it, how
 it will be proven, and what blocks it.
 
 Status legend: **NOT STARTED**, **PARTIAL**, **CODE DONE / LIVE PENDING**,
 **DONE (local) — LIVE PENDING**.
-Last audit: 2026-12-24.
+Last audit: 2026-12-25.
 
 Priority order is the owner's: Communities → proxy → DM bot, then the rest.
 
@@ -305,7 +305,7 @@ Schedule all). The three extras are now built locally.
   posts.
 - Tests: `tests/caption-pool.test.js` (15), `tests/caption-model.test.js` (8);
   **961 tests at that stage, 0 failures**; browser smoke **15/15** with the new
-  caption test in `browser-smoke/extension.cjs` (current baseline 1011).
+  caption test in `browser-smoke/extension.cjs` (current baseline 1036).
 
 **Not built (recorded so it is not silently dropped)**
 
@@ -327,17 +327,66 @@ Schedule all). The three extras are now built locally.
 
 ---
 
-## 7. General queue + multi-account — Stage 5 — PARTIAL
+## 7. General queue + multi-account — Stage 5 — PARTIAL (local done, live pending; reuse tracking partial)
 
-**Steps**
+Local build verified 2026-12-24/25 — `docs/LIVE-CHECK-GENERAL-QUEUE.md`.
 
-1. Shared queue record across profiles with tags and status.
-2. Cross-account reuse tracking (same source post, different accounts).
-3. Staggered scheduling across accounts.
-4. Export/import of the queue (JSON), tested round-trip.
-5. Status strip `Queued` becomes real.
+**Built locally**
 
-**Blocked by:** nothing. **Risk:** storage revision races across profiles.
+1. **Shared queue record** — `core/general-queue.js` (new, 37th core module):
+   browser-wide `general::shared` `{ version: 1, items: [{ statusId, tag,
+   addedAt, source }], savedAt }`; tags `all` / `niche` / `longform`; cap
+   `MAX_ITEMS = 2000`; strict `parseQueue` (malformed record refused whole,
+   duplicate statusIds corrupt); no clock in the module. `extension/dashboard/
+   general-queue-model.js` maps it to panel state and guards JSON import
+   (≤ 1 MB, JSON errors refused).
+2. **Cross-account reuse** — Library **General queue** panel: **Add available
+   to General Queue** copies the active profile's unused, non-unavailable
+   Library ids under one tag (source = handle, dedupe + overflow counted);
+   **Pull from General Queue** copies matching entries (filter `Any tag` or one
+   tag) into Plan's **Status ids** box, skipping ids already in the active
+   profile's Library (used or unused) and counting `excluded` / `filtered`.
+   Pulling never removes from the queue, so the same post can be planned on
+   several accounts. **Limit:** exclusion uses the Library only; there is no
+   separate posted ledger and the queue does not record which account posted
+   on X.
+3. **Staggered scheduling** — read-only guidance only: `staggerOffsets(handles,
+   stepDays = 7)` renders `Scheduling order: @a from +0d, @b from +7d …` from
+   the local profile order. It writes no schedule; the owner still sets each
+   account's start date in Plan/Publish. No automatic cross-account stagger is
+   built.
+4. **Export / import** — **Export queue** downloads `queuebird-general-queue
+   .json` (deep copy); collapsed **Import queue JSON** parses strictly and
+   merges (existing local ids win, duplicates/overflow counted, `savedAt`
+   updated); two-step **Clear queue**; every write compare-and-swap via
+   `expectedRevision` with a "changed elsewhere" refusal on a lost race.
+5. **Status strip `Queued` real** — `extension/src/dashboard-model.js`
+   `queueItems` reads `general::shared`; **Next slot** stays `not planned`
+   (entries carry no scheduled time). Cleanup save-proof's `generalQueue` pool
+   is now fed from `general::shared` (Stage 8's empty-until-Stage-C note is
+   resolved).
+6. **Tests** — `tests/general-queue.test.js` (16), `tests/general-queue-model
+   .test.js` (9), `tests/extension-dashboard-model.test.js` (7, queue tests
+   rewritten for the shared record), browser smoke test 17 in
+   `browser-smoke/extension.cjs` (add → duplicate → export → switch profile →
+   pull skipping held id → clear → import → re-import → Cleanup save-proof from
+   the General Queue on a local fixture Likes page). **1036 unit tests, 0
+   failures; browser smoke 17/17; a11y 5/5.**
+
+**Still missing / live pending**
+
+- Real-X cross-account scheduling: add on account A, pull and schedule on
+  account B's real X account, then confirm A/C can still plan the same post in
+  a later window (live pending — `@winniegoonx` suspended).
+- Real multi-account switching on x.com stays manual; no automated account
+  switching is built.
+- Per-account posting ledger / explicit cross-account already-posted tracking
+  beyond each profile's Library `used` flag.
+- Tour refresh for the new panel (§12).
+
+**Blocked by:** replacement X test account (live half only). **Risk:** storage
+revision races across profiles are handled by compare-and-swap; remaining risk
+is a user ignoring the "changed elsewhere" note.
 
 ---
 
@@ -366,8 +415,9 @@ the live-proven harvest rail, Stop, and a saved resumable run.
    confirmed dead). The rules only filter candidates; malformed/duplicate rows
    fail the whole call.
 3. **Save-proof** — `core/save-proof.js` (pure): checks Library, then General
-   Queue (empty array until Stage C), then parked photo pool (`harvested`);
-   anything else is blocked `unverified-save`; requires explicit `at`.
+   Queue (fed from `general::shared` since Stage 5, 2026-12-25), then parked
+   photo pool (`harvested`); anything else is blocked `unverified-save`;
+   requires explicit `at`.
    `extension/dashboard/cleanup-model.js` maps scanned rows + pools into
    candidates / actionable / blocked / plan / ledger.
 4. **Execution** — Cleanup workspace **Rules and live execution** panel: live
@@ -524,8 +574,8 @@ auto-update URL, live check on Firefox Android / Kiwi.
   new §8 Communities added; ROADMAP status board updated.
 - Still to do: regenerate the tour with screenshots of the new workspaces.
   Every new workspace needs a guide section + tour step. (Cleanup §11 guide
-  section rewritten 2026-12-24 for the tab scan/rules/saved run; the tour
-  screenshots still predate it.)
+  section rewritten 2026-12-24 for the tab scan/rules/saved run; Library §5.13
+  General queue panel added 2026-12-25; the tour screenshots still predate both.)
 
 ---
 
@@ -533,7 +583,7 @@ auto-update URL, live check on Firefox Android / Kiwi.
 
 - Evidence is the only completion mark: test output, live URL/id, or a
   recorded browser observation.
-- `npm run verify` green before every commit (baseline **1011**).
+- `npm run verify` green before every commit (baseline **1036**).
 - Never print credentials, cookies or tokens.
 - **Test captions must look like normal posts** — plain, boring, plausible
   content for the account, no jokes about automation, bans, bans-adjacent

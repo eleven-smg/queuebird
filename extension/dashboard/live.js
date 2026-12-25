@@ -36,6 +36,8 @@
   var analyticsCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['analytics'];
   var proxyCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['proxy'];
   var sourceList = globalThis.QueuebirdCore && globalThis.QueuebirdCore['source-list'];
+  var generalQueueModel = globalThis.QueuebirdGeneralQueueModel;
+  var generalQueueCore = globalThis.QueuebirdCore && globalThis.QueuebirdCore['general-queue'];
   if (!messages || !model) return;
 
   var HYDRATION_RETRY_MS = 250;
@@ -1049,7 +1051,7 @@
 
   /**
    * Save-proof pools for the active profile: Library ids with availability,
-   * the parked photo pool ids, and the General Queue (empty until Stage C).
+   * the parked photo pool ids, and the shared General Queue ids (Stage C).
    */
   function readCleanupPools(profile) {
     var libraryPromise = readLibrary(profile).then(
@@ -1079,8 +1081,25 @@
         return [];
       }
     );
-    return Promise.all([libraryPromise, poolPromise]).then(function (values) {
-      return { library: values[0], generalQueue: [], harvested: values[1] };
+    // The General Queue is browser-wide (Stage 5). An unreadable queue proves
+    // nothing, which is the safe direction for save-proof.
+    var generalPromise = readGeneralQueue().then(
+      function (queue) {
+        if (!queue.ok || !queue.state || !Array.isArray(queue.state.items)) return [];
+        return queue.state.items
+          .map(function (item) {
+            return item.statusId;
+          })
+          .filter(function (id) {
+            return typeof id === 'string';
+          });
+      },
+      function () {
+        return [];
+      }
+    );
+    return Promise.all([libraryPromise, poolPromise, generalPromise]).then(function (values) {
+      return { library: values[0], generalQueue: values[2], harvested: values[1] };
     });
   }
 
@@ -2057,6 +2076,428 @@
     );
   }
 
+  /* ------------------------------------------------------------------ */
+  /* General Queue (shared, browser-wide) — rebuild Stage 5              */
+  /* ------------------------------------------------------------------ */
+
+  var generalQueueNoteHoldUntil = 0;
+
+  function writeGeneralQueueNote(text) {
+    var node = document.getElementById('general-queue-note');
+    if (node) node.textContent = text;
+  }
+
+  /** A handler note stays visible across the refresh it triggers. */
+  function setGeneralQueueNote(text) {
+    generalQueueNoteHoldUntil = Date.now() + 4000;
+    writeGeneralQueueNote(text);
+  }
+
+  /** Render-time status line: never overwrites fresh handler feedback. */
+  function renderGeneralQueueNote(text) {
+    if (Date.now() >= generalQueueNoteHoldUntil) writeGeneralQueueNote(text);
+  }
+
+  /** Read the shared queue record with its revision (for compare-and-swap). */
+  function readGeneralQueue() {
+    if (!generalQueueModel) {
+      return Promise.resolve({ ok: false, state: null, reason: 'no-model', revision: 0, missing: true });
+    }
+    var key = generalQueueModel.storeKey();
+    return send({ type: messages.TYPES.READ, key: key }).then(function (record) {
+      var missing = !record || record.reason === 'missing';
+      if (!record || (record.ok !== true && !missing)) {
+        return { ok: false, state: null, reason: generalQueueModel.CORRUPT, revision: 0, missing: false };
+      }
+      if (missing) {
+        var empty = generalQueueModel.readState(null);
+        return { ok: true, state: empty.state, reason: 'empty', revision: 0, missing: true };
+      }
+      var read = generalQueueModel.readState(record.value);
+      if (!read.ok) {
+        // Keep the real revision so a corrupt record can still be cleared or
+        // overwritten with a compare-and-swap instead of failing the write.
+        return { ok: false, state: null, reason: read.reason, revision: record.revision, missing: false };
+      }
+      return { ok: true, state: read.state, reason: 'ok', revision: record.revision, missing: false };
+    });
+  }
+
+  /** Write the shared queue at the revision just read; false on a race. */
+  function persistGeneralQueue(value, revision) {
+    var key = generalQueueModel.storeKey();
+    return send({
+      type: messages.TYPES.WRITE,
+      key: key,
+      value: value,
+      expectedRevision: revision || 0,
+    }).then(function (written) {
+      return !!(written && written.ok === true);
+    });
+  }
+
+  function generalQueueTag(selector, fallback) {
+    var node = document.querySelector(selector);
+    var value = node ? node.value : fallback;
+    return value;
+  }
+
+  function renderGeneralQueueRows(view, active) {
+    var body = document.querySelector('[data-gq-rows]');
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+
+    function placeholder(text) {
+      var row = document.createElement('tr');
+      var cell = document.createElement('td');
+      cell.colSpan = 4;
+      cell.textContent = text;
+      row.appendChild(cell);
+      body.appendChild(row);
+    }
+
+    if (!view.ok) {
+      placeholder('The General queue could not be read; it was left untouched.');
+      return;
+    }
+    if (view.stats.total === 0) {
+      placeholder('The General queue is empty. Add posts from the Library above.');
+      return;
+    }
+
+    var shown = view.items.slice(0, 100);
+    shown.forEach(function (item) {
+      var row = document.createElement('tr');
+
+      var post = document.createElement('td');
+      post.textContent = item.statusId;
+      row.appendChild(post);
+
+      var tag = document.createElement('td');
+      tag.textContent = item.tag;
+      row.appendChild(tag);
+
+      var by = document.createElement('td');
+      by.textContent = item.source ? '@' + item.source : '-';
+      row.appendChild(by);
+
+      var added = document.createElement('td');
+      added.textContent = formatCaptured(item.addedAt);
+      row.appendChild(added);
+
+      body.appendChild(row);
+    });
+    if (view.items.length > shown.length) {
+      placeholder('Showing the first ' + shown.length + ' of ' + view.items.length + ' entries.');
+    }
+  }
+
+  function renderGeneralQueueStagger(accountsState) {
+    var node = document.querySelector('[data-gq-stagger]');
+    if (!node) return;
+    if (!generalQueueModel || !accountsState || !Array.isArray(accountsState.profiles)) {
+      node.textContent = '';
+      return;
+    }
+    var handles = accountsState.profiles.map(function (profile) {
+      return profile.handle;
+    });
+    if (handles.length < 2) {
+      node.textContent =
+        'Cross-account stagger: add a second profile to space schedules (account 2 from +7 days, and so on).';
+      return;
+    }
+    var result = generalQueueModel.stagger(handles);
+    if (!result.ok) {
+      node.textContent = '';
+      return;
+    }
+    node.textContent =
+      'Scheduling order: ' +
+      result.offsets
+        .map(function (offset) {
+          return '@' + offset.handle + ' from +' + offset.offsetDays + 'd';
+        })
+        .join(', ') +
+      '. Guidance only; Plan each account in its own window.';
+  }
+
+  function renderGeneralQueue(snapshot, active, accountsState) {
+    if (!generalQueueModel) return;
+    var key = generalQueueModel.storeKey();
+    var entry = snapshot && snapshot.entries ? snapshot.entries[key] : null;
+    var view = generalQueueModel.buildQueueState({ record: entry ? entry.value : null });
+
+    var limit = generalQueueCore && generalQueueCore.MAX_ITEMS ? generalQueueCore.MAX_ITEMS : 2000;
+    setText('[data-gq="total"]', view.ok ? String(view.stats.total) : 'unreadable');
+    setText('[data-gq="all"]', view.ok ? String(view.stats.byTag.all) : '-');
+    setText('[data-gq="niche"]', view.ok ? String(view.stats.byTag.niche) : '-');
+    setText('[data-gq="longform"]', view.ok ? String(view.stats.byTag.longform) : '-');
+    setText('[data-gq="limit"]', String(limit));
+
+    var badge = document.querySelector('[data-gq-badge]');
+    if (badge) {
+      if (!view.ok) {
+        badge.textContent = 'unreadable';
+        badge.className = 'badge badge-unavailable';
+      } else if (view.stats.total === 0) {
+        badge.textContent = 'empty';
+        badge.className = 'badge badge-unknown';
+      } else {
+        badge.textContent = 'shared';
+        badge.className = 'badge badge-available';
+      }
+    }
+
+    var libraryUsable = !!(
+      active &&
+      lastLibraryState &&
+      libraryModel &&
+      lastLibraryState.state === libraryModel.OK
+    );
+    var addBtn = document.querySelector('[data-gq-add]');
+    if (addBtn) {
+      addBtn.disabled = !libraryUsable || lastLibraryState.stats.unused === 0;
+      addBtn.removeAttribute('data-confirm');
+    }
+    var pullBtn = document.querySelector('[data-gq-pull]');
+    if (pullBtn) pullBtn.disabled = !active || !view.ok || view.stats.total === 0;
+    var exportBtn = document.querySelector('[data-gq-export]');
+    if (exportBtn) exportBtn.disabled = !view.ok || view.stats.total === 0;
+    var clearBtn = document.querySelector('[data-gq-clear]');
+    if (clearBtn) {
+      clearBtn.disabled = !active || !entry;
+      clearBtn.removeAttribute('data-confirm');
+      clearBtn.textContent = 'Clear queue';
+    }
+
+    renderGeneralQueueStagger(accountsState);
+    renderGeneralQueueRows(view, active);
+    if (!view.ok) {
+      renderGeneralQueueNote(
+        'The General queue could not be read (' + view.reason + '); it was left untouched.'
+      );
+    }
+  }
+
+  function onGeneralAdd() {
+    if (!generalQueueModel || !libraryModel) return;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setGeneralQueueNote('Choose a profile first.');
+        return;
+      }
+      var state = lastLibraryState;
+      if (!state || state.state !== libraryModel.OK) {
+        setGeneralQueueNote('Harvest the open X tab first.');
+        return;
+      }
+      var ids = libraryModel.availableIds(state);
+      if (ids.length === 0) {
+        setGeneralQueueNote('No unused, non-dead Library posts to add.');
+        return;
+      }
+      var tag = generalQueueTag('[data-gq-tag]', 'all');
+      readGeneralQueue().then(function (current) {
+        if (!current.ok) {
+          setGeneralQueueNote(
+            'The General queue is unreadable (' + current.reason + '); it was left untouched.'
+          );
+          return;
+        }
+        var result = generalQueueModel.addToQueue({
+          state: current.state,
+          ids: ids,
+          tag: tag,
+          source: profile.handle,
+          at: Date.now(),
+        });
+        if (!result.ok) {
+          setGeneralQueueNote('Could not add: ' + result.reason + '.');
+          return;
+        }
+        persistGeneralQueue(result.queue, current.revision).then(function (saved) {
+          if (!saved) {
+            setGeneralQueueNote('The queue changed elsewhere; nothing was saved. Try again.');
+            return;
+          }
+          var note = 'Added ' + result.added + ' post(s) to the General queue under "' + tag + '".';
+          if (result.duplicates > 0) note += ' ' + result.duplicates + ' already queued.';
+          if (result.overflow > 0) note += ' ' + result.overflow + ' skipped (limit reached).';
+          setGeneralQueueNote(note);
+        });
+      });
+    });
+  }
+
+  function onGeneralPull() {
+    if (!generalQueueModel || !libraryModel) return;
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setGeneralQueueNote('Choose a profile first.');
+        return;
+      }
+      var tag = generalQueueTag('[data-gq-filter]', 'any');
+      Promise.all([readGeneralQueue(), readLibrary(profile)]).then(function (results) {
+        var current = results[0];
+        var library = results[1];
+        if (!current.ok) {
+          setGeneralQueueNote(
+            'The General queue is unreadable (' + current.reason + '); nothing was pulled.'
+          );
+          return;
+        }
+        var pull = generalQueueModel.pullForPlan({
+          state: current.state,
+          tag: tag,
+          excludeIds: library.ids,
+        });
+        if (!pull.ok) {
+          setGeneralQueueNote('Could not pull: ' + pull.reason + '.');
+          return;
+        }
+        if (pull.ids.length === 0) {
+          setGeneralQueueNote(
+            'Nothing to pull: every matching post is already in @' +
+              profile.handle +
+              "'s Library, or the queue is empty."
+          );
+          return;
+        }
+        var textarea = document.querySelector('[data-plan-items]');
+        if (textarea) textarea.value = pull.ids.join('\n');
+        setGeneralQueueNote(
+          'Pulled ' +
+            pull.ids.length +
+            ' id(s) into Plan for @' +
+            profile.handle +
+            ' (' +
+            pull.excluded +
+            ' already held, ' +
+            pull.filtered +
+            ' other tag(s) skipped). Nothing was scheduled.'
+        );
+        var link = document.querySelector('[data-workspace-link][href="#plan"]');
+        if (link) link.click();
+      });
+    });
+  }
+
+  function onGeneralExport() {
+    if (!generalQueueModel) return;
+    readGeneralQueue().then(function (current) {
+      if (!current.ok) {
+        setGeneralQueueNote(
+          'The General queue is unreadable (' + current.reason + '); nothing was exported.'
+        );
+        return;
+      }
+      if (current.state.items.length === 0) {
+        setGeneralQueueNote('The General queue is empty; nothing was exported.');
+        return;
+      }
+      var exported = generalQueueModel.exportText(current.state);
+      if (!exported.ok) {
+        setGeneralQueueNote('Could not export: ' + exported.reason + '.');
+        return;
+      }
+      download('queuebird-general-queue.json', exported.text, 'application/json');
+      setGeneralQueueNote(
+        'Exported ' + current.state.items.length + ' queue entry(ies) to queuebird-general-queue.json.'
+      );
+    });
+  }
+
+  function onGeneralImport(event) {
+    if (event && typeof event.preventDefault === 'function') event.preventDefault();
+    if (!generalQueueModel) return;
+    var input = document.querySelector('[data-gq-import]');
+    var text = input ? input.value : '';
+    var parsed = generalQueueModel.parseImport(text);
+    if (!parsed.ok) {
+      setGeneralQueueNote('Could not import: ' + parsed.reason + '.');
+      return;
+    }
+    readGeneralQueue().then(function (current) {
+      if (!current.ok) {
+        setGeneralQueueNote(
+          'The General queue is unreadable (' +
+            current.reason +
+            '); clear it before importing.'
+        );
+        return;
+      }
+      var merged = generalQueueModel.mergeImport({
+        state: current.state,
+        imported: parsed.queue,
+        at: Date.now(),
+      });
+      if (!merged.ok) {
+        setGeneralQueueNote('Could not merge: ' + merged.reason + '.');
+        return;
+      }
+      persistGeneralQueue(merged.queue, current.revision).then(function (saved) {
+        if (!saved) {
+          setGeneralQueueNote('The queue changed elsewhere; nothing was saved. Try again.');
+          return;
+        }
+        if (input) input.value = '';
+        var note =
+          'Imported ' +
+          merged.merged +
+          ' new entry(ies); ' +
+          merged.duplicates +
+          ' already present';
+        if (merged.overflow > 0) note += '; ' + merged.overflow + ' skipped (limit reached)';
+        setGeneralQueueNote(note + '.');
+      });
+    });
+  }
+
+  function onGeneralClear() {
+    if (!generalQueueModel) return;
+    var button = document.querySelector('[data-gq-clear]');
+    if (!button) return;
+    if (button.getAttribute('data-confirm') !== 'yes') {
+      button.setAttribute('data-confirm', 'yes');
+      button.textContent = 'Confirm clear';
+      setGeneralQueueNote('Click again to clear the shared General queue for every profile.');
+      return;
+    }
+    activeProfile().then(function (profile) {
+      if (!profile) {
+        setGeneralQueueNote('Choose a profile first.');
+        return;
+      }
+      readGeneralQueue().then(function (current) {
+        // A corrupt record can still be cleared: write a fresh empty queue over
+        // it at the revision just read, so the compare-and-swap still applies.
+        var revision = current.revision || 0;
+        var value = { version: 1, items: [], savedAt: Date.now() };
+        persistGeneralQueue(value, revision).then(function (saved) {
+          if (!saved) {
+            setGeneralQueueNote('The queue changed elsewhere; nothing was cleared. Try again.');
+            return;
+          }
+          setGeneralQueueNote('The shared General queue was cleared for every profile.');
+        });
+      });
+    });
+  }
+
+  function bindGeneralQueue() {
+    var add = document.querySelector('[data-gq-add]');
+    if (add) add.addEventListener('click', onGeneralAdd);
+    var pull = document.querySelector('[data-gq-pull]');
+    if (pull) pull.addEventListener('click', onGeneralPull);
+    var exportBtn = document.querySelector('[data-gq-export]');
+    if (exportBtn) exportBtn.addEventListener('click', onGeneralExport);
+    var clear = document.querySelector('[data-gq-clear]');
+    if (clear) clear.addEventListener('click', onGeneralClear);
+    var importForm = document.querySelector('[data-gq-import-form]');
+    if (importForm) importForm.addEventListener('submit', onGeneralImport);
+  }
+
   function renderLibraryWorkspace(snapshot, accountsState) {
     if (!libraryModel) return;
     var active = accountsState && accountsState.active;
@@ -2065,6 +2506,7 @@
       renderSources(libraryModel.buildLibraryState({ record: null, handle: null }));
       renderSourceRows(null);
       renderPhotoPool(snapshot, accountsState);
+      renderGeneralQueue(snapshot, null, accountsState);
       return;
     }
     var key = libraryModel.libraryKey(active.handle);
@@ -2077,6 +2519,7 @@
     renderSources(state);
     renderSourceRows(active);
     renderPhotoPool(snapshot, accountsState);
+    renderGeneralQueue(snapshot, active, accountsState);
   }
 
   /* ------------------------------------------------------------------ */
@@ -4321,6 +4764,8 @@
     if (ratio) ratio.addEventListener('change', onPhotosRatioChange);
     var photosClear = document.querySelector('[data-photos-clear]');
     if (photosClear) photosClear.addEventListener('click', onPhotosClear);
+
+    bindGeneralQueue();
   }
 
   function setPlanNote(text) {

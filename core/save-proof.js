@@ -9,9 +9,8 @@
  * order:
  *
  *   - library:      the profile's Library record ids (`library:<handle>`).
- *   - generalQueue: the shared General Queue ids (the Stage C record; an
- *                   empty pool until that workspace exists — an empty pool
- *                   proves nothing, it never fabricates a proof).
+ *   - generalQueue: the shared General Queue ids (`general::shared`; an
+ *                   empty pool proves nothing, it never fabricates a proof).
  *   - harvested:    the parked photo pool ids (`photos:<handle>`): photos
  *                   harvested from the post are a durable copy of it.
  *

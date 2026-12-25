@@ -1,6 +1,6 @@
 # Queuebird feature guide
 
-**Applies to:** extension `v0.18.2` · updated 2026-12-24
+**Applies to:** extension `v0.18.2` · updated 2026-12-25
 **Written for:** the owner, with no coding knowledge assumed.
 
 This guide covers **every control in the extension dashboard**: what it is, what
@@ -61,14 +61,17 @@ build** it can:
   post, not an image upload; local, verified 2026-12-21; live on X is pending —
   see 5.7);
 - **scan the open Likes or Bookmarks tab** in Cleanup, filter with five retention rules, see which posts have a proven save, and run paced unlike/unbookmark batches with Stop and resume (built and verified locally; live on X pending — see section 11);
+- **share posts between accounts with the General Queue** — one browser-wide queue every profile can add to and pull from, tagged `all` / `niche` / `longform`, skipping posts the pulling account already holds, with JSON export/import, a two-step clear and a read-only cross-account stagger guide (built and verified locally 2026-12-25; live on X pending — see 5.13);
 - export diagnostics, a profile book, and a private backup.
 
 It cannot yet do the things that made the original product a *bulk* scheduler:
-a general queue shared across accounts, live profile analytics or a live DM
-inbox — and live community posting is blocked on X until a member account is
-available. Those are staged in the rebuild plan. (Per-media captions,
-caption-only posts and own-media rotation are built locally — see 6.5–6.7;
-uploading a media file to X is **not** built.)
+live profile analytics or a live DM inbox — and live community posting is blocked
+on X until a member account is available. Those are staged in the rebuild plan.
+(A shared General Queue across profiles is built locally — see 5.13 — but
+planning on real X accounts is live pending, and the cross-account stagger is
+guidance only: nothing is scheduled automatically for another account.
+Per-media captions, caption-only posts and own-media rotation are built locally
+— see 6.5–6.7; uploading a media file to X is **not** built.)
 
 ### The two surfaces
 
@@ -113,8 +116,8 @@ of controls.
 |---|---|---|
 | **Account** | The handle of the active profile | `@example` or `not connected` means no profile is selected |
 | **Dry-run: on** | Build-wide safety label | Always on and locked. Live publishing is a separate per-run decision inside Publish, not a global switch |
-| **Queued** | Number of items in the shared queue record | This build does not write that record, so it normally stays `0` |
-| **Next slot** | Earliest planned time in that record | Normally `not planned` |
+| **Queued** | Number of entries in the shared General Queue record (`general::shared`) | Counts every profile's tagged entries (5.13); reads `0` when the queue is empty, missing or unreadable |
+| **Next slot** | Earliest planned time in that record | Stays `not planned`: General Queue entries carry no scheduled time, and the Plan/Publish timetable is not written to that record |
 | **N stored keys** (under the brand) | How many local storage records the dashboard can see | A health readout; more keys mean more saved data |
 
 **How to use it:** read it before acting. If **Account** is wrong, nothing live
@@ -736,6 +739,10 @@ remove them.
 - **Parked photo pool:** a separate record `photos:<handle>` (worker storage key
   `qb:photos:<handle>`), shape
   `{ version: 1, handle, capturedAt, mixPics, mixRatio, cursor, photos: [ …photo rows… ] }`.
+- **General Queue:** a separate browser-wide record `general::shared` (worker
+  storage key `qb:general::shared`), shape
+  `{ version: 1, items: [ { statusId, tag, addedAt, source } ], savedAt }` —
+  shared by every profile, not per profile (see 5.13).
 - A **missing** pool is treated as empty. A **corrupt** pool is refused and
   never overwritten; the panel shows the unreadable/refused message.
 - Nothing in this panel reads or writes X. See section 13.
@@ -791,6 +798,118 @@ original id. **Live pending:** harvesting a real quote/repost bookmark on X
 (confirms the current X markup exposes the embedded link the way the tests
 assume) — see [`LIVE-CHECK-WRAPPER.md`](LIVE-CHECK-WRAPPER.md). The test
 account is suspended.
+
+---
+
+### 5.13 General queue panel — **LOCAL, VERIFIED 2026-12-25; LIVE PENDING**
+
+**What it is:** a panel in Library, below **Parked photos** and above
+**Availability rules**. It shows the shared, browser-wide General Queue: one
+list every profile in the local profile book can add posts to and pull into
+Plan.
+
+**What it does**
+
+- **Badge** — `empty` when the queue has no entries or has never been written,
+  `shared` when it holds entries, `unreadable` when the stored record is
+  corrupt. A corrupt record is refused whole and never silently overwritten;
+  the note says `The General queue could not be read (corrupt-queue); it was
+  left untouched.`
+- **Summary** — **Queued** (total entries), **all**, **niche**, **longform**
+  (counts per tag) and **Limit** (`2000`, the hard cap).
+- **Tag to add** — chooses the tag stored with newly added entries: `all`
+  (default), `niche` or `longform`. Tags are labels used when pulling; they do
+  not change when a post can be scheduled.
+- **Pull with tag** — chooses what **Pull from General Queue** takes: `Any tag`
+  (default), or only `all`, `niche` or `longform`.
+- **Add available to General Queue** — adds every Library post for the active
+  profile that is **unused and not marked unavailable** (the same set **Send
+  available to Plan** uses: unknown counts as available) under the chosen tag,
+  recording the active profile as the source and the current time. Ids already
+  in the queue are counted and skipped; anything beyond 2000 is counted as
+  skipped — the queue never exceeds 2000. The note reports
+  `Added N post(s) to the General queue under "…"` plus the counts (or
+  `The General queue is unreadable (corrupt-queue); it was left untouched.`).
+  Disabled when no profile is active, the Library is unreadable, or the Library
+  has no unused posts. The Library itself is not changed.
+- **Pull from General Queue** — copies the currently matching queue entries
+  (see **Pull with tag**) into the Plan workspace's **Status ids** box, one id
+  per line, and switches to Plan. Entries whose id is already in the active
+  profile's Library (used or unused) are skipped and counted as already held;
+  entries with a different tag are skipped and counted too. Pulling only
+  copies: the General Queue keeps every entry, so the same post can still be
+  planned on another account. Nothing is scheduled; you still build the
+  timetable and schedule from Plan/Publish as usual. If nothing is left it says
+  `Nothing to pull: every matching post is already in @<handle>'s Library, or the queue is empty.`
+  and does not switch workspace. Disabled when no profile is active, the queue
+  is unreadable, or the queue is empty. After a pull the note reads
+  `Pulled N id(s) into Plan for @<handle> (E already held, F other tag(s) skipped). Nothing was scheduled.`
+- **Export queue** — downloads `queuebird-general-queue.json` with the queue
+  exactly as stored (`version`, `items`, `savedAt`). Disabled when the queue is
+  empty or unreadable.
+- **Clear queue** — two-step: the first click changes the button to **Confirm
+  clear** and asks for a second click; the second writes an empty queue for
+  every profile. Disabled when no profile is active or no queue record exists.
+  A corrupt record can also be cleared this way, which is how you recover from
+  `unreadable`.
+- **Import queue JSON** (collapsed) — paste a Queuebird export (valid JSON,
+  version 1, at most 1 MB) and click **Import and merge**. Existing local ids
+  win and are counted as already present; new ids are appended with their tags,
+  source and added time from the import; anything past 2000 is skipped and
+  counted. A second import of the same file reports `0 new` and `already
+  present`. Invalid JSON, a wrong shape or oversized text is refused with a
+  note and changes nothing. A corrupt local queue is not overwritten by import:
+  clear it first.
+- **Stagger guide** — one read-only line built from the profile order in the
+  local profile book: `Scheduling order: @alice from +0d, @bob from +7d.
+  Guidance only; Plan each account in its own window.` Each later profile adds
+  7 days. With fewer than two profiles it says to add a second profile. It
+  changes no schedule and writes nothing.
+- **Table** — **Post** (status id), **Tag**, **Added by** (source profile
+  handle) and **Added time**. The first 100 entries render; the note says when
+  more exist. An empty queue shows `The General queue is empty. Add posts from
+  the Library above.`
+
+**How to use it (two accounts):** Accounts → make sure both profiles exist (the
+first one in the list is "from +0d"). Library with account A active → pick
+**Tag to add** → **Add available to General Queue**. Switch to account B (the
+profile selector is in Accounts) → Library → pick **Pull with tag** → **Pull
+from General Queue** → Plan opens with B's ids filled in (posts B already holds
+are left out) → build the preview and schedule from Plan/Publish as usual. Plan
+account B's window 7 days after A's, per the stagger line (guidance; you set the
+start time yourself).
+
+**What is stored, and where:** `general::shared` (worker key
+`qb:general::shared`), `{ version: 1, items: [ { statusId, tag, addedAt,
+source } ], savedAt }`, cap 2000 entries. Every write is compare-and-swap on the
+record revision; if another tab wrote first the note says `The queue changed
+elsewhere; nothing was saved. Try again.` A missing record is treated as an
+empty queue. A record that does not match the shape (wrong version, unknown
+tag, duplicate id, bad timestamp) is refused whole as `corrupt-queue`.
+
+**Cleanup save-proof:** the ids in this queue are the middle save-proof pool for
+Cleanup (section 11.1): a liked or bookmarked post whose id is anywhere in the
+queue counts as `verified (general-queue)`, whatever its tag. An unreadable
+queue proves nothing.
+
+**Limits:** pulling checks only the active profile's Library — there is no
+separate posted ledger in this build, and the queue does not record which
+account actually posted an entry on X (cross-account reuse is visible only
+through each profile's own Library `used` flag). Scheduling pulled ids on a
+second real X account is still done by hand through Plan/Publish and is **live
+pending** (test account suspended); **nothing in this panel reads or writes X.**
+
+**Verified locally (2026-12-25, no live X contact):** `tests/general-queue.test.js`
+(16), `tests/general-queue-model.test.js` (9), the rewritten queue tests in
+`tests/extension-dashboard-model.test.js` (7) and browser smoke test 17 of 17
+(two seeded profiles: add, duplicate check, export, pull skipping the held id,
+clear, import, re-import, and Cleanup save-proof from the General Queue on a
+local fixture Likes page). Full suite 1036 tests, 0 failures. **Live pending:**
+running the pull-and-schedule flow on two real X accounts — see
+[`LIVE-CHECK-GENERAL-QUEUE.md`](LIVE-CHECK-GENERAL-QUEUE.md).
+
+**If you skip it:** each account's Library stays separate, and every post to
+schedule on a second account has to be copied by id by hand.
 
 ---
 
@@ -1575,7 +1694,7 @@ sees the same posts twice in a row or reaches 40 scrolls.
 
 It then checks each row against your saved pools:
 - **Library** (your saved Library posts, including their availability);
-- **General Queue** (empty in this build until Stage C);
+- **General Queue** (ids in the shared browser-wide queue, any tag);
 - **Harvested** (ids in the parked photo pool).
 
 A row saved in any of those is **verified** (the first matching pool is named:
@@ -1968,14 +2087,17 @@ It does not store credentials, and it does not run while the browser is closed.
 - **The Publish Link field is not typed into the post.** In Publish's manual
   preview only the caption is typed; Schedule all and Post Now append the
   post's link to the caption from the weighted pool.
-- **Queue strip** normally reads `0` / `not planned` because this build does not
-  write the shared queue record.
+- **Queue strip** — **Queued** shows the number of entries in the shared General
+  Queue record (`general::shared`, 5.13; `0` when the queue is empty, missing or
+  unreadable). **Next slot** stays `not planned`: General Queue entries carry no
+  scheduled time, so nothing reaches a timetable until Plan/Publish schedules it.
 - **Outcome list** is static, not a history.
 - **Guardrails** is a decision preview; it does not enforce caps automatically.
 - **Cleanup limits**: the tab scan only reads the open Likes
   or Bookmarks tab (profile-page scanning is not built); save-proof is Library /
-  General Queue (empty until Stage C) / parked photo pool only; delete is not
-  built; the paste preview path is still dry-run only, and its rules panel does
+  General Queue (the shared `general::shared` record, 5.13) / parked photo pool
+  only; delete is not built; the paste preview path is still dry-run only, and
+  its rules panel does
   not apply to it. Unlike/unbookmark also still run **during harvest** in
   Sources (opt-in, post-save).
 - **Warm-up totals** are cumulative, not reset per day.
@@ -2004,11 +2126,11 @@ This is the short version. The full staging, risks and live checks are in
 | Harvest bookmarks/Likes with scrolling, next-N, resume | Scrolling harvest up to 200 with resume; **verified live 2026-12-06** (`LIVE-CHECK-HARVEST-RESULT.md`); saved-account walk verified 2026-12-18 (`LIVE-CHECK-WALK.md`) | 1 (done) |
 | Unbookmark/unlike during harvest | Opt-in boxes in Sources, run only after the Library save; **verified live 2026-12-18, dry run + real** (`LIVE-CHECK-HARVEST-CLEANUP.md`) | 1 (done) |
 | Free shuffle and session spread | Free shuffle (seed + creator spacing); preview spread for the chosen window; Communities has its own per-session collection mapping | 2 |
-| General queue across accounts | Not built (status strip only) | 2, 5 |
+| General queue across accounts | **Local built + verified 2026-12-25** (`LIVE-CHECK-GENERAL-QUEUE.md`): one shared browser-wide record (`general::shared`), tags `all` / `niche` / `longform`, **Add available to General Queue** from Library, **Pull from General Queue** into Plan (copies; skips ids the account's Library already holds), JSON export/import with merge and dedupe, two-step clear, read-only stagger guide (7-day steps), Queue strip count, and the General Queue pool in Cleanup save-proof; 1036 unit tests, 0 failures, browser smoke 17/17; **real-X cross-account scheduling LIVE PENDING** | 5 (local done, live pending) |
 | Timetable with presets, sessions, drip, days ahead | Window/gap/cap preview, no presets | 3 |
 | Batch handoff to X's scheduler | **Built + verified live 2026-12-18** (Schedule all) | 3 (done) |
 | Post Now from the queue | Built and **verified live 2026-12-18** (immediate posting, weighted captions, refill from Bookmarks, Library `used` marked) | 4 (done) |
-| 10–20 accounts, cross-account reuse | Local profiles only | 5 |
+| 10–20 accounts, cross-account reuse | Local profile book (add and switch profiles; no automated X account switching or warm-up across accounts). **Shared General Queue built locally 2026-12-25** — cross-account reuse through Library Add / Plan Pull, export/import and stagger guidance (5.13); real multi-account scheduling on X is **live pending** | 5 (local done, live pending) |
 | Caption pool, per-media captions, caption-only | **Weighted caption pool** built and verified live 2026-12-18 (used by Schedule all / Post Now). **Per-media captions, clip pins, caption-only posts and own-media rotation built locally 2026-12-23** (6.5–6.7): media groups, pinned clip names, non-repeating draws, text-only posts in Post Now, rotated own clips; 961 unit tests, 0 failures, browser smoke 15/15; **LIVE PENDING** (test account suspended) | 6 (local done, live pending) |
 | Own-media rotation | **Local built + verified 2026-12-23** (6.6): unused-first rotation, used-before-posting, reshuffle when spent, reset; **schedules the link, never uploads a file** | 6 (local done, live pending) |
 | Photo pool + Mix Pics | **Local built + verified in the built dashboard 2026-12-21** (browser smoke test + 918 unit tests, 0 failures): opt-in **Collect photos (parked pool)** in Sources (skips photo-only posts and counts them when off), per-profile parked pool (max 500, separate `photos:<handle>` record), **Parked photos** panel, **Mix Pics** on/off, ratio 1–10 with rotation, two-step clear, Library/pool used-flag sync, `/photo/1` links in **Post Now** and **Schedule all**; **LIVE PENDING** (test account suspended); **no native image-file attachment** | 7 (local done, live pending) |
